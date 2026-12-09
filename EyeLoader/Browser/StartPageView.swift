@@ -117,6 +117,7 @@ struct StartPageView: View {
 
     private var quickLinks: some View {
         HStack(spacing: 12) {
+            quickButton("Downloads", icon: "arrow.down.circle") { onLibrary(.downloads) }
             quickButton("History", icon: "clock.arrow.circlepath") { onLibrary(.history) }
             quickButton("Bookmarks", icon: "star") { onLibrary(.bookmarks) }
         }

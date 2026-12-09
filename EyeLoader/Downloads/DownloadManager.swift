@@ -1,0 +1,918 @@
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Download engine.
+///
+/// - One background `URLSession` (survives app suspension / relaunch).
+/// - Each file is probed with `Range: bytes=0-0`; if the server supports ranges and the file is big enough it is
+///   split into 2-4 parts that download in parallel, otherwise a single stream is used. If a server ignores the
+///   Range header (HTTP 200 instead of 206) the item silently falls back to a single stream.
+/// - Parts are stored in Application Support, merged into Documents/Downloads (visible in the Files app).
+/// - Strict integrity: every part and the merged file must match the expected byte count, otherwise retry / fail.
+/// - All mutable state is touched on the main thread only. Delegate callbacks hop to main.
+final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let shared = DownloadManager()
+
+    static let sessionID = "com.eyeloader.app.downloads"
+    static let clipboardKey = "eyeloader.clipboardDetect"
+
+    private static let maxActive = 3
+    private static let maxParts = 4
+    private static let minPartedSize: Int64 = 2 * 1024 * 1024
+    private static let bigFileSize: Int64 = 16 * 1024 * 1024
+    private static let maxRetries = 3
+    private static let fallbackUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+
+    /// Link types worth offering from the clipboard (m3u8 is intentionally absent, see M4).
+    private static let linkExtensions: Set<String> = [
+        "mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "3gp",
+        "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus",
+        "zip", "rar", "7z", "tar", "gz", "pdf", "apk", "ipa", "dmg", "iso", "exe", "msi",
+        "jpg", "jpeg", "png", "gif", "webp", "heic",
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "torrent"
+    ]
+
+    // MARK: Published state
+
+    @Published private(set) var items: [DownloadItem] = []
+    /// Live received bytes per item (throttled). Falls back to finished parts when absent.
+    @Published private(set) var received: [UUID: Int64] = [:]
+    /// Short top banner text ("Download added", "Saved", ...).
+    @Published var toast: String?
+    /// A downloadable link found on the clipboard, waiting for the user's answer.
+    @Published var clipboardCandidate: URL?
+
+    /// Set by AppDelegate when iOS wakes the app for background session events.
+    var backgroundCompletionHandler: (() -> Void)?
+
+    // MARK: Private state (main thread only)
+
+    private var session: URLSession!
+    private var live = Set<String>()                 // "<itemID>#<partIndex>" of tasks that are running
+    private var liveBytes: [String: Int64] = [:]
+    private var lastPublish: [UUID: Date] = [:]
+    private var mergingIDs = Set<UUID>()
+    private var lastChangeCount = -1
+    private var toastWork: DispatchWorkItem?
+
+    // MARK: Paths
+
+    private static var supportDir: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("EyeLoaderDownloads", isDirectory: true)
+    }
+
+    /// Documents/Downloads: visible in Files > On My iPhone > EyeLoader (UIFileSharingEnabled).
+    static var downloadsDir: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Downloads", isDirectory: true)
+    }
+
+    private static var indexURL: URL { supportDir.appendingPathComponent("items.json") }
+    private static func partsDir(_ id: UUID) -> URL { supportDir.appendingPathComponent(id.uuidString, isDirectory: true) }
+    private static func partURL(_ id: UUID, _ index: Int) -> URL { partsDir(id).appendingPathComponent("part-\(index)") }
+    private static func resumeURL(_ id: UUID, _ index: Int) -> URL { partsDir(id).appendingPathComponent("part-\(index).resume") }
+
+    // MARK: Startup + recovery
+
+    /// Order matters: (1) load the persisted list synchronously, (2) fix impossible states, (3) only then create the
+    /// background session (iOS may deliver finished-task events immediately), (4) reconcile with the live tasks.
+    override init() {
+        super.init()
+        let fm = FileManager.default
+        try? fm.createDirectory(at: Self.supportDir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: Self.downloadsDir, withIntermediateDirectories: true)
+
+        items = Self.loadItems()
+        sanitizeLoadedItems()
+
+        let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.httpMaximumConnectionsPerHost = 6
+        config.allowsCellularAccess = true
+        session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+
+        session.getAllTasks { [weak self] tasks in
+            DispatchQueue.main.async { self?.reconcile(tasks) }
+        }
+    }
+
+    private static func loadItems() -> [DownloadItem] {
+        guard let data = try? Data(contentsOf: indexURL),
+              let decoded = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return [] }
+        return decoded
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        try? data.write(to: Self.indexURL, options: .atomic)
+    }
+
+    /// Fixes states that cannot be trusted after the app was killed.
+    private func sanitizeLoadedItems() {
+        let fm = FileManager.default
+        for i in items.indices {
+            switch items[i].status {
+            case .probing:
+                // The probe request died with the process: probe again.
+                items[i].status = .queued
+            case .completed:
+                let exists: Bool
+                if let name = items[i].savedFileName {
+                    exists = fm.fileExists(atPath: Self.downloadsDir.appendingPathComponent(name).path)
+                } else {
+                    exists = false
+                }
+                if !exists {
+                    items[i].status = .failed
+                    items[i].errorMessage = "File is no longer in the Downloads folder"
+                    items[i].savedFileName = nil
+                    for p in items[i].parts.indices {
+                        items[i].parts[p].done = false
+                        items[i].parts[p].bytes = 0
+                    }
+                }
+            default:
+                break
+            }
+        }
+        persist()
+    }
+
+    /// Matches the tasks iOS still has with our persisted list.
+    /// Unknown / finished / paused-item tasks are cancelled; the rest are kept as "live".
+    private func reconcile(_ tasks: [URLSessionTask]) {
+        var alive = Set<String>()
+        for task in tasks {
+            var keep = false
+            if let key = task.taskDescription,
+               let parsed = Self.parseKey(key),
+               let i = index(of: parsed.0),
+               items[i].status == .downloading,
+               let p = items[i].parts.firstIndex(where: { $0.index == parsed.1 }),
+               !items[i].parts[p].done,
+               !alive.contains(key) {
+                alive.insert(key)
+                liveBytes[key] = liveBytes[key] ?? 0
+                keep = true
+            }
+            if !keep { task.cancel() }
+        }
+        live = alive
+
+        // Give iOS a moment to deliver already-finished tasks before starting replacements,
+        // otherwise a part could be downloaded twice.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.resumeInterrupted()
+        }
+    }
+
+    private func resumeInterrupted() {
+        for item in items {
+            switch item.status {
+            case .downloading:
+                launchPendingParts(item.id)
+            case .merging:
+                startMerge(item.id)
+            default:
+                break
+            }
+        }
+        pump()
+    }
+
+    // MARK: Public API
+
+    var hasFinished: Bool { items.contains { $0.status == .completed } }
+
+    func enqueue(url: URL,
+                 suggestedName: String? = nil,
+                 referer: URL? = nil,
+                 userAgent: String? = nil,
+                 cookies: [HTTPCookie] = []) {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            showToast("Only http/https links can be downloaded")
+            return
+        }
+        if let existing = items.first(where: { $0.url == url && $0.status != .failed && $0.status != .completed }) {
+            showToast("Already in the list: \(existing.fileName)")
+            return
+        }
+
+        var headers: [String: String] = [:]
+        if let referer = referer { headers["Referer"] = referer.absoluteString }
+        if let ua = userAgent, !ua.isEmpty { headers["User-Agent"] = ua }
+        if let cookie = Self.cookieHeader(for: url, cookies: cookies) { headers["Cookie"] = cookie }
+
+        let raw = suggestedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let guess = raw.isEmpty ? url.lastPathComponent : raw
+        let item = DownloadItem(url: url,
+                                fileName: Self.sanitize(guess),
+                                nameFromServer: !raw.isEmpty,
+                                headers: headers)
+        items.insert(item, at: 0)
+        persist()
+        showToast("Download added: \(item.fileName)")
+        pump()
+    }
+
+    func pause(_ id: UUID) {
+        guard let i = index(of: id), items[i].status.canPause else { return }
+        items[i].status = .paused
+        persist()
+        cancelTasks(for: id, keepResume: true)
+        pump()
+    }
+
+    /// Resume a paused item or retry a failed one.
+    func resume(_ id: UUID) {
+        guard let i = index(of: id), items[i].status.canResume else { return }
+        items[i].status = .queued
+        items[i].errorMessage = nil
+        for p in items[i].parts.indices { items[i].parts[p].retries = 0 }
+        persist()
+        pump()
+    }
+
+    func remove(_ id: UUID, deleteFile: Bool) {
+        guard let i = index(of: id) else { return }
+        let item = items[i]
+        cancelTasks(for: id, keepResume: false)
+        items.remove(at: i)
+        received[id] = nil
+        lastPublish[id] = nil
+        let prefix = id.uuidString + "#"
+        live = live.filter { !$0.hasPrefix(prefix) }
+        liveBytes = liveBytes.filter { !$0.key.hasPrefix(prefix) }
+        try? FileManager.default.removeItem(at: Self.partsDir(id))
+        if deleteFile, let name = item.savedFileName {
+            try? FileManager.default.removeItem(at: Self.downloadsDir.appendingPathComponent(name))
+        }
+        persist()
+        pump()
+    }
+
+    func clearFinished() {
+        for item in items where item.status == .completed { received[item.id] = nil }
+        items.removeAll { $0.status == .completed }
+        persist()
+    }
+
+    func fileURL(for item: DownloadItem) -> URL? {
+        guard item.status == .completed, let name = item.savedFileName else { return nil }
+        let url = Self.downloadsDir.appendingPathComponent(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func receivedBytes(_ item: DownloadItem) -> Int64 {
+        if item.status == .completed { return item.savedBytes }
+        if let live = received[item.id] { return live }
+        var total: Int64 = 0
+        for part in item.parts where part.done { total += part.bytes }
+        return total
+    }
+
+    func fraction(_ item: DownloadItem) -> Double? {
+        if item.status == .completed { return 1 }
+        guard item.totalBytes > 0 else { return nil }
+        return min(1, Double(receivedBytes(item)) / Double(item.totalBytes))
+    }
+
+    func showToast(_ text: String) {
+        toast = text
+        toastWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.toast = nil }
+        toastWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+    }
+
+    // MARK: Clipboard detection
+
+    /// Call when the app becomes active. Reads the clipboard only when it changed since the last check
+    /// (iOS shows its "Allow Paste" prompt on reads, so we keep reads rare). Can be disabled in Settings.
+    func checkClipboard() {
+        let enabled = UserDefaults.standard.object(forKey: Self.clipboardKey) as? Bool ?? true
+        guard enabled else { return }
+        let board = UIPasteboard.general
+        guard board.changeCount != lastChangeCount else { return }
+        lastChangeCount = board.changeCount
+        guard board.hasURLs || board.hasStrings else { return }
+
+        var found: URL?
+        if let url = board.url {
+            found = url
+        } else if let text = board.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !text.isEmpty, !text.contains(" "), !text.contains("\n") {
+            found = URL(string: text)
+        }
+        guard let url = found,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              Self.linkExtensions.contains(url.pathExtension.lowercased()) else { return }
+        if items.contains(where: { $0.url == url && $0.status != .failed }) { return }
+        clipboardCandidate = url
+    }
+
+    // MARK: Scheduling
+
+    private func index(of id: UUID) -> Int? {
+        items.firstIndex { $0.id == id }
+    }
+
+    /// Starts queued items while fewer than `maxActive` are running (oldest first).
+    private func pump() {
+        var slots = Self.maxActive - items.filter { $0.status.isRunning }.count
+        guard slots > 0 else { return }
+        for item in items.reversed() where item.status == .queued {
+            if slots <= 0 { break }
+            slots -= 1
+            startItem(item.id)
+        }
+    }
+
+    private func startItem(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+
+        // Parts already planned (resume after pause / failure / relaunch): no new probe needed.
+        if !items[i].parts.isEmpty {
+            items[i].status = .downloading
+            items[i].errorMessage = nil
+            persist()
+            launchPendingParts(id)
+            return
+        }
+
+        items[i].status = .probing
+        items[i].errorMessage = nil
+        persist()
+        let request = makeRequest(url: items[i].url, headers: items[i].headers, range: "bytes=0-0", timeout: 25)
+        Task {
+            let response = await LinkProber().run(request)
+            await MainActor.run { self.finishProbe(id, response) }
+        }
+    }
+
+    private func finishProbe(_ id: UUID, _ response: HTTPURLResponse?) {
+        guard let i = index(of: id), items[i].status == .probing else { return }
+
+        var size: Int64 = -1
+        var ranged = false
+        if let r = response {
+            let encoding = (r.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased()
+            let plain = encoding.isEmpty || encoding == "identity"
+            if r.statusCode == 206, plain,
+               let header = r.value(forHTTPHeaderField: "Content-Range"),
+               let totalText = header.split(separator: "/").last,
+               let total = Int64(totalText), total > 0 {
+                size = total
+                ranged = true
+            } else if r.statusCode == 200, plain, r.expectedContentLength > 0 {
+                size = r.expectedContentLength
+            }
+            if let mime = r.mimeType { items[i].mimeType = mime }
+            if !items[i].nameFromServer, let suggested = r.suggestedFilename,
+               !suggested.isEmpty, suggested != "Unknown" {
+                items[i].fileName = Self.sanitize(suggested)
+            }
+        }
+        items[i].fileName = Self.withExtension(items[i].fileName, mime: items[i].mimeType)
+        items[i].totalBytes = size
+
+        var parts: [DownloadPart] = []
+        if ranged && size >= Self.minPartedSize {
+            let count = size >= Self.bigFileSize ? Self.maxParts : 2
+            let chunk = (size + Int64(count) - 1) / Int64(count)
+            for n in 0..<count {
+                let start = Int64(n) * chunk
+                let end = min(size - 1, start + chunk - 1)
+                if start > end { break }
+                parts.append(DownloadPart(index: n, start: start, end: end))
+            }
+            items[i].ranged = true
+        } else {
+            // Single stream. If the size is known it is still verified after the download.
+            parts.append(DownloadPart(index: 0, start: 0, end: size > 0 ? size - 1 : -1))
+            items[i].ranged = false
+        }
+        items[i].parts = parts
+        items[i].status = .downloading
+        persist()
+        launchPendingParts(id)
+    }
+
+    private func makeRequest(url: URL, headers: [String: String], range: String?, timeout: TimeInterval) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = timeout
+        for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
+        if request.value(forHTTPHeaderField: "User-Agent") == nil {
+            request.setValue(Self.fallbackUA, forHTTPHeaderField: "User-Agent")
+        }
+        // No compression: the byte count on disk must equal Content-Length / Content-Range.
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if let range = range { request.setValue(range, forHTTPHeaderField: "Range") }
+        return request
+    }
+
+    // MARK: Parts
+
+    /// Starts every unfinished part that has no running task; merges when everything is done.
+    private func launchPendingParts(_ id: UUID) {
+        guard let i = index(of: id), items[i].status == .downloading else { return }
+        validateParts(at: i)
+        let item = items[i]
+        if item.parts.isEmpty { return }
+        if item.parts.allSatisfy({ $0.done }) {
+            startMerge(id)
+            return
+        }
+        for part in item.parts where !part.done {
+            startPart(item, part)
+        }
+    }
+
+    /// A part marked done must still exist on disk (storage cleanup, interrupted merge, ...).
+    private func validateParts(at i: Int) {
+        var changed = false
+        for p in items[i].parts.indices where items[i].parts[p].done {
+            let url = Self.partURL(items[i].id, items[i].parts[p].index)
+            if !FileManager.default.fileExists(atPath: url.path) {
+                items[i].parts[p].done = false
+                items[i].parts[p].bytes = 0
+                changed = true
+            }
+        }
+        if changed { persist() }
+    }
+
+    private func startPart(_ item: DownloadItem, _ part: DownloadPart) {
+        let key = "\(item.id.uuidString)#\(part.index)"
+        guard !live.contains(key) else { return }
+
+        let task: URLSessionDownloadTask
+        let resume = Self.resumeURL(item.id, part.index)
+        if let data = try? Data(contentsOf: resume) {
+            try? FileManager.default.removeItem(at: resume)
+            task = session.downloadTask(withResumeData: data)
+        } else {
+            let range: String? = item.ranged ? "bytes=\(part.start)-\(part.end)" : nil
+            let request = makeRequest(url: item.url, headers: item.headers, range: range, timeout: 60)
+            task = session.downloadTask(with: request)
+        }
+        task.taskDescription = key
+        live.insert(key)
+        liveBytes[key] = 0
+        task.resume()
+    }
+
+    private func cancelTasks(for id: UUID, keepResume: Bool) {
+        let prefix = id.uuidString + "#"
+        session.getAllTasks { tasks in
+            for task in tasks {
+                guard let desc = task.taskDescription, desc.hasPrefix(prefix),
+                      let download = task as? URLSessionDownloadTask else { continue }
+                if keepResume, let parsed = DownloadManager.parseKey(desc) {
+                    download.cancel(byProducingResumeData: { data in
+                        guard let data = data else { return }
+                        let dir = DownloadManager.partsDir(parsed.0)
+                        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                        try? data.write(to: DownloadManager.resumeURL(parsed.0, parsed.1))
+                    })
+                } else {
+                    download.cancel()
+                }
+            }
+        }
+    }
+
+    private func retryPart(_ id: UUID, _ idx: Int, reason: String) {
+        guard let i = index(of: id), items[i].status == .downloading,
+              let p = items[i].parts.firstIndex(where: { $0.index == idx }) else { return }
+        items[i].parts[p].retries += 1
+        let retries = items[i].parts[p].retries
+        if retries > Self.maxRetries {
+            failItem(id, message: reason)
+            return
+        }
+        persist()
+        let delay = Double(retries) * 1.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.launchPendingParts(id)
+        }
+    }
+
+    private func failItem(_ id: UUID, message: String) {
+        guard let i = index(of: id) else { return }
+        items[i].status = .failed
+        items[i].errorMessage = message
+        persist()
+        cancelTasks(for: id, keepResume: false)
+        showToast("Download failed: \(items[i].fileName)")
+        pump()
+    }
+
+    /// The server ignored the Range header: throw away the split plan and fetch the file as one stream.
+    private func fallBackToSingleStream(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        cancelTasks(for: id, keepResume: false)
+        let dir = Self.partsDir(id)
+        try? FileManager.default.removeItem(at: dir)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let size = items[i].totalBytes
+        items[i].ranged = false
+        items[i].parts = [DownloadPart(index: 0, start: 0, end: size > 0 ? size - 1 : -1)]
+        persist()
+        // If an old task for part 0 is still cancelling, partFailed(cancelled:) starts the new part 0 afterwards.
+        launchPendingParts(id)
+    }
+
+    // MARK: Merge
+
+    private enum MergeError: LocalizedError {
+        case missingPart(Int)
+        case sizeMismatch(expected: Int64, actual: Int64)
+
+        var errorDescription: String? {
+            switch self {
+            case .missingPart(let index):
+                return "Part \(index + 1) is missing on disk"
+            case .sizeMismatch(let expected, let actual):
+                return "File size mismatch (expected \(expected) bytes, got \(actual))"
+            }
+        }
+    }
+
+    private func startMerge(_ id: UUID) {
+        guard !mergingIDs.contains(id), let i = index(of: id) else { return }
+        mergingIDs.insert(id)
+        items[i].status = .merging
+        items[i].errorMessage = nil
+        persist()
+        let item = items[i]
+        let background = UIApplication.shared.beginBackgroundTask(withName: "eyeloader.merge", expirationHandler: nil)
+        DispatchQueue.global(qos: .utility).async {
+            let result = Result { try DownloadManager.merge(item) }
+            DispatchQueue.main.async {
+                self.mergeFinished(id, result)
+                UIApplication.shared.endBackgroundTask(background)
+            }
+        }
+    }
+
+    /// Runs off the main thread. Returns (final file name, byte count). Safe to run again after a crash.
+    private static func merge(_ item: DownloadItem) throws -> (String, Int64) {
+        let fm = FileManager.default
+        let parts = item.parts.sorted { $0.index < $1.index }
+        for part in parts where !fm.fileExists(atPath: partURL(item.id, part.index).path) {
+            throw MergeError.missingPart(part.index)
+        }
+
+        var total: Int64 = 0
+        let source: URL
+        let isTemp: Bool
+
+        if parts.count == 1 {
+            // Single part: no copy, the part file itself becomes the download.
+            source = partURL(item.id, parts[0].index)
+            let attrs = try fm.attributesOfItem(atPath: source.path)
+            total = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+            isTemp = false
+        } else {
+            let tmp = partsDir(item.id).appendingPathComponent("merged.tmp")
+            try? fm.removeItem(at: tmp)
+            fm.createFile(atPath: tmp.path, contents: nil)
+            let out = try FileHandle(forWritingTo: tmp)
+            do {
+                for part in parts {
+                    let input = try FileHandle(forReadingFrom: partURL(item.id, part.index))
+                    defer { try? input.close() }
+                    while true {
+                        let chunk: Data? = try autoreleasepool { try input.read(upToCount: 1 << 20) }
+                        guard let data = chunk, !data.isEmpty else { break }
+                        try out.write(contentsOf: data)
+                        total += Int64(data.count)
+                    }
+                }
+                try out.close()
+            } catch {
+                try? out.close()
+                try? fm.removeItem(at: tmp)
+                throw error
+            }
+            source = tmp
+            isTemp = true
+        }
+
+        if item.totalBytes >= 0 && total != item.totalBytes {
+            if isTemp { try? fm.removeItem(at: source) }
+            throw MergeError.sizeMismatch(expected: item.totalBytes, actual: total)
+        }
+
+        try fm.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        let name = uniqueName(item.fileName, in: downloadsDir)
+        try fm.moveItem(at: source, to: downloadsDir.appendingPathComponent(name))
+        return (name, total)
+    }
+
+    private func mergeFinished(_ id: UUID, _ result: Result<(String, Int64), Error>) {
+        mergingIDs.remove(id)
+        guard let i = index(of: id) else {
+            // Item was removed while merging: do not leave an orphan file behind.
+            if case .success(let value) = result {
+                try? FileManager.default.removeItem(at: Self.downloadsDir.appendingPathComponent(value.0))
+            }
+            return
+        }
+        switch result {
+        case .success(let value):
+            items[i].status = .completed
+            items[i].savedFileName = value.0
+            items[i].savedBytes = value.1
+            items[i].errorMessage = nil
+            received[id] = nil
+            persist()
+            try? FileManager.default.removeItem(at: Self.partsDir(id))
+            showToast("Saved: \(value.0)")
+        case .failure(let error):
+            // Data cannot be trusted: forget the parts so a retry downloads everything again.
+            for p in items[i].parts.indices {
+                items[i].parts[p].done = false
+                items[i].parts[p].bytes = 0
+                items[i].parts[p].retries = 0
+            }
+            items[i].status = .failed
+            items[i].errorMessage = error.localizedDescription
+            received[id] = nil
+            persist()
+            try? FileManager.default.removeItem(at: Self.partsDir(id))
+            showToast("Download failed: \(items[i].fileName)")
+        }
+        pump()
+    }
+
+    // MARK: URLSessionDownloadDelegate (called on a background queue)
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard let key = downloadTask.taskDescription, let parsed = Self.parseKey(key) else { return }
+        DispatchQueue.main.async {
+            self.progressUpdate(key: key, id: parsed.0, bytes: totalBytesWritten)
+        }
+    }
+
+    /// The temp file is deleted when this method returns, so it is moved here, synchronously.
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        guard let key = downloadTask.taskDescription, let parsed = Self.parseKey(key) else { return }
+        let id = parsed.0
+        let idx = parsed.1
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+
+        let fm = FileManager.default
+        let dir = Self.partsDir(id)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        // Unique temp name: a duplicate delivery can never overwrite a finished part file.
+        let temp = dir.appendingPathComponent("part-\(idx).\(UUID().uuidString).dl")
+        var size: Int64 = -1
+        do {
+            try fm.moveItem(at: location, to: temp)
+            let attrs = try fm.attributesOfItem(atPath: temp.path)
+            size = (attrs[.size] as? NSNumber)?.int64Value ?? -1
+        } catch {
+            size = -1
+        }
+        DispatchQueue.main.async {
+            self.partFinished(key: key, id: id, idx: idx, status: status, size: size, temp: temp)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error = error, let key = task.taskDescription, let parsed = Self.parseKey(key) else { return }
+        let ns = error as NSError
+        if let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            let dir = Self.partsDir(parsed.0)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? data.write(to: Self.resumeURL(parsed.0, parsed.1))
+        }
+        let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+        let message = ns.localizedDescription
+        DispatchQueue.main.async {
+            self.partFailed(key: key, id: parsed.0, idx: parsed.1, cancelled: cancelled, message: message)
+        }
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async {
+            let handler = self.backgroundCompletionHandler
+            self.backgroundCompletionHandler = nil
+            handler?()
+        }
+    }
+
+    // MARK: Delegate results (main thread)
+
+    private func progressUpdate(key: String, id: UUID, bytes: Int64) {
+        guard live.contains(key) else { return }
+        liveBytes[key] = bytes
+        let now = Date()
+        if let last = lastPublish[id], now.timeIntervalSince(last) < 0.25 { return }
+        lastPublish[id] = now
+        publishReceived(id)
+    }
+
+    private func publishReceived(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        var total: Int64 = 0
+        for part in items[i].parts {
+            if part.done {
+                total += part.bytes
+            } else {
+                total += liveBytes["\(id.uuidString)#\(part.index)"] ?? 0
+            }
+        }
+        received[id] = total
+    }
+
+    private func partFinished(key: String, id: UUID, idx: Int, status: Int, size: Int64, temp: URL) {
+        let fm = FileManager.default
+        live.remove(key)
+        liveBytes[key] = nil
+
+        guard let i = index(of: id) else {
+            try? fm.removeItem(at: temp)
+            try? fm.removeItem(at: Self.partsDir(id))
+            return
+        }
+        guard let p = items[i].parts.firstIndex(where: { $0.index == idx }) else {
+            try? fm.removeItem(at: temp)
+            return
+        }
+        if items[i].parts[p].done {
+            // Duplicate delivery of a part we already have.
+            try? fm.removeItem(at: temp)
+            return
+        }
+
+        // Range ignored by the server: no split download possible.
+        if items[i].ranged && status == 200 {
+            try? fm.removeItem(at: temp)
+            fallBackToSingleStream(id)
+            return
+        }
+
+        let statusOK = items[i].ranged ? (status == 206) : (200...299).contains(status)
+        guard statusOK, size >= 0 else {
+            try? fm.removeItem(at: temp)
+            retryPart(id, idx, reason: statusOK ? "Could not save the downloaded data" : "Server replied HTTP \(status)")
+            return
+        }
+
+        let expected = items[i].parts[p].expectedLength
+        if expected >= 0 && size != expected {
+            try? fm.removeItem(at: temp)
+            retryPart(id, idx, reason: "Incomplete data (\(size) of \(expected) bytes)")
+            return
+        }
+
+        let dest = Self.partURL(id, idx)
+        try? fm.removeItem(at: dest)
+        do {
+            try fm.moveItem(at: temp, to: dest)
+        } catch {
+            try? fm.removeItem(at: temp)
+            retryPart(id, idx, reason: "Could not store the part file")
+            return
+        }
+
+        items[i].parts[p].done = true
+        items[i].parts[p].bytes = size
+        persist()
+        publishReceived(id)
+
+        if items[i].status == .downloading && items[i].parts.allSatisfy({ $0.done }) {
+            startMerge(id)
+        }
+    }
+
+    private func partFailed(key: String, id: UUID, idx: Int, cancelled: Bool, message: String) {
+        live.remove(key)
+        liveBytes[key] = nil
+        guard let i = index(of: id) else {
+            try? FileManager.default.removeItem(at: Self.partsDir(id))
+            return
+        }
+        // Paused / failed / removed items ignore late callbacks.
+        guard items[i].status == .downloading else { return }
+        if cancelled {
+            // We cancelled it (orphan, fallback, quick pause + resume): make sure unfinished parts are running.
+            launchPendingParts(id)
+        } else {
+            retryPart(id, idx, reason: message)
+        }
+    }
+
+    // MARK: Helpers
+
+    private static func parseKey(_ key: String) -> (UUID, Int)? {
+        let comps = key.split(separator: "#")
+        guard comps.count == 2,
+              let id = UUID(uuidString: String(comps[0])),
+              let idx = Int(comps[1]) else { return nil }
+        return (id, idx)
+    }
+
+    static func sanitize(_ name: String) -> String {
+        var n = name.removingPercentEncoding ?? name
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
+        n = n.components(separatedBy: bad).joined(separator: "_")
+        n = n.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        if n.isEmpty { n = "download" }
+        if n.count > 120 {
+            let ext = (n as NSString).pathExtension
+            let base = String((n as NSString).deletingPathExtension.prefix(100))
+            n = ext.isEmpty ? base : base + "." + ext
+        }
+        return n
+    }
+
+    private static func withExtension(_ name: String, mime: String?) -> String {
+        guard (name as NSString).pathExtension.isEmpty,
+              let mime = mime, mime != "application/octet-stream",
+              let ext = UTType(mimeType: mime)?.preferredFilenameExtension else { return name }
+        return name + "." + ext
+    }
+
+    private static func uniqueName(_ name: String, in dir: URL) -> String {
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: dir.appendingPathComponent(name).path) { return name }
+        let ext = (name as NSString).pathExtension
+        let base = (name as NSString).deletingPathExtension
+        var n = 1
+        while true {
+            let candidate = ext.isEmpty ? "\(base) (\(n))" : "\(base) (\(n)).\(ext)"
+            if !fm.fileExists(atPath: dir.appendingPathComponent(candidate).path) { return candidate }
+            n += 1
+        }
+    }
+
+    /// Cookie header for `url` from the web view's cookie store (domain + secure match).
+    static func cookieHeader(for url: URL, cookies: [HTTPCookie]) -> String? {
+        guard !cookies.isEmpty, let host = url.host?.lowercased() else { return nil }
+        let secure = url.scheme?.lowercased() == "https"
+        let matching = cookies.filter { cookie in
+            let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            guard host == domain || host.hasSuffix("." + domain) else { return false }
+            return secure || !cookie.isSecure
+        }
+        guard !matching.isEmpty else { return nil }
+        return HTTPCookie.requestHeaderFields(with: matching)["Cookie"]
+    }
+}
+
+// MARK: - Link probe
+
+/// Sends `GET` with `Range: bytes=0-0` and cancels as soon as the response headers arrive,
+/// so nothing of the body is downloaded. Returns nil when the request fails.
+private final class LinkProber: NSObject, URLSessionDataDelegate {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<HTTPURLResponse?, Never>?
+    private var session: URLSession?
+
+    func run(_ request: URLRequest) async -> HTTPURLResponse? {
+        await withCheckedContinuation { (cont: CheckedContinuation<HTTPURLResponse?, Never>) in
+            lock.lock()
+            continuation = cont
+            let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
+            session = s
+            lock.unlock()
+            s.dataTask(with: request).resume()
+        }
+    }
+
+    private func finish(_ response: HTTPURLResponse?) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        let s = session
+        session = nil
+        lock.unlock()
+        cont?.resume(returning: response)
+        s?.invalidateAndCancel()
+    }
+
+    func urlSession(_ session: URLSession,
+                    dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        finish(response as? HTTPURLResponse)
+        completionHandler(.cancel)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        finish(nil)
+    }
+}

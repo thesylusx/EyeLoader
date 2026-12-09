@@ -3,6 +3,25 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes.
 
+## v0.3.0 - 2026-12-09
+
+### Added (M3 Download Engine)
+- Background download engine (single background URLSession): keeps downloading when the app is suspended and recovers after the app is killed / relaunched.
+- Multi-part ranged downloads (2-4 parallel parts) with automatic single-stream fallback when the server ignores Range requests; max 3 files at once, the rest queue.
+- Strict integrity checks: every part, the merged file and the HTTP status are verified; retries with backoff, clean re-download after a failed merge. No format conversion (MP4 stays MP4).
+- Any file type: main-frame responses the web view cannot display (zip, apk, octet-stream, ...) or marked as attachments are downloaded instead of shown. Referer, User-Agent and cookies of the page are reused.
+- Downloads tab in the Library sheet (progress, pause / resume / retry, Quick Look preview, share, copy link, delete) and a Downloads button on the start page; add a download by pasting a direct link.
+- Offline library: finished files live in Documents/Downloads and appear in the Files app (On My iPhone > EyeLoader > Downloads).
+- Clipboard link detection: copy a file link, open the app, get a Download prompt (toggle in Settings > Downloads).
+- Top banner for "download added / saved / failed".
+
+### Known limitations
+- Not compiled locally; first CI run may show compile errors.
+- blob: / JavaScript-generated links, sub-frame downloads and long-press "Download Link" are not hooked yet (video detection arrives with M4).
+- Clipboard detection reads the pasteboard on app activation, so iOS may show its "Allow Paste" prompt; it can be turned off in Settings.
+- .m3u8 links are not offered from the clipboard (HLS handling belongs to M4).
+- Open tabs are not restored after the app is killed.
+
 ## v0.2.1 - 2026-12-09
 
 ### Added / Changed (M2 + reference-design restyle)

@@ -161,6 +161,44 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         decisionHandler(.allow)
     }
 
+    /// M3 download hook: main-frame responses the web view cannot display (zip, apk, octet-stream, ...)
+    /// or that the server marks as an attachment go to the download engine instead of the page.
+    func webView(_ webView: WKWebView,
+                 decidePolicyFor navigationResponse: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        guard navigationResponse.isForMainFrame,
+              let http = navigationResponse.response as? HTTPURLResponse else {
+            decisionHandler(.allow)
+            return
+        }
+        let disposition = (http.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
+        let isAttachment = disposition.hasPrefix("attachment")
+        if isAttachment || !navigationResponse.canShowMIMEType {
+            handOffDownload(http)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    private func handOffDownload(_ response: HTTPURLResponse) {
+        guard let url = response.url else { return }
+        var name: String?
+        if let suggested = response.suggestedFilename, suggested != "Unknown" { name = suggested }
+        let referer = webView.url
+        let store = webView.configuration.websiteDataStore.httpCookieStore
+        // Same user agent + cookies as the page, so login-protected downloads keep working.
+        webView.evaluateJavaScript("navigator.userAgent") { result, _ in
+            store.getAllCookies { cookies in
+                DownloadManager.shared.enqueue(url: url,
+                                               suggestedName: name,
+                                               referer: referer,
+                                               userAgent: result as? String,
+                                               cookies: cookies)
+            }
+        }
+    }
+
     // MARK: WKUIDelegate
 
     /// target=_blank / window.open -> open in a new tab

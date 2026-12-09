@@ -1,0 +1,79 @@
+import Foundation
+
+// MARK: - Status
+
+enum DownloadStatus: String, Codable {
+    case queued, probing, downloading, paused, merging, completed, failed
+}
+
+extension DownloadStatus {
+    /// Occupies one of the parallel download slots.
+    var isRunning: Bool { self == .probing || self == .downloading || self == .merging }
+    var canPause: Bool { self == .queued || self == .probing || self == .downloading }
+    var canResume: Bool { self == .paused || self == .failed }
+}
+
+// MARK: - Model
+
+/// One byte range of a file. Single-stream downloads have exactly one part.
+struct DownloadPart: Codable, Equatable {
+    var index: Int
+    /// Inclusive byte range. end = -1 means the length is unknown.
+    var start: Int64
+    var end: Int64
+    var done: Bool = false
+    /// Size of the finished part file on disk.
+    var bytes: Int64 = 0
+    var retries: Int = 0
+
+    var expectedLength: Int64 { end >= start ? end - start + 1 : -1 }
+}
+
+struct DownloadItem: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var url: URL
+    var fileName: String
+    /// true when the name came from the server (Content-Disposition / navigation response)
+    var nameFromServer: Bool
+    var mimeType: String?
+    /// -1 = unknown. When known it is enforced as the final size (strict integrity).
+    var totalBytes: Int64 = -1
+    /// true = parts are fetched with Range requests; false = one plain GET
+    var ranged: Bool = false
+    var parts: [DownloadPart] = []
+    var status: DownloadStatus = .queued
+    var errorMessage: String?
+    /// Referer / User-Agent / Cookie captured from the web view
+    var headers: [String: String] = [:]
+    var createdAt = Date()
+    /// File name inside Documents/Downloads (never an absolute path: the container path changes on reinstall)
+    var savedFileName: String?
+    var savedBytes: Int64 = 0
+}
+
+// MARK: - Formatting helpers
+
+enum DownloadFormat {
+    static func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: max(0, value), countStyle: .file)
+    }
+
+    static func icon(for fileName: String) -> String {
+        switch (fileName as NSString).pathExtension.lowercased() {
+        case "mp4", "m4v", "mov", "mkv", "webm", "avi", "flv", "3gp":
+            return "film"
+        case "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus":
+            return "music.note"
+        case "jpg", "jpeg", "png", "gif", "webp", "heic":
+            return "photo"
+        case "zip", "rar", "7z", "tar", "gz":
+            return "doc.zipper"
+        case "pdf":
+            return "doc.richtext"
+        case "apk", "ipa", "dmg", "exe", "msi", "iso":
+            return "shippingbox"
+        default:
+            return "doc"
+        }
+    }
+}

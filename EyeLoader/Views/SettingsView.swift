@@ -6,8 +6,10 @@ struct SettingsView: View {
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var shortcuts: ShortcutStore
     @EnvironmentObject private var wallpaper: WallpaperStore
+    @EnvironmentObject private var downloads: DownloadManager
 
     @AppStorage(SearchEngine.storageKey) private var engineRaw: String = SearchEngine.google.rawValue
+    @AppStorage(DownloadManager.clipboardKey) private var clipboardDetect: Bool = true
     @State private var pickedItem: PhotosPickerItem?
 
     private var versionText: String {
@@ -43,6 +45,17 @@ struct SettingsView: View {
                         }
                     }
                     Button("Clear Browsing History", role: .destructive) { history.clear() }
+                }
+
+                Section {
+                    Toggle("Detect download links in clipboard", isOn: $clipboardDetect)
+                    if downloads.hasFinished {
+                        Button("Clear Finished Downloads from List") { downloads.clearFinished() }
+                    }
+                } header: {
+                    Text("Downloads")
+                } footer: {
+                    Text("Files are saved in the Files app under On My iPhone > EyeLoader > Downloads.")
                 }
 
                 Section("About") {

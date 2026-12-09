@@ -3,15 +3,17 @@ import SwiftUI
 enum LibraryTab: String, CaseIterable, Identifiable {
     case bookmarks = "Bookmarks"
     case history = "History"
+    case downloads = "Downloads"
     var id: String { rawValue }
 }
 
-/// Bookmarks + History sheet.
+/// Bookmarks + History + Downloads sheet.
 struct LibraryView: View {
     @EnvironmentObject private var browser: BrowserManager
     @EnvironmentObject private var bookmarks: BookmarkStore
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var shortcuts: ShortcutStore
+    @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.dismiss) private var dismiss
 
     @State private var selection: LibraryTab
@@ -34,6 +36,7 @@ struct LibraryView: View {
                 switch selection {
                 case .bookmarks: bookmarkList
                 case .history: historyList
+                case .downloads: DownloadsListView()
                 }
             }
             .background(Theme.background.ignoresSafeArea())
@@ -43,6 +46,8 @@ struct LibraryView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if selection == .history && !history.entries.isEmpty {
                         Button("Clear", role: .destructive) { history.clear() }
+                    } else if selection == .downloads && downloads.hasFinished {
+                        Button("Clear Done") { downloads.clearFinished() }
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {

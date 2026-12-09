@@ -1,12 +1,32 @@
 import SwiftUI
+import UIKit
+
+/// Needed so iOS can wake the app for finished background downloads.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Creates the background session early, also when the app is relaunched in the background.
+        _ = DownloadManager.shared
+        return true
+    }
+
+    func application(_ application: UIApplication,
+                     handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        DownloadManager.shared.backgroundCompletionHandler = completionHandler
+    }
+}
 
 @main
 struct EyeLoaderApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
     @StateObject private var themeManager = ThemeManager()
     @StateObject private var history: HistoryStore
     @StateObject private var bookmarks = BookmarkStore()
     @StateObject private var shortcuts = ShortcutStore()
     @StateObject private var wallpaper = WallpaperStore()
+    @StateObject private var downloads = DownloadManager.shared
     @StateObject private var browser: BrowserManager
 
     init() {
@@ -23,6 +43,7 @@ struct EyeLoaderApp: App {
                 .environmentObject(bookmarks)
                 .environmentObject(shortcuts)
                 .environmentObject(wallpaper)
+                .environmentObject(downloads)
                 .environmentObject(browser)
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }
