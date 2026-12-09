@@ -1,0 +1,57 @@
+import SwiftUI
+
+/// Web view + start page + error page + load progress for one tab.
+struct BrowserContentView: View {
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        ZStack {
+            WebViewContainer(webView: tab.webView)
+
+            if tab.isHome {
+                StartPageView(tab: tab)
+            } else if let message = tab.errorMessage {
+                ErrorPageView(message: message) { tab.reload() }
+            }
+        }
+        .overlay(alignment: .top) {
+            if tab.isLoading && !tab.isHome {
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Theme.accent)
+                        .frame(width: geo.size.width * CGFloat(tab.progress), height: 2)
+                }
+                .frame(height: 2)
+            }
+        }
+    }
+}
+
+struct ErrorPageView: View {
+    let message: String
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 42, weight: .light))
+                .foregroundColor(Theme.accent)
+            Text("Can't open this page")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(Theme.textPrimary)
+            Text(message)
+                .font(.system(size: 14))
+                .multilineTextAlignment(.center)
+                .foregroundColor(Theme.textSecondary)
+                .padding(.horizontal, 32)
+            Button("Try Again", action: onRetry)
+                .font(.system(size: 16, weight: .semibold))
+                .padding(.horizontal, 24)
+                .padding(.vertical, 10)
+                .background(Capsule().fill(Theme.accent))
+                .foregroundColor(.white)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Theme.background)
+    }
+}
