@@ -1,19 +1,15 @@
 # EyeLoader - Project Status
 
-**Current milestone:** M1 - Foundation (in progress)
+**Current milestone:** M1 complete -> M2 (Browser Core) starting
 
 ## Completed
-- Docs (CHANGELOG, PROJECT_NOTES, PROJECT_STATUS, PROJECT_MAP)
-- `project.yml`, `.gitignore`
-- Unsigned IPA workflow `.github/workflows/build-ipa.yml`
-- Swift app shell + theme system + switcher + settings
+- M1 Foundation: docs, project.yml, unsigned IPA workflow, app shell, theme system + Quick Theme Switcher, Settings (v0.1.0 built, installed, verified)
 
 ## Pending
-- First test build (tag v0.1.0) and verification that the IPA installs and opens
-- M2 Browser, M3 Downloads, M4 Media/Player, M5 Ad blocker + DNS
+- M2 Browser Core, M3 Downloads, M4 Media/Player, M5 Ad blocker + DNS
 
 ## Active issues / blockers
-- None known. Build is untested until the v0.1.0 tag run.
+- None.
 
 ## Exact next step
-Owner creates tag `v0.1.0` -> check the Actions run -> install the IPA, test theme switcher (tap, long-press, Settings). If OK, mark M1 done and start M2.
+Implement M2 (WKWebView browser, address bar, tabs, shortcuts, history/bookmarks), then tag v0.2.0 for a test build.

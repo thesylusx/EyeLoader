@@ -12,6 +12,8 @@ The release workflow copies the matching section into the GitHub Release notes.
 - Settings screen (Appearance, About).
 - Background audio mode declared in Info.plist (used from M4).
 
+### Verified
+- Tag build succeeded, IPA signed manually and installed on iPhone 14 Pro Max; theme switcher and Settings work.
+
 ### Known limitations
 - No browser, downloads, player or ad blocker yet (M2-M5).
-- First build untested until the v0.1.0 tag build finishes.
