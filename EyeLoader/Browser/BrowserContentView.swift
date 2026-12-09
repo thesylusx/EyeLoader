@@ -3,13 +3,21 @@ import SwiftUI
 /// Web view + start page + error page + load progress for one tab.
 struct BrowserContentView: View {
     @ObservedObject var tab: BrowserTab
+    var onThemeLongPress: () -> Void
+    var onSettings: () -> Void
+    var onLibrary: (LibraryTab) -> Void
 
     var body: some View {
         ZStack {
             WebViewContainer(webView: tab.webView)
 
             if tab.isHome {
-                StartPageView(tab: tab)
+                StartPageView(
+                    tab: tab,
+                    onThemeLongPress: onThemeLongPress,
+                    onSettings: onSettings,
+                    onLibrary: onLibrary
+                )
             } else if let message = tab.errorMessage {
                 ErrorPageView(message: message) { tab.reload() }
             }

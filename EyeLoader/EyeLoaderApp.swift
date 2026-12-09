@@ -6,6 +6,7 @@ struct EyeLoaderApp: App {
     @StateObject private var history: HistoryStore
     @StateObject private var bookmarks = BookmarkStore()
     @StateObject private var shortcuts = ShortcutStore()
+    @StateObject private var wallpaper = WallpaperStore()
     @StateObject private var browser: BrowserManager
 
     init() {
@@ -21,6 +22,7 @@ struct EyeLoaderApp: App {
                 .environmentObject(history)
                 .environmentObject(bookmarks)
                 .environmentObject(shortcuts)
+                .environmentObject(wallpaper)
                 .environmentObject(browser)
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }

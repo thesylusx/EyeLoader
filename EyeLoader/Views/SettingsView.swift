@@ -1,11 +1,14 @@
 import SwiftUI
+import PhotosUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var shortcuts: ShortcutStore
+    @EnvironmentObject private var wallpaper: WallpaperStore
 
     @AppStorage(SearchEngine.storageKey) private var engineRaw: String = SearchEngine.google.rawValue
+    @State private var pickedItem: PhotosPickerItem?
 
     private var versionText: String {
         let info = Bundle.main.infoDictionary
@@ -23,13 +26,22 @@ struct SettingsView: View {
                         .listRowBackground(Color.clear)
                 }
 
+                Section("Start Page") {
+                    PhotosPicker(selection: $pickedItem, matching: .images) {
+                        Text("Choose Wallpaper from Photos")
+                    }
+                    if wallpaper.image != nil {
+                        Button("Use Default Wallpaper", role: .destructive) { wallpaper.reset() }
+                    }
+                    Button("Reset Shortcuts") { shortcuts.resetToDefaults() }
+                }
+
                 Section("Browser") {
                     Picker("Search engine", selection: $engineRaw) {
                         ForEach(SearchEngine.allCases) { engine in
                             Text(engine.title).tag(engine.rawValue)
                         }
                     }
-                    Button("Reset Start Page Shortcuts") { shortcuts.resetToDefaults() }
                     Button("Clear Browsing History", role: .destructive) { history.clear() }
                 }
 
@@ -44,6 +56,16 @@ struct SettingsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
+                }
+            }
+            .onChange(of: pickedItem) { item in
+                guard let item = item else { return }
+                Task {
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    await MainActor.run {
+                        if let data = data { wallpaper.set(data: data) }
+                        pickedItem = nil
+                    }
                 }
             }
         }

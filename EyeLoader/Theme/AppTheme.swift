@@ -61,15 +61,25 @@ final class ThemeManager: ObservableObject {
     }
 }
 
-// MARK: - Color tokens
+// MARK: - Color tokens (purple accent, deep dark surfaces)
 
 enum Theme {
-    static let background    = dynamic(light: 0xF2F2F7, dark: 0x0B0B0F)
-    static let surface       = dynamic(light: 0xFFFFFF, dark: 0x1A1A22)
-    static let surfaceStroke = dynamic(light: 0xE2E2E8, dark: 0x2A2A34)
-    static let textPrimary   = dynamic(light: 0x111114, dark: 0xF5F5F7)
-    static let textSecondary = dynamic(light: 0x6B6B76, dark: 0x9A9AA6)
-    static let accent        = dynamic(light: 0x0A84FF, dark: 0x4DA3FF)
+    static let background    = dynamic(light: 0xF4F3FA, dark: 0x0E0E12)
+    static let surface       = dynamic(light: 0xFFFFFF, dark: 0x1B1B22)
+    static let surfaceStroke = dynamic(light: 0xE4E2F0, dark: 0x2C2C38)
+    static let textPrimary   = dynamic(light: 0x15141C, dark: 0xF5F5F8)
+    static let textSecondary = dynamic(light: 0x6E6B80, dark: 0x9C9AAE)
+    static let accent        = dynamic(light: 0x6C47FF, dark: 0x8F73FF)
+
+    // Start-page hero gradient (used when no custom wallpaper is set)
+    static let heroTop       = dynamic(light: 0xD9D0FF, dark: 0x2A1A5E)
+    static let heroBottom    = dynamic(light: 0xF4F3FA, dark: 0x0E0E12)
+
+    static let accentGradient = LinearGradient(
+        colors: [Color(uiColor: UIColor(hex: 0x8F73FF)), Color(uiColor: UIColor(hex: 0x5B3BEF))],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { trait in

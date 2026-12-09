@@ -8,25 +8,22 @@ struct RootView: View {
     @State private var showThemeSheet = false
     @State private var showTabs = false
     @State private var showLibrary = false
+    @State private var libraryStart: LibraryTab = .bookmarks
 
     var body: some View {
         VStack(spacing: 0) {
             if let tab = browser.activeTab {
-                AddressBar(
+                BrowserScreen(
                     tab: tab,
                     onThemeLongPress: { showThemeSheet = true },
-                    onSettings: { showSettings = true }
-                )
-                .id(tab.id)
-
-                BrowserContentView(tab: tab)
-                    .id(tab.id)
-
-                BrowserBottomBar(
-                    tab: tab,
-                    onLibrary: { showLibrary = true },
+                    onSettings: { showSettings = true },
+                    onLibrary: { start in
+                        libraryStart = start
+                        showLibrary = true
+                    },
                     onTabs: { showTabs = true }
                 )
+                .id(tab.id)
             }
         }
         .background(Theme.background.ignoresSafeArea())
@@ -44,8 +41,42 @@ struct RootView: View {
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }
         .sheet(isPresented: $showLibrary) {
-            LibraryView()
+            LibraryView(initialTab: libraryStart)
                 .preferredColorScheme(themeManager.mode.colorScheme)
+        }
+    }
+}
+
+/// One tab's screen. Observes the tab so the address bar hides on the start page.
+private struct BrowserScreen: View {
+    @ObservedObject var tab: BrowserTab
+    let onThemeLongPress: () -> Void
+    let onSettings: () -> Void
+    let onLibrary: (LibraryTab) -> Void
+    let onTabs: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !tab.isHome {
+                AddressBar(
+                    tab: tab,
+                    onThemeLongPress: onThemeLongPress,
+                    onSettings: onSettings
+                )
+            }
+
+            BrowserContentView(
+                tab: tab,
+                onThemeLongPress: onThemeLongPress,
+                onSettings: onSettings,
+                onLibrary: onLibrary
+            )
+
+            BrowserBottomBar(
+                tab: tab,
+                onLibrary: { onLibrary(.bookmarks) },
+                onTabs: onTabs
+            )
         }
     }
 }

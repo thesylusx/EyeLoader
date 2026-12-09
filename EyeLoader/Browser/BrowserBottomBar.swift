@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bottom navigation: back, forward, home, bookmark, library, tabs.
+/// Floating bottom navigation pill: back, forward, home, bookmark, library, tabs.
 struct BrowserBottomBar: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var browser: BrowserManager
@@ -23,22 +23,31 @@ struct BrowserBottomBar: View {
             barButton("chevron.left", enabled: tab.backEnabled) { tab.goBack() }
             barButton("chevron.right", enabled: tab.forwardEnabled) { tab.goForward() }
             barButton("house", enabled: true) { tab.goHome() }
-            barButton(isBookmarked ? "star.fill" : "star", enabled: canBookmark) { toggleBookmark() }
+            barButton(isBookmarked ? "star.fill" : "star", enabled: canBookmark, tint: isBookmarked ? Theme.accent : nil) { toggleBookmark() }
             barButton("book", enabled: true, action: onLibrary)
             tabsButton
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Theme.surface.ignoresSafeArea(edges: .bottom))
-        .overlay(Rectangle().fill(Theme.surfaceStroke).frame(height: 1), alignment: .top)
+        .background(
+            Capsule()
+                .fill(Theme.surface)
+                .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 5)
+        )
+        .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
     }
 
-    private func barButton(_ icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func barButton(_ icon: String,
+                           enabled: Bool,
+                           tint: Color? = nil,
+                           action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: 19, weight: .medium))
-                .foregroundColor(enabled ? Theme.textPrimary : Theme.textSecondary.opacity(0.45))
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundColor(enabled ? (tint ?? Theme.textPrimary) : Theme.textSecondary.opacity(0.45))
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -55,7 +64,7 @@ struct BrowserBottomBar: View {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .stroke(Theme.textPrimary, lineWidth: 1.8)
                 )
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 50)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

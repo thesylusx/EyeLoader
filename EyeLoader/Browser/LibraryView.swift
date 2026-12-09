@@ -1,6 +1,6 @@
 import SwiftUI
 
-private enum LibraryTab: String, CaseIterable, Identifiable {
+enum LibraryTab: String, CaseIterable, Identifiable {
     case bookmarks = "Bookmarks"
     case history = "History"
     var id: String { rawValue }
@@ -14,7 +14,11 @@ struct LibraryView: View {
     @EnvironmentObject private var shortcuts: ShortcutStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selection: LibraryTab = .bookmarks
+    @State private var selection: LibraryTab
+
+    init(initialTab: LibraryTab = .bookmarks) {
+        _selection = State(initialValue: initialTab)
+    }
 
     var body: some View {
         NavigationStack {
