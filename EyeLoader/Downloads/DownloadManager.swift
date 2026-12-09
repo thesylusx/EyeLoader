@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
 ///   Range header (HTTP 200 instead of 206) the item silently falls back to a single stream.
 /// - Parts are stored in Application Support, merged into Documents/Downloads (visible in the Files app).
 /// - Strict integrity: every part and the merged file must match the expected byte count, otherwise retry / fail.
+/// - Downloads started by a page click (attachment / non-displayable response) are handled by WebKit itself
+///   (see WebDownloadHandler) and only registered here, so one-time links keep working.
 /// - All mutable state is touched on the main thread only. Delegate callbacks hop to main.
 final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = DownloadManager()
@@ -45,6 +47,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     /// Set by AppDelegate when iOS wakes the app for background session events.
     var backgroundCompletionHandler: (() -> Void)?
+
+    /// Receives WKDownloads created by the web view (page-click downloads).
+    let webHandler = WebDownloadHandler()
 
     // MARK: Private state (main thread only)
 
@@ -114,6 +119,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private func sanitizeLoadedItems() {
         let fm = FileManager.default
         for i in items.indices {
+            // A WebKit download dies with the process; it cannot be resumed, only retried.
+            if items[i].isWeb == true && items[i].status != .completed && items[i].status != .failed {
+                items[i].status = .failed
+                items[i].errorMessage = "Interrupted when the app closed. Tap retry."
+                continue
+            }
             switch items[i].status {
             case .probing:
                 // The probe request died with the process: probe again.
@@ -220,6 +231,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     func pause(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canPause else { return }
+        if items[i].isWeb == true {
+            // WebKit downloads cannot be paused: cancel, the row then offers Retry.
+            webHandler.cancel(id)
+            items[i].status = .failed
+            items[i].errorMessage = "Cancelled. Tap retry to download again."
+            received[id] = nil
+            persist()
+            pump()
+            return
+        }
         items[i].status = .paused
         persist()
         cancelTasks(for: id, keepResume: true)
@@ -229,6 +250,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     /// Resume a paused item or retry a failed one.
     func resume(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canResume else { return }
+        // A retried page download goes through our own engine (the original one-time link may be gone).
+        items[i].isWeb = nil
         items[i].status = .queued
         items[i].errorMessage = nil
         for p in items[i].parts.indices { items[i].parts[p].retries = 0 }
@@ -239,6 +262,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func remove(_ id: UUID, deleteFile: Bool) {
         guard let i = index(of: id) else { return }
         let item = items[i]
+        webHandler.cancel(id)
         cancelTasks(for: id, keepResume: false)
         items.remove(at: i)
         received[id] = nil
@@ -286,6 +310,82 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let work = DispatchWorkItem { [weak self] in self?.toast = nil }
         toastWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+    }
+
+    // MARK: WebKit (page-click) downloads - called by WebDownloadHandler on the main thread
+
+    func webBegin(url: URL?) -> UUID {
+        let name = Self.sanitize(url?.lastPathComponent ?? "download")
+        let target = url ?? URL(string: "about:blank")!
+        var item = DownloadItem(url: target, fileName: name, nameFromServer: false, headers: [:])
+        item.status = .downloading
+        item.isWeb = true
+        items.insert(item, at: 0)
+        persist()
+        showToast("Download started: \(name)")
+        return item.id
+    }
+
+    func webNamed(_ id: UUID, name: String, mime: String?, total: Int64) {
+        guard let i = index(of: id) else { return }
+        items[i].fileName = Self.withExtension(Self.sanitize(name), mime: mime)
+        items[i].mimeType = mime
+        items[i].totalBytes = total
+        persist()
+    }
+
+    func webProgress(_ id: UUID, bytes: Int64) {
+        guard index(of: id) != nil else { return }
+        let now = Date()
+        if let last = lastPublish[id], now.timeIntervalSince(last) < 0.25 { return }
+        lastPublish[id] = now
+        received[id] = bytes
+    }
+
+    func webFinished(_ id: UUID, file: URL?, expected: Int64) {
+        let fm = FileManager.default
+        guard let i = index(of: id) else {
+            if let file = file { try? fm.removeItem(at: file.deletingLastPathComponent()) }
+            return
+        }
+        guard let file = file, let attrs = try? fm.attributesOfItem(atPath: file.path) else {
+            webFailed(id, message: "The downloaded file could not be found")
+            return
+        }
+        let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+        if expected >= 0 && size != expected {
+            try? fm.removeItem(at: file.deletingLastPathComponent())
+            webFailed(id, message: "Incomplete data (\(size) of \(expected) bytes)")
+            return
+        }
+        do {
+            try fm.createDirectory(at: Self.downloadsDir, withIntermediateDirectories: true)
+            let name = Self.uniqueName(items[i].fileName, in: Self.downloadsDir)
+            try fm.moveItem(at: file, to: Self.downloadsDir.appendingPathComponent(name))
+            try? fm.removeItem(at: file.deletingLastPathComponent())
+            items[i].status = .completed
+            items[i].savedFileName = name
+            items[i].savedBytes = size
+            items[i].errorMessage = nil
+            received[id] = nil
+            persist()
+            showToast("Saved: \(name)")
+        } catch {
+            try? fm.removeItem(at: file.deletingLastPathComponent())
+            webFailed(id, message: error.localizedDescription)
+            return
+        }
+        pump()
+    }
+
+    func webFailed(_ id: UUID, message: String) {
+        guard let i = index(of: id) else { return }
+        items[i].status = .failed
+        items[i].errorMessage = message
+        received[id] = nil
+        persist()
+        showToast("Download failed: \(items[i].fileName)")
+        pump()
     }
 
     // MARK: Clipboard detection

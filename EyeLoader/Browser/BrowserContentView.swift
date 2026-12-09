@@ -32,6 +32,23 @@ struct BrowserContentView: View {
                 .frame(height: 2)
             }
         }
+        .overlay(alignment: .leading) {
+            // Left-edge swipe for popup tabs that have no page history left: closes the tab and returns to the
+            // opener. While the page has history, the web view's own swipe-back works as before.
+            if tab.isSpawned && !tab.canGoBack {
+                Color.clear
+                    .frame(width: 24)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 16)
+                            .onEnded { value in
+                                if value.translation.width > 60 && abs(value.translation.height) < 120 {
+                                    tab.requestClose()
+                                }
+                            }
+                    )
+            }
+        }
     }
 }
 

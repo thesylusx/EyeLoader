@@ -13,19 +13,20 @@ EyeLoader/
    |  |- ThemeSwitcher.swift        Top-bar theme button, 3-way picker, quick bottom sheet
    |  `- Wallpaper.swift            WallpaperStore (custom photo) + HeroBackground view
    |- Browser/
-   |  |- BrowserTab.swift           One tab: WKWebView + delegates + observable state; download hook (navigation response -> DownloadManager)
-   |  |- BrowserManager.swift       Tab list, active tab, new/close/select
+   |  |- BrowserTab.swift           One tab: WKWebView + delegates + observable state; parentID / back-closes-spawned-tab; download hook (.download policy -> WebDownloadHandler)
+   |  |- BrowserManager.swift       Tab list, active tab, new (with parent) / close (returns to parent) / select
    |  |- URLResolver.swift          SearchEngine enum + input -> URL/search resolution
    |  |- AddressBar.swift           Top bar for web pages: address field + theme button + settings
    |  |- BrowserBottomBar.swift     Floating pill: back/forward/home/star/library/tabs
-   |  |- BrowserContentView.swift   Web view + start page + error page + progress bar
+   |  |- BrowserContentView.swift   Web view + start page + error page + progress bar + left-edge swipe strip for popup tabs
    |  |- WebViewContainer.swift     UIViewRepresentable host for WKWebView
    |  |- StartPageView.swift        Start page: hero, big search, quick links (Downloads/History/Bookmarks), favicon shortcut grid, Add tile
    |  |- TabSwitcherView.swift      Tab grid sheet
    |  `- LibraryView.swift          Bookmarks + History + Downloads sheet (LibraryTab enum)
    |- Downloads/
-   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable), DownloadFormat helpers
-   |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, clipboard check, toast
+   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
+   |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
+   |  |- WebDownloadHandler.swift   WKDownloadDelegate: page-click downloads (APK etc.) saved via WebKit, then moved into Documents/Downloads
    |  `- DownloadsListView.swift    Downloads tab UI (add link, rows, pause/resume/retry, Quick Look preview)
    |- Library/
    |  `- Stores.swift               Persistence helper, HistoryStore, BookmarkStore, ShortcutStore
@@ -39,10 +40,11 @@ EyeLoader/
 - Quick Theme Switcher: `Theme/ThemeSwitcher.swift` (used in `AddressBar`, `StartPageView`, `SettingsView`)
 - Default start-page shortcuts: `Library/Stores.swift` (`ShortcutStore.defaultList`); favicon source: `StartPageView.swift` (`FaviconTile`)
 - Search engines / address parsing: `Browser/URLResolver.swift`
-- Download hook (web -> engine): `BrowserTab.webView(_:decidePolicyFor navigationResponse:)` + `handOffDownload`
-- Add a download from code: `DownloadManager.shared.enqueue(url:suggestedName:referer:userAgent:cookies:)`
+- Page-click download hook: `BrowserTab` (`decidePolicyFor navigationAction/navigationResponse` -> `.download`, `didBecome download` -> `adopt`) -> `WebDownloadHandler.adopt` -> `DownloadManager.webBegin / webNamed / webProgress / webFinished / webFailed`
+- Add a download by URL (own engine): `DownloadManager.shared.enqueue(url:suggestedName:referer:userAgent:cookies:)`
+- Popup / spawned tab behaviour: `BrowserManager.newTab(url:parent:)`, `closeTab` (selects parent), `BrowserTab.goBack` / `backEnabled` / `requestClose`, edge strip in `BrowserContentView`
 - Startup / recovery: `DownloadManager.init` -> `sanitizeLoadedItems` -> `reconcile` -> `resumeInterrupted`
-- Download persistence: `Application Support/EyeLoaderDownloads/items.json` (+ one folder per item for part files); finished files in `Documents/Downloads`
+- Download persistence: `Application Support/EyeLoaderDownloads/items.json` (+ one folder per item for part files); finished files in `Documents/Downloads`; WebKit downloads stream into `tmp/EyeLoaderWeb/<id>/` first
 - Clipboard link detection: `DownloadManager.checkClipboard` (called from `RootView`); toggle in Settings > Downloads (`DownloadManager.clipboardKey`)
 - Version / build number: `project.yml` defaults; CI overrides from tag and run number
 - Background audio flag, ATS, file sharing: `project.yml` -> `info.properties`

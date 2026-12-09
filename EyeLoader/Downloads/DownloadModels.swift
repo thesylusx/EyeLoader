@@ -49,6 +49,9 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     /// File name inside Documents/Downloads (never an absolute path: the container path changes on reinstall)
     var savedFileName: String?
     var savedBytes: Int64 = 0
+    /// true = handled by WebKit itself (WKDownload) inside the page's own session; optional so older
+    /// items.json files (v0.3.0) still decode.
+    var isWeb: Bool?
 }
 
 // MARK: - Formatting helpers
