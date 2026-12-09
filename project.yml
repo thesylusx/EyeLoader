@@ -1,0 +1,47 @@
+name: EyeLoader
+
+options:
+  bundleIdPrefix: com.eyeloader
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    # Unsigned build: user signs the IPA himself (ESign / Feather / etc.)
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+
+targets:
+  EyeLoader:
+    type: application
+    platform: iOS
+    sources:
+      - path: EyeLoader
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.eyeloader.app
+        PRODUCT_NAME: EyeLoader
+        GENERATE_INFOPLIST_FILE: "NO"
+    info:
+      path: EyeLoader/Info.plist
+      properties:
+        CFBundleDisplayName: EyeLoader
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes:
+          - audio
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
