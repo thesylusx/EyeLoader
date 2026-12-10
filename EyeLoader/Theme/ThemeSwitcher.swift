@@ -16,7 +16,7 @@ struct ThemeSwitcherButton: View {
             .contentShape(Circle())
             .onTapGesture {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.easeInOut(duration: 0.2)) {
+                withAnimation(Motion.standard) {
                     themeManager.cycle()
                 }
             }
@@ -38,7 +38,9 @@ struct ThemeModePicker: View {
                 let selected = themeManager.mode == mode
                 Button {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    themeManager.mode = mode
+                    withAnimation(Motion.standard) {
+                        themeManager.mode = mode
+                    }
                 } label: {
                     VStack(spacing: 6) {
                         Image(systemName: mode.icon)

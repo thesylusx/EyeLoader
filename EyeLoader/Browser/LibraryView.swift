@@ -62,7 +62,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var bookmarkList: some View {
         if bookmarks.items.isEmpty {
-            emptyState("No bookmarks yet.\nTap the star in the bottom bar.", icon: "star")
+            emptyState("No bookmarks yet.\nOpen a page, then tap the menu (\u{2022}\u{2022}\u{2022}) > Bookmark.", icon: "star")
         } else {
             List {
                 ForEach(bookmarks.items) { item in

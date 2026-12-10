@@ -10,4 +10,6 @@ enum Motion {
     static let slow = Animation.easeInOut(duration: 0.4)
     /// Plain seconds for UIKit / DispatchQueue delays that should match `standard`.
     static let standardDuration: Double = 0.32
+    /// Length of the fly-to-downloads animation.
+    static let flightDuration: Double = 0.55
 }

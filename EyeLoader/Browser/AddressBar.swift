@@ -1,11 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// Top bar: address/search field + theme switcher + settings.
+/// Address / search field + theme switcher. Sits at the BOTTOM of the screen (above the bottom bar) so it is
+/// reachable with the thumb. Settings now live in the browser menu.
 struct AddressBar: View {
     @ObservedObject var tab: BrowserTab
+    /// true while the field is focused; the screen hides the bottom bar then.
+    @Binding var isEditing: Bool
     var onThemeLongPress: () -> Void
-    var onSettings: () -> Void
 
     @State private var text = ""
     @FocusState private var focused: Bool
@@ -20,25 +22,17 @@ struct AddressBar: View {
                     .foregroundColor(Theme.accent)
             } else {
                 ThemeSwitcherButton(onLongPress: onThemeLongPress)
-
-                Button(action: onSettings) {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(Theme.textPrimary)
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(Theme.surface))
-                        .overlay(Circle().stroke(Theme.surfaceStroke, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, isEditing ? 8 : 2)
         .onAppear { syncText() }
+        .onDisappear { isEditing = false }
         .onChange(of: tab.url) { _ in if !focused { syncText() } }
         .onChange(of: tab.isHome) { _ in if !focused { syncText() } }
         .onChange(of: focused) { isFocused in
+            isEditing = isFocused
             if isFocused {
                 text = tab.isHome ? "" : (tab.url?.absoluteString ?? "")
             } else {

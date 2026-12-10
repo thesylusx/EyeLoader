@@ -121,7 +121,8 @@ private struct TabCard: View {
                 let horizontal = abs(value.translation.width) > abs(value.translation.height)
                 if horizontal && value.translation.width < -closeThreshold {
                     withAnimation(Motion.standard) { dragX = -420 }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { onClose() }
+                    // Remove the card only after the slide-out finished, so it never snaps away.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standardDuration) { onClose() }
                 } else {
                     withAnimation(Motion.spring) { dragX = 0 }
                 }

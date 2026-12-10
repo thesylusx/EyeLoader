@@ -1,31 +1,22 @@
 import SwiftUI
 
-/// Floating bottom navigation pill: back, forward, home, bookmark, library, tabs.
+/// Floating bottom navigation pill: back, forward, home, downloads, tabs, menu.
 struct BrowserBottomBar: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var browser: BrowserManager
-    @EnvironmentObject private var bookmarks: BookmarkStore
 
-    var onLibrary: () -> Void
+    var onDownloads: () -> Void
     var onTabs: () -> Void
-
-    private var canBookmark: Bool {
-        !tab.isHome && tab.url?.scheme?.hasPrefix("http") == true
-    }
-
-    private var isBookmarked: Bool {
-        guard let url = tab.url else { return false }
-        return bookmarks.contains(url)
-    }
+    var onMenu: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            barButton("chevron.left", enabled: tab.backEnabled) { tab.goBack() }
-            barButton("chevron.right", enabled: tab.forwardEnabled) { tab.goForward() }
-            barButton("house", enabled: true) { tab.goHome() }
-            barButton(isBookmarked ? "star.fill" : "star", enabled: canBookmark, tint: isBookmarked ? Theme.accent : nil) { toggleBookmark() }
-            barButton("book", enabled: true, action: onLibrary)
+            barButton("chevron.left", label: "Back", enabled: tab.backEnabled) { tab.goBack() }
+            barButton("chevron.right", label: "Forward", enabled: tab.forwardEnabled) { tab.goForward() }
+            barButton("house", label: "Home", enabled: true) { tab.goHome() }
+            DownloadsBarButton(action: onDownloads)
             tabsButton
+            barButton("ellipsis", label: "Menu", enabled: true, action: onMenu)
         }
         .padding(.horizontal, 8)
         .background(
@@ -40,6 +31,7 @@ struct BrowserBottomBar: View {
     }
 
     private func barButton(_ icon: String,
+                           label: String,
                            enabled: Bool,
                            tint: Color? = nil,
                            action: @escaping () -> Void) -> some View {
@@ -52,6 +44,7 @@ struct BrowserBottomBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 
     private var tabsButton: some View {
@@ -69,10 +62,5 @@ struct BrowserBottomBar: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Tabs")
-    }
-
-    private func toggleBookmark() {
-        guard let url = tab.url else { return }
-        bookmarks.toggle(title: tab.title, url: url)
     }
 }

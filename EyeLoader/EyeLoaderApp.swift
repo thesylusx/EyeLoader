@@ -27,12 +27,15 @@ struct EyeLoaderApp: App {
     @StateObject private var shortcuts = ShortcutStore()
     @StateObject private var wallpaper = WallpaperStore()
     @StateObject private var downloads = DownloadManager.shared
+    @StateObject private var userScripts: UserScriptStore
     @StateObject private var browser: BrowserManager
 
     init() {
         let historyStore = HistoryStore()
+        let scriptStore = UserScriptStore()
         _history = StateObject(wrappedValue: historyStore)
-        _browser = StateObject(wrappedValue: BrowserManager(history: historyStore))
+        _userScripts = StateObject(wrappedValue: scriptStore)
+        _browser = StateObject(wrappedValue: BrowserManager(history: historyStore, userScripts: scriptStore))
     }
 
     var body: some Scene {
@@ -44,6 +47,7 @@ struct EyeLoaderApp: App {
                 .environmentObject(shortcuts)
                 .environmentObject(wallpaper)
                 .environmentObject(downloads)
+                .environmentObject(userScripts)
                 .environmentObject(browser)
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }

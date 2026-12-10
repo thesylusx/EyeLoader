@@ -18,20 +18,27 @@ struct BrowserContentView: View {
                     onSettings: onSettings,
                     onLibrary: onLibrary
                 )
+                .transition(.opacity)
             } else if let message = tab.errorMessage {
                 ErrorPageView(message: message) { tab.reload() }
+                    .transition(.opacity)
             }
         }
+        .animation(Motion.standard, value: tab.isHome)
+        .animation(Motion.standard, value: tab.errorMessage)
         .overlay(alignment: .top) {
             if tab.isLoading && !tab.isHome {
                 GeometryReader { geo in
                     Rectangle()
                         .fill(Theme.accent)
                         .frame(width: geo.size.width * CGFloat(tab.progress), height: 2)
+                        .animation(Motion.standard, value: tab.progress)
                 }
                 .frame(height: 2)
+                .transition(.opacity)
             }
         }
+        .animation(Motion.standard, value: tab.isLoading)
         .overlay(alignment: .leading) {
             // Left-edge swipe for popup tabs that have no page history left: closes the tab and returns to the
             // opener. While the page has history, the web view's own swipe-back works as before.

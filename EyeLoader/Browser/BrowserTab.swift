@@ -1,16 +1,31 @@
 import SwiftUI
 import WebKit
 
-/// Remembers when the user last touched a page (or loaded an address). Page downloads are only accepted shortly
-/// after such an action, so ads / trackers cannot start downloads on their own while the user just browses.
+/// Remembers when (and where) the user last touched a page or loaded an address. Page downloads are only
+/// accepted shortly after such an action, so ads / trackers cannot start downloads on their own while the
+/// user just browses. The tap position also tells the fly-to-downloads animation where to start.
 final class UserGestureClock {
     static let shared = UserGestureClock()
     private(set) var last = Date.distantPast
+    private(set) var lastPoint: CGPoint?
 
-    func touch() { last = Date() }
+    func touch(at point: CGPoint? = nil) {
+        last = Date()
+        lastPoint = point
+    }
+
+    /// Screen position of the last tap, if it happened within `seconds`.
+    func recentPoint(within seconds: TimeInterval) -> CGPoint? {
+        guard Date().timeIntervalSince(last) < seconds else { return nil }
+        return lastPoint
+    }
 
     /// Download sites often show a countdown before the file starts, so the window is generous.
-    var isRecent: Bool { Date().timeIntervalSince(last) < 45 }
+    /// Settings > Downloads > "Block automatic downloads" off = always allowed.
+    var isRecent: Bool {
+        guard BrowserSettings.blockAutoDownloads else { return true }
+        return Date().timeIntervalSince(last) < 45
+    }
 }
 
 /// One browser tab = one WKWebView + its observable state.
@@ -27,6 +42,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// true = the start page (shortcuts grid) is shown above the web view
     @Published var isHome = true
     @Published var errorMessage: String?
+    /// Per-tab "request desktop site" (starts from Settings > Browser).
+    @Published private(set) var desktopMode = false
+    /// Per-tab force-dark filter for pages (menu > Dark page).
+    @Published private(set) var forceDark = false
 
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
@@ -37,8 +56,16 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     var onVisit: ((String, URL) -> Void)?
     var onOpenInNewTab: ((URLRequest) -> Void)?
     var onRequestClose: (() -> Void)?
+    /// A tapped link points to a .user.js file: offer to install it instead of showing the source.
+    var onUserScriptLink: ((URL) -> Void)?
 
     private var observers: [NSKeyValueObservation] = []
+    private var userScripts: [WKUserScript] = []
+
+    private static let darkCSS = "html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,picture,video,canvas{filter:invert(1) hue-rotate(180deg)!important}"
+    private static let darkSource = "(function(){var id='__eyeloader_dark';if(document.getElementById(id))return;var s=document.createElement('style');s.id=id;s.textContent='\(BrowserTab.darkCSS)';(document.head||document.documentElement).appendChild(s);})();"
+    private static let undarkSource = "(function(){var e=document.getElementById('__eyeloader_dark');if(e)e.remove();})();"
+    private static let darkScript = WKUserScript(source: BrowserTab.darkSource, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 
     override init() {
         let config = WKWebViewConfiguration()
@@ -51,12 +78,16 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
 
+        desktopMode = BrowserSettings.desktopByDefault
+
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+        // Native find bar (same one Safari uses), shown by menu > Find.
+        webView.isFindInteractionEnabled = true
 
         // Real finger taps on the page mark "the user did something" (see UserGestureClock).
-        let tap = UITapGestureRecognizer(target: self, action: #selector(userTouched))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(userTouched(_:)))
         tap.cancelsTouchesInView = false
         tap.delegate = self
         webView.addGestureRecognizer(tap)
@@ -64,8 +95,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         observe()
     }
 
-    @objc private func userTouched() {
-        UserGestureClock.shared.touch()
+    @objc private func userTouched(_ recognizer: UITapGestureRecognizer) {
+        UserGestureClock.shared.touch(at: recognizer.location(in: nil))
     }
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -130,6 +161,41 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         } else {
             webView.reload()
         }
+    }
+
+    // MARK: Menu features
+
+    /// Switches between mobile and desktop site and reloads the page so the change shows.
+    func toggleDesktopMode() {
+        desktopMode.toggle()
+        if !isHome && url != nil { reload() }
+    }
+
+    /// Force-dark filter: applied right now and to every following page load of this tab.
+    func toggleForceDark() {
+        forceDark.toggle()
+        rebuildScripts()
+        webView.evaluateJavaScript(forceDark ? Self.darkSource : Self.undarkSource, completionHandler: nil)
+    }
+
+    /// Native find-in-page bar above the keyboard.
+    func showFindBar() {
+        guard !isHome else { return }
+        webView.becomeFirstResponder()
+        webView.findInteraction?.presentFindNavigator(showingReplace: false)
+    }
+
+    /// Userscripts compiled by UserScriptStore (empty array = none).
+    func setUserScripts(_ scripts: [WKUserScript]) {
+        userScripts = scripts
+        rebuildScripts()
+    }
+
+    private func rebuildScripts() {
+        let controller = webView.configuration.userContentController
+        controller.removeAllUserScripts()
+        if forceDark { controller.addUserScript(Self.darkScript) }
+        userScripts.forEach { controller.addUserScript($0) }
     }
 
     // MARK: KVO
@@ -197,28 +263,40 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         errorMessage = ns.localizedDescription
     }
 
+    /// Preferences variant: also sets mobile / desktop content mode for every navigation of this tab.
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+                 preferences: WKWebpagePreferences,
+                 decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
+        preferences.preferredContentMode = desktopMode ? .desktop : .mobile
+
         if let target = navigationAction.request.url,
            let scheme = target.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
             // tel:, mailto:, app deep links ... hand over to iOS
             UIApplication.shared.open(target)
-            decisionHandler(.cancel)
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        // Tapped link to a userscript (Greasy Fork "Install" ...): offer to install instead of showing the source.
+        if navigationAction.navigationType == .linkActivated,
+           let target = navigationAction.request.url,
+           target.path.lowercased().hasSuffix(".user.js") {
+            onUserScriptLink?(target)
+            decisionHandler(.cancel, preferences)
             return
         }
         // <a download> and similar: let WebKit turn the navigation into a download, but only after a user action.
         if navigationAction.shouldPerformDownload {
             if UserGestureClock.shared.isRecent {
-                decisionHandler(.download)
+                decisionHandler(.download, preferences)
             } else {
                 blockAutoDownload(announce: true)
-                decisionHandler(.cancel)
+                decisionHandler(.cancel, preferences)
             }
             return
         }
-        decisionHandler(.allow)
+        decisionHandler(.allow, preferences)
     }
 
     /// Main-frame responses the web view cannot display (apk, zip, octet-stream, ...) or that the server marks as

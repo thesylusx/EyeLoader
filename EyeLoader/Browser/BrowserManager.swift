@@ -1,13 +1,30 @@
 import SwiftUI
+import Combine
+import WebKit
 
 final class BrowserManager: ObservableObject {
     @Published private(set) var tabs: [BrowserTab] = []
     @Published var activeTabID: UUID?
+    /// A tapped .user.js link that waits for the install prompt (shown by RootView).
+    @Published var pendingUserScriptURL: URL?
 
     let history: HistoryStore
+    let userScripts: UserScriptStore
+    private var cancellables = Set<AnyCancellable>()
 
-    init(history: HistoryStore) {
+    init(history: HistoryStore, userScripts: UserScriptStore) {
         self.history = history
+        self.userScripts = userScripts
+
+        // Scripts or the master switch changed: refresh every open tab (applies from the next page load).
+        Publishers.CombineLatest(userScripts.$scripts, userScripts.$enabled)
+            .dropFirst()
+            .sink { [weak self] scripts, enabled in
+                let compiled = UserScriptCompiler.compile(scripts, enabled: enabled)
+                self?.tabs.forEach { $0.setUserScripts(compiled) }
+            }
+            .store(in: &cancellables)
+
         newTab()
     }
 
@@ -21,7 +38,9 @@ final class BrowserManager: ObservableObject {
     func newTab(url: URL? = nil, parent: BrowserTab? = nil) -> BrowserTab {
         let tab = BrowserTab()
         tab.parentID = parent?.id
+        tab.setUserScripts(userScripts.compiled)
         tab.onVisit = { [weak self] title, url in
+            guard BrowserSettings.saveHistory else { return }
             self?.history.add(title: title, url: url)
         }
         tab.onOpenInNewTab = { [weak self, weak tab] request in
@@ -31,6 +50,9 @@ final class BrowserManager: ObservableObject {
         tab.onRequestClose = { [weak self, weak tab] in
             guard let self = self, let tab = tab else { return }
             self.closeTab(tab)
+        }
+        tab.onUserScriptLink = { [weak self] url in
+            self?.pendingUserScriptURL = url
         }
         tabs.append(tab)
         activeTabID = tab.id
