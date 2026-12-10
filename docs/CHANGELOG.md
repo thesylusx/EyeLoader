@@ -1,7 +1,37 @@
 # EyeLoader Changelog
 
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
-The release workflow copies the matching section into the GitHub Release notes.
+The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
+
+## v0.3.2 - 2026-12-11
+
+### Added (batch 2/2: browser menu, thumb reach, settings, userscripts, download animation)
+- Bottom-up layout: the address / search field now sits at the BOTTOM, directly above the bottom bar. While you type, the bottom bar hides so the field rides on the keyboard.
+- Bottom bar is now: Back, Forward, Home, Downloads, Tabs, Menu (⋯). Star and Library moved into the menu.
+- Aloha-style browser menu (bottom sheet with a tile grid): Find on page (native Safari-style find bar), Desktop site toggle (per tab, reloads the page), Dark page toggle (force-dark filter, per tab), Bookmark / Bookmarked, Bookmarks, History, Downloads (with active count), New Tab, Share, Scripts on/off, Settings, Clear Data (history / cookies & site data / everything, with confirmation).
+- Downloads icon in the bottom bar: plain icon when idle; while downloads run it shows a progress ring (combined progress) and a count badge.
+- Fly-to-downloads animation: when a new download really starts, a purple disc flies from the tap position (or screen middle) to the Downloads icon, which then bumps. Empty junk entries never trigger it.
+- Richer Settings: Browser (search engine, desktop sites by default, save browsing history), Privacy (clear history, clear cookies & site data), Downloads (clipboard detection, block automatic downloads, downloaded files size, open the folder in Files, clear finished list, delete all downloaded files), Userscripts (master switch + manager).
+- Userscripts (Tampermonkey-style, WKUserScript): add by pasting code, from a link, or by tapping a `.user.js` link in the browser (install prompt). Per-script enable switch, edit, delete, master switch. Understands @name, @match, @include, @exclude, @exclude-match, @run-at document-start. Helpers: GM_addStyle, GM_getValue / GM_setValue / GM_deleteValue (per site), GM_log, unsafeWindow.
+- Calmer motion: start page <-> web page, error page, progress bar, tab switch (cross-fade), toast, address / bottom bar show-hide, theme switch and tab-card close all use the shared ~0.32 s ease / soft spring from `Motion`. Swipe right-to-left to close a tab card in the tab overview still works; the card now finishes sliding out before it is removed.
+
+### Added (batch 1/2, commit 76fed42)
+- Unprompted downloads are blocked: a page download only starts shortly after a tap / typed address; otherwise a "Blocked an automatic download" toast appears. Zero-byte responses and downloads that end without data are dropped, so no `0 KB` entries stay in the list.
+- Live speed and time left on active downloads (Downloads list).
+- Swipe right-to-left on a tab card to close it.
+- App icon pipeline: put a PNG at `AppIcon/icon.png`; the workflow turns it into the 1024 px app icon (alpha removed). See `AppIcon/README.md`.
+- Release workflow runs only by hand (`workflow_dispatch`) with an optional `version`; it creates the tag and the GitHub Release with the unsigned IPA itself.
+- Shared animation timings in `Theme/Motion.swift`.
+
+### Known limitations
+- Not compiled locally; the first CI run may show compile errors.
+- Dark page is a force-dark CSS filter (colors inverted, images / video re-inverted), not each site's own dark theme; some pages look odd. App Light / Dark does not change it.
+- Desktop site uses WebKit's desktop content mode (Mac user agent + desktop viewport); some sites still decide by themselves.
+- Userscripts run only in the main frame and apply from the next page load; GM_xmlhttpRequest and the other GM_ APIs are not available. A script without @match runs on every page.
+- Find on page needs a loaded web page (disabled on the start page).
+- The fly animation starts from the last tap on the page; downloads started from pasted / clipboard links start from the screen middle.
+- "Open Downloads Folder in Files" uses the `shareddocuments://` link; if Files opens elsewhere, go to On My iPhone > EyeLoader > Downloads.
+- Everything from v0.3.1 below still applies (page-click downloads are single-stream and cannot be paused, etc.).
 
 ## v0.3.1 - 2026-12-09
 
