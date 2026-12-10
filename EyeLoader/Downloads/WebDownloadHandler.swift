@@ -6,6 +6,8 @@ import WebKit
 /// from our own URLSession fails or burns the link. With `.download` WebKit continues the very same request and
 /// response, with the page's cookies, referer and POST body, so it works like Safari.
 /// Trade-off: these downloads are not multi-part and cannot be paused (only cancelled and retried).
+///
+/// Zero-byte junk (empty responses, downloads that end without data) is removed instead of being listed.
 final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     private final class Entry {
         let id: UUID
@@ -56,6 +58,16 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             completionHandler(nil)
             return
         }
+
+        // The server says the body is empty: nothing to save, drop the list entry again.
+        if response.expectedContentLength == 0 {
+            entries[ObjectIdentifier(download)] = nil
+            completionHandler(nil)
+            let id = entry.id
+            DispatchQueue.main.async { DownloadManager.shared.remove(id, deleteFile: false) }
+            return
+        }
+
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("EyeLoaderWeb", isDirectory: true)
             .appendingPathComponent(entry.id.uuidString, isDirectory: true)
@@ -81,6 +93,21 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     func downloadDidFinish(_ download: WKDownload) {
         guard let entry = entries.removeValue(forKey: ObjectIdentifier(download)) else { return }
         entry.observation = nil
+
+        var size: Int64 = 0
+        if let path = entry.temp?.path,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: path),
+           let number = attrs[.size] as? NSNumber {
+            size = number.int64Value
+        }
+        if size == 0 {
+            // Finished without any data: remove the entry and the empty file, keep nothing.
+            if let temp = entry.temp {
+                try? FileManager.default.removeItem(at: temp.deletingLastPathComponent())
+            }
+            DownloadManager.shared.remove(entry.id, deleteFile: false)
+            return
+        }
         // With Content-Encoding the on-disk size can differ from Content-Length: skip the size check then.
         DownloadManager.shared.webFinished(entry.id, file: entry.temp, expected: entry.encoded ? -1 : entry.expected)
     }
@@ -88,11 +115,18 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         guard let entry = entries.removeValue(forKey: ObjectIdentifier(download)) else { return }
         entry.observation = nil
+        let receivedBytes = download.progress.completedUnitCount
         if let temp = entry.temp {
             try? FileManager.default.removeItem(at: temp.deletingLastPathComponent())
         }
         let ns = error as NSError
         let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+        if receivedBytes == 0 {
+            // Failed before any data arrived: no 0-byte entry stays in the list.
+            DownloadManager.shared.remove(entry.id, deleteFile: false)
+            if !cancelled { DownloadManager.shared.showToast("Download failed: no data received") }
+            return
+        }
         DownloadManager.shared.webFailed(entry.id, message: cancelled ? "Cancelled. Tap retry to download again." : ns.localizedDescription)
     }
 }

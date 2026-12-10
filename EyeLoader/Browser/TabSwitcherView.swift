@@ -23,9 +23,11 @@ struct TabSwitcherView: View {
                             },
                             onClose: { browser.closeTab(tab) }
                         )
+                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
                     }
                 }
                 .padding(16)
+                .animation(Motion.standard, value: browser.tabs.map { $0.id })
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("\(browser.tabs.count) Tabs")
@@ -63,6 +65,11 @@ private struct TabCard: View {
     let onSelect: () -> Void
     let onClose: () -> Void
 
+    /// Horizontal drag of the card (only leftwards). Swiping right-to-left past the threshold closes the tab.
+    @State private var dragX: CGFloat = 0
+
+    private let closeThreshold: CGFloat = 90
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
@@ -98,6 +105,27 @@ private struct TabCard: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture(perform: onSelect)
+        .offset(x: dragX)
+        .opacity(1 - min(0.6, Double(abs(dragX)) / 260))
+        .simultaneousGesture(swipeToClose)
+    }
+
+    private var swipeToClose: some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onChanged { value in
+                // Only horizontal drags: vertical ones belong to the scroll view.
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                dragX = min(0, value.translation.width)
+            }
+            .onEnded { value in
+                let horizontal = abs(value.translation.width) > abs(value.translation.height)
+                if horizontal && value.translation.width < -closeThreshold {
+                    withAnimation(Motion.standard) { dragX = -420 }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { onClose() }
+                } else {
+                    withAnimation(Motion.spring) { dragX = 0 }
+                }
+            }
     }
 
     private var subtitle: String {

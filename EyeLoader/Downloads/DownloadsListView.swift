@@ -114,8 +114,13 @@ private struct DownloadRow: View {
 
     @EnvironmentObject private var downloads: DownloadManager
 
+    /// Smoothed transfer speed in bytes per second, measured from the live byte counter.
+    @State private var speed: Double = 0
+    @State private var sample: (date: Date, bytes: Int64)?
+
     private var statusText: String {
-        let got = DownloadFormat.bytes(downloads.receivedBytes(item))
+        let received = downloads.receivedBytes(item)
+        let got = DownloadFormat.bytes(received)
         switch item.status {
         case .queued:
             return "Waiting\u{2026}"
@@ -124,6 +129,13 @@ private struct DownloadRow: View {
         case .downloading:
             var text = got
             if item.totalBytes > 0 { text += " of " + DownloadFormat.bytes(item.totalBytes) }
+            if speed > 1 {
+                text += " \u{2022} " + DownloadFormat.bytes(Int64(speed)) + "/s"
+                if item.totalBytes > 0 {
+                    let left = max(0, item.totalBytes - received)
+                    text += " \u{2022} " + Self.duration(Double(left) / speed) + " left"
+                }
+            }
             if item.parts.count > 1 { text += " \u{2022} \(item.parts.count) parts" }
             return text
         case .paused:
@@ -182,6 +194,36 @@ private struct DownloadRow: View {
         }
         .padding(.vertical, 4)
         .contextMenu { menu }
+        .onChange(of: downloads.receivedBytes(item)) { bytes in
+            updateSpeed(bytes)
+        }
+        .onChange(of: item.status) { _ in
+            speed = 0
+            sample = nil
+        }
+    }
+
+    // MARK: Speed / ETA
+
+    private func updateSpeed(_ bytes: Int64) {
+        guard item.status == .downloading else { return }
+        let now = Date()
+        guard let last = sample else {
+            sample = (now, bytes)
+            return
+        }
+        let dt = now.timeIntervalSince(last.date)
+        guard dt >= 0.8 else { return }
+        let instant = Double(max(0, bytes - last.bytes)) / dt
+        speed = speed == 0 ? instant : speed * 0.7 + instant * 0.3
+        sample = (now, bytes)
+    }
+
+    private static func duration(_ seconds: Double) -> String {
+        let s = Int(seconds.rounded())
+        if s < 60 { return "\(max(1, s))s" }
+        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
+        return "\(s / 3600)h \((s % 3600) / 60)m"
     }
 
     @ViewBuilder

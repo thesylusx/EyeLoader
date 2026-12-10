@@ -1,8 +1,20 @@
 import SwiftUI
 import WebKit
 
+/// Remembers when the user last touched a page (or loaded an address). Page downloads are only accepted shortly
+/// after such an action, so ads / trackers cannot start downloads on their own while the user just browses.
+final class UserGestureClock {
+    static let shared = UserGestureClock()
+    private(set) var last = Date.distantPast
+
+    func touch() { last = Date() }
+
+    /// Download sites often show a countdown before the file starts, so the window is generous.
+    var isRecent: Bool { Date().timeIntervalSince(last) < 45 }
+}
+
 /// One browser tab = one WKWebView + its observable state.
-final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate {
+final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
     let id = UUID()
     let webView: WKWebView
 
@@ -42,7 +54,23 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
+
+        // Real finger taps on the page mark "the user did something" (see UserGestureClock).
+        let tap = UITapGestureRecognizer(target: self, action: #selector(userTouched))
+        tap.cancelsTouchesInView = false
+        tap.delegate = self
+        webView.addGestureRecognizer(tap)
+
         observe()
+    }
+
+    @objc private func userTouched() {
+        UserGestureClock.shared.touch()
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
     }
 
     // MARK: Navigation state
@@ -54,6 +82,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     var forwardEnabled: Bool { !isHome && canGoForward }
 
     func load(_ url: URL) {
+        UserGestureClock.shared.touch()
         errorMessage = nil
         isHome = false
         webView.load(URLRequest(url: url))
@@ -94,6 +123,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     func reload() {
+        UserGestureClock.shared.touch()
         errorMessage = nil
         if webView.url == nil, let url = url {
             webView.load(URLRequest(url: url))
@@ -178,9 +208,14 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
             decisionHandler(.cancel)
             return
         }
-        // <a download> and similar: let WebKit turn the navigation into a download.
+        // <a download> and similar: let WebKit turn the navigation into a download, but only after a user action.
         if navigationAction.shouldPerformDownload {
-            decisionHandler(.download)
+            if UserGestureClock.shared.isRecent {
+                decisionHandler(.download)
+            } else {
+                blockAutoDownload(announce: true)
+                decisionHandler(.cancel)
+            }
             return
         }
         decisionHandler(.allow)
@@ -189,6 +224,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Main-frame responses the web view cannot display (apk, zip, octet-stream, ...) or that the server marks as
     /// an attachment become WebKit downloads. WebKit continues the SAME request (cookies, referer, POST body,
     /// one-time token), so APK sites with expiring links work like in Safari.
+    /// Guards: empty responses (ad / tracker redirects) are dropped, and nothing is downloaded unless the user
+    /// touched the page or loaded an address shortly before.
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationResponse: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -200,10 +237,29 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         let disposition = (http.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
         let isAttachment = disposition.hasPrefix("attachment")
         if isAttachment || !navigationResponse.canShowMIMEType {
-            decisionHandler(.download)
+            if navigationResponse.response.expectedContentLength == 0 {
+                // Zero-byte answer: nothing worth saving.
+                blockAutoDownload(announce: false)
+                decisionHandler(.cancel)
+            } else if UserGestureClock.shared.isRecent {
+                decisionHandler(.download)
+            } else {
+                blockAutoDownload(announce: true)
+                decisionHandler(.cancel)
+            }
             return
         }
         decisionHandler(.allow)
+    }
+
+    /// A download nobody asked for was dropped. A popup tab that never showed a page closes itself.
+    private func blockAutoDownload(announce: Bool) {
+        if announce {
+            DispatchQueue.main.async { DownloadManager.shared.showToast("Blocked an automatic download") }
+        }
+        if isSpawned && webView.backForwardList.currentItem == nil {
+            DispatchQueue.main.async { [weak self] in self?.onRequestClose?() }
+        }
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
