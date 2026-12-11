@@ -1,6 +1,6 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` (v0.3.3 code complete). Updated: 2026-12-11 (Priority #1 and #2 code written, Tabs view moved bottom-up, awaiting the combined CI build).
+Base: `main` (v0.3.3 code complete). Updated: 2026-12-11 (Priority #1, #2 and #3 code written, Tabs view bottom-up, awaiting the combined CI build; the last CI run hit a temporary GitHub runner error before building, so nothing is compiled yet).
 Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
 Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build (no widget extensions).
 
@@ -14,7 +14,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] Downloads page: clipboard toggle, block automatic downloads, files size, open in Files, clear finished list, delete all files
 - [DONE / ALREADY IMPLEMENTED] Userscripts page: master switch + manager (add / edit / delete / toggle), install from link or .user.js tap
 - [DONE / ALREADY IMPLEMENTED] About page: version + Reset Settings - device-untested
-- [PENDING] Notifications toggle in Downloads page (comes with item D)
+- [DONE / ALREADY IMPLEMENTED] Notifications toggle in Downloads page (`DownloadNotificationsSection`, shows an "Allow in iOS Settings" button when iOS permission is denied) - device-untested
 
 ## B. Browser core
 - [DONE / ALREADY IMPLEMENTED] WKWebView tabs, tab switcher, address / search bar, history, bookmarks, error page, progress bar
@@ -35,10 +35,12 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - Known limits of C: HLS downloads run in the foreground (short iOS background extension only); HLS output is MPEG-TS (.ts) unless the stream is fragmented MP4; HLS video with a separate audio stream saves video and audio as two files (no muxing); DASH (.mpd), blob: / MediaSource and DRM / SAMPLE-AES streams are listed as unsupported or not detectable; Retry on a failed HLS row restarts through the normal engine and will not work - start again from the video list (fix belongs to item E).
 
 ## D. Notifications & live progress - PRIORITY #3
-- [PENDING] Local notifications (UNUserNotificationCenter) for completed / failed downloads, toggle in Settings > Downloads
-- [PENDING] Live Activity / Dynamic Island feasibility check against the unsigned XcodeGen build (needs a widget extension target; keep in-app progress if it risks the build)
+- [DONE / ALREADY IMPLEMENTED] Local notifications (UNUserNotificationCenter) for finished / failed downloads while the app is not on screen, toggle in Settings > Downloads (default on, permission asked at the first download); covers own engine, page-click and HLS downloads; user-cancelled downloads stay silent - device-untested (`DownloadActivity.swift`: `DownloadNotifier`)
+- [DONE / ALREADY IMPLEMENTED] Clean live progress: live strip above the bottom bar while anything downloads (count, percent, smoothed speed, time left, thin progress line, tap opens Downloads) - device-untested (`DownloadActivity.swift`: `DownloadStats`, `DownloadLiveStrip`)
+- [DONE / ALREADY IMPLEMENTED] Live Activity / Dynamic Island: DECIDED NOT to build (needs a widget extension target, which risks the unsigned XcodeGen / GitHub Actions IPA build); in-app live strip + bottom-bar ring replace it
 - [DONE / ALREADY IMPLEMENTED] Bottom bar Downloads icon with progress ring + count badge
 - [DONE / ALREADY IMPLEMENTED] Toast banner for added / saved / failed
+- Known limits of D: no tap-to-open-Downloads from a notification (it just opens the app); notifications only post while the app process is alive (foreground, short background time, or woken by the background download session); no badge count.
 
 ## E. Downloads list & engine - PRIORITY #4
 - [DONE / ALREADY IMPLEMENTED] Background multi-part engine, pause / resume (resume data stored on pause), recovery after relaunch, integrity checks
@@ -64,11 +66,11 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 ## Priority Execution Order
 1. Settings hub + section pages (A) - TOP PRIORITY #1 - code written, awaiting CI / device test
 2. Video detection + quality sheet (C) - TOP PRIORITY #2 - code written, awaiting CI / device test
-3. Local notifications, then Live Activity feasibility (D) - HIGH PRIORITY #3 - NEXT
-4. Downloads multi-select, resumeData / Retry status (E) - CORE COMPLETION #4
+3. Local notifications + live progress (D) - HIGH PRIORITY #3 - code written, awaiting CI / device test (Live Activity skipped on purpose)
+4. Downloads multi-select, resumeData / Retry status (E) - CORE COMPLETION #4 - NEXT
 5. Remaining menu / animation polish check from device test (F)
 6. Cleaner start page + start-page toggles, tab restore (B)
 7. M4 player, then M5 ad blocker / DNS (G)
 
 ## Docs debt
-- PROJECT_NOTES.md: add "Settings hub" and "Video detection + HLS" sections (architecture notes live in the file headers and the C limits above until then)
+- PROJECT_NOTES.md: add "Settings hub", "Video detection + HLS" and "Notifications + live strip" sections (architecture notes live in the file headers and the limits above until then)
