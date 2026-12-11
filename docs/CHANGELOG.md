@@ -3,6 +3,15 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## v0.3.3 - 2026-12-11
+
+### Added / Changed
+- Tabs view is now bottom-up for thumb reach: the top navigation bar is gone; a floating bar at the bottom holds `...` (Close All Tabs), the tab count ("N Tabs"), `+` (new tab) and `Done`, all with 44 pt tap targets. The cards are pinned to the bottom of the screen (newest row nearest the thumb) and the list scrolls to the active tab when it opens. Swipe right-to-left to close a card and the ~0.32 s motion are unchanged. Only `TabSwitcherView.swift` changed.
+- Settings hub with section pages and in-page video / HLS detection with the quality sheet are part of this version too; see `docs/MASTER_CHECKLIST.md` (sections A and C) for the full list and limits.
+
+### Known limitations
+- Not compiled locally; the first CI run (covers v0.3.1 + v0.3.2 + v0.3.3 code) may show compile errors.
+
 ## v0.3.2 - 2026-12-11
 
 ### Added (batch 2/2: browser menu, thumb reach, settings, userscripts, download animation)
