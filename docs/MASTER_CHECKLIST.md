@@ -1,26 +1,26 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` @ 108bef7 (v0.3.2 code complete). Updated: 2026-12-11.
-Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet verified on the phone.
+Base: `main` @ 108bef7 (v0.3.2 code complete). Updated: 2026-12-11 (Priority #1 code written).
+Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
 Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build.
 
 ## A. Settings screen (Aloha-style) - PRIORITY #1
-- [DONE / ALREADY IMPLEMENTED] Flat Settings sheet: Appearance, Start Page, Browser, Privacy, Downloads, Userscripts, About (v0.3.2)
-- [PENDING] Settings hub with section pages: General, Start Page, Player / Media, Privacy & Data, Downloads, Userscripts, About
-- [PENDING] General page: theme (Light / Dark / System), search engine, desktop sites by default, save history
-- [DONE / ALREADY IMPLEMENTED] Start Page: custom wallpaper, reset wallpaper, reset shortcuts (will move into its own page)
-- [PENDING] Player / Media page: autoplay, Picture in Picture, AirPlay (applies to new tabs)
-- [PENDING] Privacy & Data page: clear history, cookies, cache, all site data (with confirmations), save-history switch
-- [DONE / ALREADY IMPLEMENTED] Downloads settings: clipboard toggle, block automatic downloads, files size, open in Files, clear finished list, delete all files (will move into its own page)
-- [DONE / ALREADY IMPLEMENTED] Userscripts: master switch, manager (add / edit / delete / toggle), install from link or .user.js tap
-- [PENDING] About page: version + "Reset browser settings"
-- [PENDING] Notifications toggle in Downloads settings (comes with item D)
+- [DONE / ALREADY IMPLEMENTED] Flat Settings sheet (v0.3.2), now replaced by the hub below
+- [DONE / ALREADY IMPLEMENTED] Settings hub with section pages: General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About - device-untested (`SettingsView.swift`, `SettingsPages.swift`)
+- [DONE / ALREADY IMPLEMENTED] General page: theme (Light / Dark / System), search engine, desktop sites by default - device-untested
+- [DONE / ALREADY IMPLEMENTED] Start Page page: custom wallpaper, reset wallpaper, reset shortcuts
+- [DONE / ALREADY IMPLEMENTED] Player & Media page: autoplay, Picture in Picture, AirPlay (read per new tab via `BrowserSettings.configureMedia`) - device-untested
+- [DONE / ALREADY IMPLEMENTED] Privacy & Data page: save-history switch, clear history, cookies, cache, all site data, history + site data (confirmations) - device-untested
+- [DONE / ALREADY IMPLEMENTED] Downloads page: clipboard toggle, block automatic downloads, files size, open in Files, clear finished list, delete all files
+- [DONE / ALREADY IMPLEMENTED] Userscripts page: master switch + manager (add / edit / delete / toggle), install from link or .user.js tap
+- [DONE / ALREADY IMPLEMENTED] About page: version + Reset Settings - device-untested
+- [PENDING] Notifications toggle in Downloads page (comes with item D)
 
 ## B. Browser core
 - [DONE / ALREADY IMPLEMENTED] WKWebView tabs, tab switcher, address / search bar, history, bookmarks, error page, progress bar
 - [DONE / ALREADY IMPLEMENTED] Popup tabs with parent tracking, left-edge swipe back
 - [DONE / ALREADY IMPLEMENTED] Desktop site, force-dark page, find on page, userscript injection
-- [PENDING] Cleaner start page (no centre logo block, closer to the clean white reference) + show / hide quick links and shortcut grid
+- [PENDING] Cleaner start page (no centre logo block, closer to the clean white reference) + show / hide quick links and shortcut grid toggles
 - [PENDING] Restore open tabs after the app is killed
 
 ## C. Video detection & quality selection - PRIORITY #2
@@ -59,14 +59,14 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [PENDING] M5 ad blocker (WKContentRuleList, popup blocking) + DNS section
 
 ## Priority Execution Order
-1. Settings hub + section pages (A) - TOP PRIORITY #1
-2. Video detection + quality sheet (C) - TOP PRIORITY #2
+1. Settings hub + section pages (A) - TOP PRIORITY #1 - code written, awaiting CI / device test
+2. Video detection + quality sheet (C) - TOP PRIORITY #2 - NEXT
 3. Local notifications, then Live Activity feasibility (D) - HIGH PRIORITY #3
 4. Downloads multi-select, resumeData / Retry status (E) - CORE COMPLETION #4
 5. Remaining menu / animation polish check from device test (F)
 6. Cleaner start page + start-page toggles, tab restore (B)
 7. M4 player, then M5 ad blocker / DNS (G)
 
-## Docs debt (update at the end of each build batch)
-- PROJECT_MAP.md: new Settings page files, any new Browser / Downloads files
+## Docs debt (update at the end of this build batch)
+- PROJECT_MAP.md: add `Views/SettingsPages.swift` (section pages) and the new hub role of `SettingsView.swift`; `BrowserSettings` now also holds media keys + `configureMedia` + `BrowserData.clearCookies / clearCache`
 - CHANGELOG.md: add a new top `## v0.3.3` section before the next workflow run (top version = tag base)

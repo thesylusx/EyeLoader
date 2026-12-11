@@ -6,6 +6,15 @@ enum BrowserSettings {
     static let desktopDefaultKey = "eyeloader.desktopDefault"
     static let saveHistoryKey = "eyeloader.saveHistory"
     static let blockAutoDownloadsKey = "eyeloader.blockAutoDownloads"
+    static let autoplayKey = "eyeloader.mediaAutoplay"
+    static let pictureInPictureKey = "eyeloader.mediaPiP"
+    static let airPlayKey = "eyeloader.mediaAirPlay"
+
+    /// Keys restored to their defaults by Settings > About > Reset Settings.
+    static let resettableKeys = [
+        desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
+        autoplayKey, pictureInPictureKey, airPlayKey
+    ]
 
     /// New tabs start in desktop mode.
     static var desktopByDefault: Bool {
@@ -21,13 +30,50 @@ enum BrowserSettings {
     static var blockAutoDownloads: Bool {
         UserDefaults.standard.object(forKey: blockAutoDownloadsKey) as? Bool ?? true
     }
+
+    /// Videos may start by themselves (default off: a tap is needed).
+    static var autoplay: Bool {
+        UserDefaults.standard.bool(forKey: autoplayKey)
+    }
+
+    /// Picture in Picture for web videos (default on).
+    static var pictureInPicture: Bool {
+        UserDefaults.standard.object(forKey: pictureInPictureKey) as? Bool ?? true
+    }
+
+    /// AirPlay for web videos (default on).
+    static var airPlay: Bool {
+        UserDefaults.standard.object(forKey: airPlayKey) as? Bool ?? true
+    }
+
+    /// Media options of a new web view. Read when a tab is created, so changes apply to tabs opened afterwards.
+    static func configureMedia(_ config: WKWebViewConfiguration) {
+        config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = pictureInPicture
+        config.allowsAirPlayForMediaPlayback = airPlay
+        config.mediaTypesRequiringUserActionForPlayback = autoplay ? [] : .all
+    }
 }
 
 /// Website data of the shared web view store (cookies, cache, local storage ...).
 enum BrowserData {
     static func clearSiteData(completion: @escaping () -> Void = {}) {
+        remove(WKWebsiteDataStore.allWebsiteDataTypes(), completion: completion)
+    }
+
+    static func clearCookies(completion: @escaping () -> Void = {}) {
+        remove([WKWebsiteDataTypeCookies], completion: completion)
+    }
+
+    static func clearCache(completion: @escaping () -> Void = {}) {
+        remove([WKWebsiteDataTypeDiskCache,
+                WKWebsiteDataTypeMemoryCache,
+                WKWebsiteDataTypeOfflineWebApplicationCache], completion: completion)
+    }
+
+    private static func remove(_ types: Set<String>, completion: @escaping () -> Void) {
         WKWebsiteDataStore.default().removeData(
-            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+            ofTypes: types,
             modifiedSince: Date(timeIntervalSince1970: 0)
         ) {
             DispatchQueue.main.async(execute: completion)

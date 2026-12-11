@@ -42,7 +42,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// true = the start page (shortcuts grid) is shown above the web view
     @Published var isHome = true
     @Published var errorMessage: String?
-    /// Per-tab "request desktop site" (starts from Settings > Browser).
+    /// Per-tab "request desktop site" (starts from Settings > General).
     @Published private(set) var desktopMode = false
     /// Per-tab force-dark filter for pages (menu > Dark page).
     @Published private(set) var forceDark = false
@@ -69,9 +69,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     override init() {
         let config = WKWebViewConfiguration()
-        config.allowsInlineMediaPlayback = true
-        config.allowsPictureInPictureMediaPlayback = true
-        config.allowsAirPlayForMediaPlayback = true
+        // Autoplay / Picture in Picture / AirPlay come from Settings > Player & Media (read per new tab).
+        BrowserSettings.configureMedia(config)
         // Safari-like user agent so sites serve normal mobile pages
         config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
 
