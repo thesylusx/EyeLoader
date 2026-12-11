@@ -1,20 +1,19 @@
 # EyeLoader - Project Status
 
-**Current milestone:** v0.3.3 work in progress, driven by `docs/MASTER_CHECKLIST.md` (tags + Priority Execution Order live there). v0.3.2 is code complete and still awaiting its first CI build + device test.
+**Current milestone:** v0.3.3 code complete for Priority #1 (Settings hub) and #2 (video detection + quality sheet). Next: run ONE combined build, then Priority #3. Driven by `docs/MASTER_CHECKLIST.md` (tags + Priority Execution Order live there). v0.3.2 never got its own build either, so the first CI run covers v0.3.1 + v0.3.2 + v0.3.3 code.
 
 ## Completed
 - M1 Foundation (v0.1.0)
 - M2 Browser Core + reference-design restyle (v0.2.1)
 - M3 Download Engine (v0.3.0, owner-tested): clipboard link detection OK, pasted direct link downloads and plays, pause/resume OK, background download OK
 - v0.3.1 fixes (code committed, not yet tested on device): page-click downloads (APK etc.) via WebKit downloads; popup-tab parent tracking, back-to-parent, left-edge swipe
-- v0.3.2 batch 1/2 (commit 76fed42): unprompted-download + 0-byte junk blocking, live speed / ETA, tab swipe-to-close, app icon pipeline, dispatch-only release workflow, `Motion` timings
-- v0.3.2 batch 2/2: bottom-up layout, Aloha-style menu, richer Settings, userscript manager + `.user.js` install prompt, Downloads bottom-bar icon with progress ring / badge, fly-to-downloads animation, calmer ~0.32 s motion
+- v0.3.2 (code committed, not yet built): unprompted-download + 0-byte junk blocking, live speed / ETA, tab swipe-to-close, app icon pipeline, dispatch-only release workflow, bottom-up layout, Aloha-style menu, userscript manager, Downloads bar icon + fly animation, ~0.32 s motion
+- v0.3.3 Priority #1 (code committed, not yet built): Settings hub with General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About pages
+- v0.3.3 Priority #2 (code committed, not yet built): in-page video / stream detection, address-bar download button, quality sheet, HLS playlist parser + segment downloader
 
-## In progress (v0.3.3, in priority order - see MASTER_CHECKLIST)
-1. Settings hub + section pages (General, Start Page, Player / Media, Privacy & Data, Downloads, Userscripts, About)
-2. Video detection + quality selection bottom sheet
+## Next (v0.3.3, in priority order - see MASTER_CHECKLIST)
 3. Local notifications (+ Live Activity feasibility)
-4. Downloads multi-select, resumeData / Retry status
+4. Downloads multi-select, resumeData / Retry status (also fix: HLS rows must not Retry through the file engine)
 
 ## Pending after that
 - Cleaner start page (no center logo block), start-page toggles, tab restore
@@ -22,17 +21,21 @@
 - M5 Ad blocker + DNS section
 
 ## Active issues / blockers
-- Not compiled locally. If CI shows compile errors, send the first error lines.
+- Not compiled locally. Large amount of new code since the last verified build (v0.3.0): if CI shows compile errors, send the first error lines.
 - Exact error text from the APK sites was not captured. If APK still fails, get the exact message or a screenshot.
 - Page-click downloads are handled by WebKit (not multi-part, cannot pause, die when the app is killed -> shown as failed with Retry).
+- HLS downloads run in the foreground only; output is .ts (or .mp4 for fragmented-MP4 streams); separate audio streams are saved as a second file.
 - Dark page is a CSS force-dark filter (not site-native dark); Find on page uses the system find bar.
 
-## Device test checklist (v0.3.2)
+## Device test checklist (v0.3.2 + v0.3.3)
 1. Bottom: address bar sits above the bar on web pages; typing hides the bar; Downloads icon, Tabs count, Menu work.
 2. Menu: Find, Desktop, Dark page, Bookmark, Bookmarks / History / Downloads sheets, Share, Scripts switch, Settings, Clear Data dialog.
 3. Start a real download (APK / direct link): disc flies to the Downloads icon, ring + badge show, speed / ETA in the list; ad / popup tabs must NOT create `0 KB` entries.
-4. Settings: toggles persist; Userscripts > + > paste a small script and open a matching page; tap a Greasy Fork Install link -> install prompt.
-5. Tab overview: swipe a card right-to-left to close; transitions feel calm (~0.3 s).
+4. Settings hub: every section opens; toggles persist; Reset Settings; Privacy clear buttons show a confirmation / done message; Media toggles apply to NEW tabs.
+5. Userscripts: Settings > Userscripts > Manage > + > paste a small script and open a matching page; tap a Greasy Fork Install link -> install prompt.
+6. Tab overview: swipe a card right-to-left to close; transitions feel calm (~0.3 s).
+7. Video detection: open a page with a normal MP4 video, press play -> a film button with a count appears beside the address bar; the sheet lists the quality; Download adds a row in Downloads and the file is a playable .mp4.
+8. HLS: open a page that plays an .m3u8 stream; the sheet lists one row per quality; download one and check the row in Downloads fills up and ends as a .ts / .mp4 file.
 
 ## Exact next step
-Finish the Settings hub (item 1), then video detection (item 2). Run the build workflow only after a batch is done, install, report compile errors / device results.
+Run Actions > Build Unsigned IPA > Run workflow (version blank), install, go through the checklist above and report compile errors (first lines from Actions) or screenshots. Then continue with Priority #3 (notifications).

@@ -1,6 +1,6 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` @ 108bef7 (v0.3.2 code complete). Updated: 2026-12-11 (Priority #1 code written).
+Base: `main` @ 108bef7 (v0.3.2 code complete). Updated: 2026-12-11 (Priority #1 and #2 code written, awaiting the combined CI build).
 Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
 Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build.
 
@@ -9,7 +9,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] Settings hub with section pages: General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About - device-untested (`SettingsView.swift`, `SettingsPages.swift`)
 - [DONE / ALREADY IMPLEMENTED] General page: theme (Light / Dark / System), search engine, desktop sites by default - device-untested
 - [DONE / ALREADY IMPLEMENTED] Start Page page: custom wallpaper, reset wallpaper, reset shortcuts
-- [DONE / ALREADY IMPLEMENTED] Player & Media page: autoplay, Picture in Picture, AirPlay (read per new tab via `BrowserSettings.configureMedia`) - device-untested
+- [DONE / ALREADY IMPLEMENTED] Player & Media page: detect videos switch, autoplay, Picture in Picture, AirPlay (read per new tab via `BrowserSettings.configureMedia`) - device-untested
 - [DONE / ALREADY IMPLEMENTED] Privacy & Data page: save-history switch, clear history, cookies, cache, all site data, history + site data (confirmations) - device-untested
 - [DONE / ALREADY IMPLEMENTED] Downloads page: clipboard toggle, block automatic downloads, files size, open in Files, clear finished list, delete all files
 - [DONE / ALREADY IMPLEMENTED] Userscripts page: master switch + manager (add / edit / delete / toggle), install from link or .user.js tap
@@ -24,13 +24,15 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [PENDING] Restore open tabs after the app is killed
 
 ## C. Video detection & quality selection - PRIORITY #2
-- [PENDING] Detect playable media in WKWebView while it plays (video elements, currentSrc, source tags, fetch / XHR to mp4 / m3u8 / mpd)
-- [PENDING] Bottom sheet listing detected streams with quality / size labels
-- [PENDING] HLS master playlist: parse variants (resolution / bandwidth) so a quality can be picked
-- [PENDING] Download the chosen option through the own engine
+- [DONE / ALREADY IMPLEMENTED] Detect playable media in WKWebView while it plays: page script in every frame hooks `<video>` / `<audio>` (currentSrc, src, source tags, real videoHeight) and fetch / XHR calls to mp4 / webm / mp3 / m3u8 / mpd - device-untested (`MediaDetector.swift`)
+- [DONE / ALREADY IMPLEMENTED] Address-bar download button with count badge when the page has media; Settings switch "Detect videos on pages" - device-untested
+- [DONE / ALREADY IMPLEMENTED] Bottom sheet (`MediaSheet.swift`) listing Video / Audio entries with quality, format, size (HEAD), duration, host - device-untested
+- [DONE / ALREADY IMPLEMENTED] HLS master playlist parsed into one entry per quality (resolution / bandwidth), separate audio renditions listed under Audio, media playlists detected (live / DRM flagged) - device-untested (`HLSPlaylist.swift`)
+- [DONE / ALREADY IMPLEMENTED] Download of the chosen option: direct files through the own engine (multi-part, background); HLS through `HLSDownloader` (4 segments in parallel, AES-128 decrypt, joined into .ts or .mp4, shows up in the Downloads list with progress / speed / ETA) - device-untested
 - [DONE / ALREADY IMPLEMENTED] Direct MP4 is saved as .mp4, never converted (engine rule)
 - [DONE / ALREADY IMPLEMENTED] Manual paste of a direct link in Downloads
 - [DONE / ALREADY IMPLEMENTED] Clipboard link detection (toggle in Settings; no further work)
+- Known limits of C: HLS downloads run in the foreground (short iOS background extension only); HLS output is MPEG-TS (.ts) unless the stream is fragmented MP4; HLS video with a separate audio stream saves video and audio as two files (no muxing); DASH (.mpd), blob: / MediaSource and DRM / SAMPLE-AES streams are listed as unsupported or not detectable; Retry on a failed HLS row restarts through the normal engine and will not work - start again from the video list (fix belongs to item E).
 
 ## D. Notifications & live progress - PRIORITY #3
 - [PENDING] Local notifications (UNUserNotificationCenter) for completed / failed downloads, toggle in Settings > Downloads
@@ -43,7 +45,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] Live speed + ETA per download
 - [DONE / ALREADY IMPLEMENTED] Page-click (APK etc.) downloads via WebKit (device-untested)
 - [PENDING] Multi-select in Downloads list: bulk Delete and Share
-- [PENDING] resumeData saved / restored on background / error / reopen, clear status + Retry when a link or token is not resumable or has expired
+- [PENDING] resumeData saved / restored on background / error / reopen, clear status + Retry when a link or token is not resumable or has expired (include: HLS rows must not Retry through the file engine)
 
 ## F. Menu, thumb reach & motion
 - [DONE / ALREADY IMPLEMENTED] Bottom-up layout (address bar above bottom bar)
@@ -60,13 +62,12 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 
 ## Priority Execution Order
 1. Settings hub + section pages (A) - TOP PRIORITY #1 - code written, awaiting CI / device test
-2. Video detection + quality sheet (C) - TOP PRIORITY #2 - NEXT
-3. Local notifications, then Live Activity feasibility (D) - HIGH PRIORITY #3
+2. Video detection + quality sheet (C) - TOP PRIORITY #2 - code written, awaiting CI / device test
+3. Local notifications, then Live Activity feasibility (D) - HIGH PRIORITY #3 - NEXT
 4. Downloads multi-select, resumeData / Retry status (E) - CORE COMPLETION #4
 5. Remaining menu / animation polish check from device test (F)
 6. Cleaner start page + start-page toggles, tab restore (B)
 7. M4 player, then M5 ad blocker / DNS (G)
 
-## Docs debt (update at the end of this build batch)
-- PROJECT_MAP.md: add `Views/SettingsPages.swift` (section pages) and the new hub role of `SettingsView.swift`; `BrowserSettings` now also holds media keys + `configureMedia` + `BrowserData.clearCookies / clearCache`
-- CHANGELOG.md: add a new top `## v0.3.3` section before the next workflow run (top version = tag base)
+## Docs debt
+- PROJECT_NOTES.md: add "Settings hub" and "Video detection + HLS" sections (architecture notes live in the file headers and the C limits above until then)

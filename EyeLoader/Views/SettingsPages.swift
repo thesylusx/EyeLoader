@@ -86,12 +86,21 @@ struct StartPageSettingsPage: View {
 // MARK: - Player / media
 
 struct MediaSettingsPage: View {
+    @AppStorage(BrowserSettings.detectMediaKey) private var detectMedia: Bool = true
     @AppStorage(BrowserSettings.autoplayKey) private var autoplay: Bool = false
     @AppStorage(BrowserSettings.pictureInPictureKey) private var pip: Bool = true
     @AppStorage(BrowserSettings.airPlayKey) private var airPlay: Bool = true
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Detect videos on pages", isOn: $detectMedia)
+            } header: {
+                Text("Video detection")
+            } footer: {
+                Text("Shows a download button next to the address bar when the page plays a video or audio file or an HLS (.m3u8) stream. Takes effect on the next page load. Streams hidden behind blob: players, DRM or DASH (.mpd) cannot be saved.")
+            }
+
             Section {
                 Toggle("Allow autoplay", isOn: $autoplay)
                 Toggle("Picture in Picture", isOn: $pip)
