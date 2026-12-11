@@ -6,11 +6,17 @@ The release workflow copies the matching section into the GitHub Release notes a
 ## v0.3.3 - 2026-12-11
 
 ### Added / Changed
+- Local download notifications: when a download finishes or fails while EyeLoader is not on screen, a notification appears ("Download finished" with name and size / "Download failed" with the reason). Covers normal, page-click and HLS downloads; a download you cancel yourself stays silent. Switch in Settings > Downloads > Notifications (default on). iOS asks for permission the first time a download starts; if it was denied, the section shows an "Allow Notifications in iOS Settings" button. Implemented in the new `Downloads/DownloadActivity.swift` by watching the download list, so the download engine itself did not change. No widget extension or entitlement, so the unsigned IPA build stays as safe as before.
+- Clean live progress: while anything downloads, a small capsule above the bottom bar shows the number of downloads, the combined percent, the smoothed speed and the time left, with a thin progress line; tap opens the Downloads list. It slides away when the last download ends. The bottom-bar Downloads icon (ring + badge) and the per-row speed / ETA stay.
+- Reset Settings now also resets the notification switch.
 - Tabs view is now bottom-up for thumb reach: the top navigation bar is gone; a floating bar at the bottom holds `...` (Close All Tabs), the tab count ("N Tabs"), `+` (new tab) and `Done`, all with 44 pt tap targets. The cards are pinned to the bottom of the screen (newest row nearest the thumb) and the list scrolls to the active tab when it opens. Swipe right-to-left to close a card and the ~0.32 s motion are unchanged. Only `TabSwitcherView.swift` changed.
 - Settings hub with section pages and in-page video / HLS detection with the quality sheet are part of this version too; see `docs/MASTER_CHECKLIST.md` (sections A and C) for the full list and limits.
 
 ### Known limitations
-- Not compiled locally; the first CI run (covers v0.3.1 + v0.3.2 + v0.3.3 code) may show compile errors.
+- Not compiled locally; the first CI run (covers v0.3.1 + v0.3.2 + v0.3.3 code) may show compile errors. The previous CI attempt failed with a temporary GitHub runner error before building anything.
+- Live Activity / Dynamic Island is intentionally not built (needs a widget extension target, which would risk the unsigned build).
+- Notifications are posted only while the app process is alive (foreground, the short background time iOS grants, or when iOS wakes the app for the background download session). Tapping a notification just opens the app; no badge count.
+- The live strip makes the page area about 36 pt shorter while a download runs.
 
 ## v0.3.2 - 2026-12-11
 
