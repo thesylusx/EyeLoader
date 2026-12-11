@@ -52,6 +52,15 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     /// true = handled by WebKit itself (WKDownload) inside the page's own session; optional so older
     /// items.json files (v0.3.0) still decode.
     var isWeb: Bool?
+    /// Short info line shown under the row while it runs (for example "the server refused resuming, restarted").
+    /// Optional so older items.json files still decode.
+    var note: String?
+}
+
+extension DownloadItem {
+    /// An HLS stream saved by `HLSDownloader`: registered as a web download whose URL is the playlist. It cannot be
+    /// retried through the file engine (that would only save the .m3u8 text), the video list on the page must be used.
+    var isHLS: Bool { isWeb == true && url.absoluteString.lowercased().contains(".m3u8") }
 }
 
 // MARK: - Formatting helpers

@@ -6,12 +6,15 @@ private struct PreviewItem: Identifiable {
     let url: URL
 }
 
-/// Downloads tab of the Library sheet: add-link field, progress rows, offline file list.
+/// Downloads tab of the Library sheet: add-link field, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     @State private var linkText = ""
     @State private var preview: PreviewItem?
+    @State private var selecting = false
+    @State private var selected = Set<UUID>()
+    @State private var confirmDelete = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,12 +22,27 @@ struct DownloadsListView: View {
             if downloads.items.isEmpty {
                 emptyState
             } else {
+                selectHeader
                 list
             }
         }
         .sheet(item: $preview) { item in
             QuickLookView(url: item.url)
                 .ignoresSafeArea()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selecting { selectionBar }
+        }
+        .animation(Motion.standard, value: selecting)
+        .onChange(of: downloads.items.count) { _ in pruneSelection() }
+        .confirmationDialog(deleteTitle,
+                            isPresented: $confirmDelete,
+                            titleVisibility: .visible) {
+            Button("Remove from List (keep files)") { deleteSelected(files: false) }
+            if hasCompletedSelected {
+                Button("Remove and Delete Files", role: .destructive) { deleteSelected(files: true) }
+            }
+            Button("Cancel", role: .cancel) { }
         }
     }
 
@@ -74,12 +92,42 @@ struct DownloadsListView: View {
         .frame(maxWidth: .infinity)
     }
 
+    /// "N items" + Select, or "N selected" + Select All / Done.
+    private var selectHeader: some View {
+        HStack(spacing: 14) {
+            Text(selecting ? "\(selected.count) selected" : (downloads.items.count == 1 ? "1 item" : "\(downloads.items.count) items"))
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.textSecondary)
+            Spacer()
+            if selecting {
+                Button(allSelected ? "Select None" : "Select All") { toggleAll() }
+                    .font(.system(size: 14, weight: .semibold))
+                Button("Done") { endSelecting() }
+                    .font(.system(size: 14, weight: .semibold))
+            } else {
+                Button("Select") { selecting = true }
+                    .font(.system(size: 14, weight: .semibold))
+            }
+        }
+        .tint(Theme.accent)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 4)
+    }
+
     private var list: some View {
         List {
             ForEach(downloads.items) { item in
-                DownloadRow(item: item) { url in
-                    preview = PreviewItem(url: url)
-                }
+                DownloadRow(
+                    item: item,
+                    selecting: selecting,
+                    isSelected: selected.contains(item.id),
+                    onToggle: { toggle(item.id) },
+                    onBeginSelect: {
+                        selecting = true
+                        selected.insert(item.id)
+                    },
+                    onOpen: { url in preview = PreviewItem(url: url) }
+                )
                 .listRowBackground(Theme.surface)
             }
             .onDelete { offsets in
@@ -89,6 +137,92 @@ struct DownloadsListView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+    }
+
+    /// Bottom action bar (thumb zone): Share files of the selection, Delete the selection.
+    private var selectionBar: some View {
+        HStack(spacing: 10) {
+            ShareLink(items: shareURLs) {
+                Label("Share", systemImage: "square.and.arrow.up")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(shareURLs.isEmpty ? Theme.textSecondary.opacity(0.5) : Theme.textPrimary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .disabled(shareURLs.isEmpty)
+
+            Button {
+                confirmDelete = true
+            } label: {
+                Label("Delete", systemImage: "trash")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(selected.isEmpty ? Theme.textSecondary.opacity(0.5) : Color.red)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(selected.isEmpty)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    // MARK: Selection logic
+
+    private var selectedItems: [DownloadItem] {
+        downloads.items.filter { selected.contains($0.id) }
+    }
+
+    /// Only finished files can be shared.
+    private var shareURLs: [URL] {
+        selectedItems.compactMap { downloads.fileURL(for: $0) }
+    }
+
+    private var hasCompletedSelected: Bool {
+        selectedItems.contains { $0.status == .completed }
+    }
+
+    private var allSelected: Bool {
+        !downloads.items.isEmpty && selected.count == downloads.items.count
+    }
+
+    private var deleteTitle: String {
+        let n = selected.count
+        return n == 1 ? "Delete 1 selected download?" : "Delete \(n) selected downloads?"
+    }
+
+    private func toggle(_ id: UUID) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+    }
+
+    private func toggleAll() {
+        if allSelected {
+            selected = []
+        } else {
+            selected = Set(downloads.items.map { $0.id })
+        }
+    }
+
+    private func endSelecting() {
+        selecting = false
+        selected = []
+    }
+
+    private func pruneSelection() {
+        let ids = Set(downloads.items.map { $0.id })
+        selected = selected.intersection(ids)
+        if ids.isEmpty { endSelecting() }
+    }
+
+    private func deleteSelected(files: Bool) {
+        let ids = Array(selected)
+        for id in ids { downloads.remove(id, deleteFile: files) }
+        endSelecting()
     }
 
     // MARK: Actions
@@ -110,6 +244,10 @@ struct DownloadsListView: View {
 
 private struct DownloadRow: View {
     let item: DownloadItem
+    let selecting: Bool
+    let isSelected: Bool
+    let onToggle: () -> Void
+    let onBeginSelect: () -> Void
     let onOpen: (URL) -> Void
 
     @EnvironmentObject private var downloads: DownloadManager
@@ -149,12 +287,25 @@ private struct DownloadRow: View {
         }
     }
 
+    /// Second, quieter line: what will happen on Retry / Resume, or a note about a restarted part.
+    private var hintText: String? {
+        if item.status == .downloading { return item.note }
+        return downloads.resumeNote(item)
+    }
+
     private var statusColor: Color {
         item.status == .failed ? Color.red : Theme.textSecondary
     }
 
     var body: some View {
         HStack(spacing: 12) {
+            if selecting {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22))
+                    .foregroundColor(isSelected ? Theme.accent : Theme.textSecondary)
+                    .transition(.opacity)
+            }
+
             Image(systemName: DownloadFormat.icon(for: item.fileName))
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(Theme.accent)
@@ -182,17 +333,31 @@ private struct DownloadRow: View {
                 Text(statusText)
                     .font(.system(size: 12))
                     .foregroundColor(statusColor)
-                    .lineLimit(2)
+                    .lineLimit(3)
+
+                if let hint = hintText {
+                    Text(hint)
+                        .font(.system(size: 11))
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(2)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture {
-                if let url = downloads.fileURL(for: item) { onOpen(url) }
+                if selecting {
+                    onToggle()
+                } else if let url = downloads.fileURL(for: item) {
+                    onOpen(url)
+                }
             }
 
-            actionButton
+            if !selecting { actionButton }
         }
         .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture { if selecting { onToggle() } }
+        .animation(Motion.standard, value: selecting)
         .contextMenu { menu }
         .onChange(of: downloads.receivedBytes(item)) { bytes in
             updateSpeed(bytes)
@@ -230,7 +395,8 @@ private struct DownloadRow: View {
     private var actionButton: some View {
         if item.status.canPause {
             circleButton("pause.circle.fill") { downloads.pause(item.id) }
-        } else if item.status.canResume {
+        } else if item.status.canResume && !item.isHLS {
+            // HLS rows have no Retry: the video list on the page has to start them again.
             circleButton(item.status == .failed ? "arrow.clockwise.circle.fill" : "play.circle.fill") {
                 downloads.resume(item.id)
             }
@@ -248,6 +414,11 @@ private struct DownloadRow: View {
 
     @ViewBuilder
     private var menu: some View {
+        if !selecting {
+            Button(action: onBeginSelect) {
+                Label("Select", systemImage: "checkmark.circle")
+            }
+        }
         if let url = downloads.fileURL(for: item) {
             Button {
                 onOpen(url)
