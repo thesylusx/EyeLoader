@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Tab overview built bottom-up for thumb reach: the cards sit at the bottom of the screen (the newest row nearest
+/// the thumb) and every action (menu, tab count, new tab, Done) lives in a floating bar at the bottom.
 struct TabSwitcherView: View {
     @EnvironmentObject private var browser: BrowserManager
     @Environment(\.dismiss) private var dismiss
@@ -10,52 +12,104 @@ struct TabSwitcherView: View {
     ]
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(browser.tabs) { tab in
-                        TabCard(
-                            tab: tab,
-                            isActive: tab.id == browser.activeTabID,
-                            onSelect: {
-                                browser.select(tab)
-                                dismiss()
-                            },
-                            onClose: { browser.closeTab(tab) }
-                        )
-                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                    }
-                }
-                .padding(16)
-                .animation(Motion.standard, value: browser.tabs.map { $0.id })
-            }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("\(browser.tabs.count) Tabs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Menu {
-                        Button(role: .destructive) {
-                            browser.closeAll()
-                            dismiss()
-                        } label: {
-                            Label("Close All Tabs", systemImage: "xmark.bin")
+        GeometryReader { geo in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(browser.tabs) { tab in
+                            TabCard(
+                                tab: tab,
+                                isActive: tab.id == browser.activeTabID,
+                                onSelect: {
+                                    browser.select(tab)
+                                    dismiss()
+                                },
+                                onClose: { browser.closeTab(tab) }
+                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
                         }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
+                    .padding(.bottom, 12)
+                    // Few tabs: the grid is pinned to the bottom (thumb side). Many tabs: it scrolls normally.
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
+                    .animation(Motion.standard, value: browser.tabs.map { $0.id })
                 }
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button {
-                        browser.newTab()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    Button("Done") { dismiss() }
+                .onAppear {
+                    DispatchQueue.main.async { scrollToActive(proxy) }
                 }
             }
         }
+        .background(Theme.background.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+    }
+
+    private func scrollToActive(_ proxy: ScrollViewProxy) {
+        let target = browser.tabs.last(where: { $0.id == browser.activeTabID })?.id ?? browser.tabs.last?.id
+        if let target { proxy.scrollTo(target, anchor: .center) }
+    }
+
+    /// Floating bottom bar: menu (left), tab count (middle), new tab + Done (right). All 44 pt tap targets.
+    private var bottomBar: some View {
+        HStack(spacing: 10) {
+            Menu {
+                Button(role: .destructive) {
+                    browser.closeAll()
+                    dismiss()
+                } label: {
+                    Label("Close All Tabs", systemImage: "xmark.bin")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Theme.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+
+            Spacer(minLength: 0)
+
+            Text(browser.tabs.count == 1 ? "1 Tab" : "\(browser.tabs.count) Tabs")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(Theme.textPrimary)
+                .animation(Motion.standard, value: browser.tabs.count)
+
+            Spacer(minLength: 0)
+
+            Button {
+                browser.newTab()
+                dismiss()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Theme.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: { dismiss() }) {
+                Text("Done")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 18)
+                    .frame(height: 40)
+                    .background(Capsule().fill(Theme.accent))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
     }
 }
 
