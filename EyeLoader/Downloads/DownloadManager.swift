@@ -10,8 +10,12 @@ import UniformTypeIdentifiers
 ///   Range header (HTTP 200 instead of 206) the item silently falls back to a single stream.
 /// - Parts are stored in Application Support, merged into Documents/Downloads (visible in the Files app).
 /// - Strict integrity: every part and the merged file must match the expected byte count, otherwise retry / fail.
+/// - Resume data: written when a part is paused or a transfer breaks (also when iOS cancels the background
+///   tasks because the app was force-quit) and used again on resume / retry / relaunch. It stays on disk until the
+///   part finishes. If the server refuses it, that part restarts from its beginning (with a note on the row).
+///   Permanent link problems (HTTP 401 / 403 / 404 / 410) fail at once with a clear message instead of retrying.
 /// - Downloads started by a page click (attachment / non-displayable response) are handled by WebKit itself
-///   (see WebDownloadHandler) and only registered here, so one-time links keep working.
+///   (see WebDownloadHandler) and only registered here, so one-time links keep working. They cannot be resumed.
 /// - All mutable state is touched on the main thread only. Delegate callbacks hop to main.
 final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = DownloadManager()
@@ -58,6 +62,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private var liveBytes: [String: Int64] = [:]
     private var lastPublish: [UUID: Date] = [:]
     private var mergingIDs = Set<UUID>()
+    /// Keys of tasks that were started from saved resume data (to tell "server refused resuming" from a normal error).
+    private var resumedKeys = Set<String>()
     private var lastChangeCount = -1
     private var toastWork: DispatchWorkItem?
 
@@ -102,6 +108,17 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         session.getAllTasks { [weak self] tasks in
             DispatchQueue.main.async { self?.reconcile(tasks) }
         }
+
+        // Keep the list on disk current whenever the app leaves the screen. The background session keeps the
+        // transfers going; the resume data of a part is produced by iOS only when a task stops (pause / error /
+        // force-quit), and that file is stored as soon as it arrives.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.persist()
+        }
+        center.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.persist()
+        }
     }
 
     private static func loadItems() -> [DownloadItem] {
@@ -122,7 +139,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             // A WebKit download dies with the process; it cannot be resumed, only retried.
             if items[i].isWeb == true && items[i].status != .completed && items[i].status != .failed {
                 items[i].status = .failed
-                items[i].errorMessage = "Interrupted when the app closed. Tap retry."
+                items[i].errorMessage = items[i].isHLS
+                    ? "Interrupted when the app closed. Start it again from the video list on the page."
+                    : "Interrupted when the app closed. Page downloads cannot be resumed; Retry downloads the file again from the start."
                 continue
             }
             switch items[i].status {
@@ -232,10 +251,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func pause(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canPause else { return }
         if items[i].isWeb == true {
-            // WebKit downloads cannot be paused: cancel, the row then offers Retry.
+            // WebKit downloads cannot be paused: cancel, the row then offers Retry (not for HLS).
             webHandler.cancel(id)
             items[i].status = .failed
-            items[i].errorMessage = "Cancelled. Tap retry to download again."
+            items[i].errorMessage = items[i].isHLS
+                ? "Cancelled. Start it again from the video list on the page."
+                : "Cancelled. Page downloads cannot be resumed; Retry downloads the file again from the start."
             received[id] = nil
             persist()
             pump()
@@ -243,6 +264,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
         items[i].status = .paused
         persist()
+        // Resume data of every running part is written to disk by cancelTasks.
         cancelTasks(for: id, keepResume: true)
         pump()
     }
@@ -250,10 +272,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     /// Resume a paused item or retry a failed one.
     func resume(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canResume else { return }
+        if items[i].isHLS {
+            // Retrying through the file engine would only save the playlist text.
+            showToast("Start this stream again from the video list on the page")
+            return
+        }
         // A retried page download goes through our own engine (the original one-time link may be gone).
         items[i].isWeb = nil
         items[i].status = .queued
         items[i].errorMessage = nil
+        items[i].note = nil
         for p in items[i].parts.indices { items[i].parts[p].retries = 0 }
         persist()
         pump()
@@ -270,6 +298,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let prefix = id.uuidString + "#"
         live = live.filter { !$0.hasPrefix(prefix) }
         liveBytes = liveBytes.filter { !$0.key.hasPrefix(prefix) }
+        resumedKeys = resumedKeys.filter { !$0.hasPrefix(prefix) }
         try? FileManager.default.removeItem(at: Self.partsDir(id))
         if deleteFile, let name = item.savedFileName {
             try? FileManager.default.removeItem(at: Self.downloadsDir.appendingPathComponent(name))
@@ -302,6 +331,24 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if item.status == .completed { return 1 }
         guard item.totalBytes > 0 else { return nil }
         return min(1, Double(receivedBytes(item)) / Double(item.totalBytes))
+    }
+
+    /// One short line for paused / failed rows that says what Resume / Retry will do. nil = nothing to add.
+    func resumeNote(_ item: DownloadItem) -> String? {
+        guard item.status == .paused || item.status == .failed else { return nil }
+        if item.isWeb == true {
+            return item.isHLS
+                ? "Start it again from the video list on the page"
+                : "Page download: Retry starts again from the beginning"
+        }
+        let unfinished = item.parts.filter { !$0.done }
+        guard !unfinished.isEmpty else { return nil }
+        let fm = FileManager.default
+        let withResume = unfinished.filter { fm.fileExists(atPath: Self.resumeURL(item.id, $0.index).path) }.count
+        let finishedParts = item.parts.count - unfinished.count
+        if withResume == unfinished.count { return "Resume ready: continues where it stopped" }
+        if withResume > 0 || finishedParts > 0 { return "Finished parts are kept, the rest restarts from its beginning" }
+        return "Restarts from the beginning"
     }
 
     func showToast(_ text: String) {
@@ -545,16 +592,28 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if changed { persist() }
     }
 
+    /// Resume data is a binary plist with NSURLSessionResume* keys. A background session raises an exception on
+    /// garbage, so anything that does not look right is thrown away instead of being handed to URLSession.
+    private static func isPlausibleResumeData(_ data: Data) -> Bool {
+        guard data.count > 32,
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let dict = plist as? [String: Any] else { return false }
+        return dict.keys.contains { $0.hasPrefix("NSURLSessionResume") }
+    }
+
     private func startPart(_ item: DownloadItem, _ part: DownloadPart) {
         let key = "\(item.id.uuidString)#\(part.index)"
         guard !live.contains(key) else { return }
 
         let task: URLSessionDownloadTask
         let resume = Self.resumeURL(item.id, part.index)
-        if let data = try? Data(contentsOf: resume) {
-            try? FileManager.default.removeItem(at: resume)
+        if let data = try? Data(contentsOf: resume), Self.isPlausibleResumeData(data) {
+            // The file stays on disk until the part finishes (or the server refuses it), so a crash or a
+            // network error right now does not lose the partial data.
             task = session.downloadTask(withResumeData: data)
+            resumedKeys.insert(key)
         } else {
+            try? FileManager.default.removeItem(at: resume)
             let range: String? = item.ranged ? "bytes=\(part.start)-\(part.end)" : nil
             let request = makeRequest(url: item.url, headers: item.headers, range: range, timeout: 60)
             task = session.downloadTask(with: request)
@@ -576,7 +635,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                         guard let data = data else { return }
                         let dir = DownloadManager.partsDir(parsed.0)
                         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                        try? data.write(to: DownloadManager.resumeURL(parsed.0, parsed.1))
+                        try? data.write(to: DownloadManager.resumeURL(parsed.0, parsed.1), options: .atomic)
                     })
                 } else {
                     download.cancel()
@@ -599,6 +658,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             self?.launchPendingParts(id)
         }
+    }
+
+    /// The saved resume data was refused (or did not match the file any more): drop it and fetch this part again
+    /// from its beginning. No retry is counted; the row gets a note so the restart is not a surprise.
+    private func restartWithoutResume(_ id: UUID, _ idx: Int) {
+        try? FileManager.default.removeItem(at: Self.resumeURL(id, idx))
+        guard let i = index(of: id), items[i].status == .downloading else { return }
+        items[i].note = "The server did not accept resuming, so a part restarted from its beginning."
+        persist()
+        launchPendingParts(id)
     }
 
     private func failItem(_ id: UUID, message: String) {
@@ -729,6 +798,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             items[i].savedFileName = value.0
             items[i].savedBytes = value.1
             items[i].errorMessage = nil
+            items[i].note = nil
             received[id] = nil
             persist()
             try? FileManager.default.removeItem(at: Self.partsDir(id))
@@ -793,15 +863,20 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error = error, let key = task.taskDescription, let parsed = Self.parseKey(key) else { return }
         let ns = error as NSError
-        if let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+        var hasResumeData = false
+        if let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data, !data.isEmpty {
             let dir = Self.partsDir(parsed.0)
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try? data.write(to: Self.resumeURL(parsed.0, parsed.1))
+            // Written here (before partFailed runs on main) so the retry that follows picks it up.
+            try? data.write(to: Self.resumeURL(parsed.0, parsed.1), options: .atomic)
+            hasResumeData = true
         }
         let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
-        let message = ns.localizedDescription
+        // Connection trouble says nothing about the resume data being bad.
+        let transient = hasResumeData || Self.isConnectivityError(ns)
+        let message = Self.friendlyMessage(ns)
         DispatchQueue.main.async {
-            self.partFailed(key: key, id: parsed.0, idx: parsed.1, cancelled: cancelled, message: message)
+            self.partFailed(key: key, id: parsed.0, idx: parsed.1, cancelled: cancelled, transient: transient, message: message)
         }
     }
 
@@ -841,6 +916,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let fm = FileManager.default
         live.remove(key)
         liveBytes[key] = nil
+        let wasResumed = resumedKeys.remove(key) != nil
 
         guard let i = index(of: id) else {
             try? fm.removeItem(at: temp)
@@ -858,7 +934,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
 
         // Range ignored by the server: no split download possible.
-        if items[i].ranged && status == 200 {
+        if items[i].ranged && status == 200 && !wasResumed {
             try? fm.removeItem(at: temp)
             fallBackToSingleStream(id)
             return
@@ -867,6 +943,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let statusOK = items[i].ranged ? (status == 206) : (200...299).contains(status)
         guard statusOK, size >= 0 else {
             try? fm.removeItem(at: temp)
+            // Expired / forbidden / gone link: retrying cannot help, say so clearly right away.
+            if !statusOK, let message = Self.permanentHTTPMessage(status) {
+                failItem(id, message: message)
+                return
+            }
+            if wasResumed {
+                restartWithoutResume(id, idx)
+                return
+            }
             retryPart(id, idx, reason: statusOK ? "Could not save the downloaded data" : "Server replied HTTP \(status)")
             return
         }
@@ -874,6 +959,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let expected = items[i].parts[p].expectedLength
         if expected >= 0 && size != expected {
             try? fm.removeItem(at: temp)
+            if wasResumed {
+                restartWithoutResume(id, idx)
+                return
+            }
             retryPart(id, idx, reason: "Incomplete data (\(size) of \(expected) bytes)")
             return
         }
@@ -887,6 +976,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             retryPart(id, idx, reason: "Could not store the part file")
             return
         }
+        // The part is complete: its resume data is of no use any more.
+        try? fm.removeItem(at: Self.resumeURL(id, idx))
 
         items[i].parts[p].done = true
         items[i].parts[p].bytes = size
@@ -898,9 +989,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
     }
 
-    private func partFailed(key: String, id: UUID, idx: Int, cancelled: Bool, message: String) {
+    private func partFailed(key: String, id: UUID, idx: Int, cancelled: Bool, transient: Bool, message: String) {
         live.remove(key)
         liveBytes[key] = nil
+        let wasResumed = resumedKeys.remove(key) != nil
         guard let i = index(of: id) else {
             try? FileManager.default.removeItem(at: Self.partsDir(id))
             return
@@ -910,6 +1002,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if cancelled {
             // We cancelled it (orphan, fallback, quick pause + resume): make sure unfinished parts are running.
             launchPendingParts(id)
+        } else if wasResumed && !transient {
+            // The resumed transfer died without new resume data and not because of the connection: the saved
+            // resume data is stale or refused. Start this part over instead of failing the whole download.
+            restartWithoutResume(id, idx)
         } else {
             retryPart(id, idx, reason: message)
         }
@@ -923,6 +1019,48 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
               let id = UUID(uuidString: String(comps[0])),
               let idx = Int(comps[1]) else { return nil }
         return (id, idx)
+    }
+
+    /// HTTP answers that will not change by trying again: the link is dead or needs a new sign-in.
+    private static func permanentHTTPMessage(_ status: Int) -> String? {
+        switch status {
+        case 401, 403:
+            return "The server refused this link (HTTP \(status)). It has probably expired or needs you to be signed in. Open the page again and start the download from there."
+        case 404, 410:
+            return "The file is gone or the link expired (HTTP \(status)). Open the page again to get a fresh link."
+        default:
+            return nil
+        }
+    }
+
+    private static func isConnectivityError(_ error: NSError) -> Bool {
+        guard error.domain == NSURLErrorDomain else { return false }
+        switch error.code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost,
+             NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorDataNotAllowed,
+             NSURLErrorDNSLookupFailed, NSURLErrorInternationalRoamingOff:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func friendlyMessage(_ error: NSError) -> String {
+        guard error.domain == NSURLErrorDomain else { return error.localizedDescription }
+        switch error.code {
+        case NSURLErrorNotConnectedToInternet:
+            return "No internet connection."
+        case NSURLErrorTimedOut:
+            return "The connection timed out."
+        case NSURLErrorNetworkConnectionLost:
+            return "The connection was lost."
+        case NSURLErrorCannotFindHost, NSURLErrorCannotConnectToHost, NSURLErrorDNSLookupFailed:
+            return "Could not reach the server."
+        case NSURLErrorDataNotAllowed:
+            return "Mobile data is turned off for EyeLoader."
+        default:
+            return error.localizedDescription
+        }
     }
 
     static func sanitize(_ name: String) -> String {
