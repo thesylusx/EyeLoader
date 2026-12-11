@@ -225,6 +225,8 @@ struct DownloadsSettingsPage: View {
                 Text("Block automatic downloads: a page may only start a download shortly after you tap or load an address, so ads and popups cannot download files on their own.")
             }
 
+            DownloadNotificationsSection()
+
             Section {
                 LabeledContent("Downloaded files", value: downloadsSize)
                 Button("Open Downloads Folder in Files") { openFilesApp() }
@@ -351,7 +353,7 @@ struct AboutSettingsPage: View {
 
     private func resetSettings() {
         let defaults = UserDefaults.standard
-        let keys = BrowserSettings.resettableKeys + [SearchEngine.storageKey, DownloadManager.clipboardKey]
+        let keys = BrowserSettings.resettableKeys + [SearchEngine.storageKey, DownloadManager.clipboardKey, DownloadNotifier.enabledKey]
         keys.forEach { defaults.removeObject(forKey: $0) }
         info = "Settings reset. Media options apply to new tabs."
     }
