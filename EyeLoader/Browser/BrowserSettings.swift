@@ -9,11 +9,12 @@ enum BrowserSettings {
     static let autoplayKey = "eyeloader.mediaAutoplay"
     static let pictureInPictureKey = "eyeloader.mediaPiP"
     static let airPlayKey = "eyeloader.mediaAirPlay"
+    static let detectMediaKey = "eyeloader.detectMedia"
 
     /// Keys restored to their defaults by Settings > About > Reset Settings.
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
-        autoplayKey, pictureInPictureKey, airPlayKey
+        autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey
     ]
 
     /// New tabs start in desktop mode.
@@ -44,6 +45,11 @@ enum BrowserSettings {
     /// AirPlay for web videos (default on).
     static var airPlay: Bool {
         UserDefaults.standard.object(forKey: airPlayKey) as? Bool ?? true
+    }
+
+    /// Look for playable videos / streams on pages and offer them for download (default on).
+    static var detectMedia: Bool {
+        UserDefaults.standard.object(forKey: detectMediaKey) as? Bool ?? true
     }
 
     /// Media options of a new web view. Read when a tab is created, so changes apply to tabs opened afterwards.

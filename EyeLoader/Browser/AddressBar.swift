@@ -3,13 +3,16 @@ import UIKit
 
 /// Address / search field + theme switcher. Sits at the BOTTOM of the screen (above the bottom bar) so it is
 /// reachable with the thumb. Settings now live in the browser menu.
+/// When the page has downloadable video / audio, a download button appears next to the field.
 struct AddressBar: View {
     @ObservedObject var tab: BrowserTab
     /// true while the field is focused; the screen hides the bottom bar then.
     @Binding var isEditing: Bool
     var onThemeLongPress: () -> Void
 
+    @EnvironmentObject private var themeManager: ThemeManager
     @State private var text = ""
+    @State private var showMedia = false
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -21,12 +24,16 @@ struct AddressBar: View {
                     .font(.system(size: 16))
                     .foregroundColor(Theme.accent)
             } else {
+                if tab.mediaCount > 0 {
+                    mediaButton
+                }
                 ThemeSwitcherButton(onLongPress: onThemeLongPress)
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
         .padding(.bottom, isEditing ? 8 : 2)
+        .animation(Motion.standard, value: tab.mediaCount > 0)
         .onAppear { syncText() }
         .onDisappear { isEditing = false }
         .onChange(of: tab.url) { _ in if !focused { syncText() } }
@@ -44,6 +51,33 @@ struct AddressBar: View {
                 DispatchQueue.main.async { field.selectAll(nil) }
             }
         }
+        .sheet(isPresented: $showMedia) {
+            MediaSheet(detector: tab.detector)
+                .preferredColorScheme(themeManager.mode.colorScheme)
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    /// Opens the list of videos / audio found on this page.
+    private var mediaButton: some View {
+        Button { showMedia = true } label: {
+            Image(systemName: "film")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(Theme.accent))
+                .overlay(alignment: .topTrailing) {
+                    Text("\(tab.mediaCount)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Capsule().fill(Color.red))
+                        .offset(x: 4, y: -4)
+                }
+        }
+        .buttonStyle(.plain)
+        .transition(.scale.combined(with: .opacity))
     }
 
     private var field: some View {

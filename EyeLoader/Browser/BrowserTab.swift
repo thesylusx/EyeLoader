@@ -32,6 +32,8 @@ final class UserGestureClock {
 final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDelegate, WKUIDelegate, UIGestureRecognizerDelegate {
     let id = UUID()
     let webView: WKWebView
+    /// Video / audio / streams found on the current page (feeds the download sheet).
+    let detector: MediaDetector
 
     @Published private(set) var title: String = "New Tab"
     @Published private(set) var url: URL?
@@ -46,6 +48,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     @Published private(set) var desktopMode = false
     /// Per-tab force-dark filter for pages (menu > Dark page).
     @Published private(set) var forceDark = false
+    /// Number of media entries detected on the page (drives the address-bar download button).
+    @Published private(set) var mediaCount = 0
 
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
@@ -74,10 +78,25 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         // Safari-like user agent so sites serve normal mobile pages
         config.applicationNameForUserAgent = "Version/17.0 Mobile/15E148 Safari/604.1"
 
+        // Page script -> native: detected videos / streams arrive through this handler.
+        let detector = MediaDetector()
+        config.userContentController.add(MediaMessageProxy(detector), name: MediaDetector.handlerName)
+        self.detector = detector
+
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
 
         desktopMode = BrowserSettings.desktopByDefault
+
+        detector.onCountChange = { [weak self] count in self?.mediaCount = count }
+        detector.titleProvider = { [weak self] in self?.title ?? "" }
+        detector.contextProvider = { [weak self] done in
+            guard let self = self else {
+                done(MediaRequestContext(referer: nil, userAgent: nil, cookies: []))
+                return
+            }
+            self.requestContext(done)
+        }
 
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -92,6 +111,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView.addGestureRecognizer(tap)
 
         observe()
+        rebuildScripts()
     }
 
     @objc private func userTouched(_ recognizer: UITapGestureRecognizer) {
@@ -193,8 +213,24 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     private func rebuildScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
+        if BrowserSettings.detectMedia { controller.addUserScript(MediaDetector.script) }
         if forceDark { controller.addUserScript(Self.darkScript) }
         userScripts.forEach { controller.addUserScript($0) }
+    }
+
+    /// Referer / User-Agent / cookies of this tab, for requests the app makes itself (playlists, segments, sizes).
+    func requestContext(_ done: @escaping (MediaRequestContext) -> Void) {
+        let page = webView.url
+        webView.evaluateJavaScript("navigator.userAgent") { [weak self] result, _ in
+            let agent = result as? String
+            guard let self = self else {
+                done(MediaRequestContext(referer: page, userAgent: agent, cookies: []))
+                return
+            }
+            self.webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                done(MediaRequestContext(referer: page, userAgent: agent, cookies: cookies))
+            }
+        }
     }
 
     // MARK: KVO
@@ -233,6 +269,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         isHome = false
         errorMessage = nil
+        // A new page: forget the media of the previous one.
+        detector.reset()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
