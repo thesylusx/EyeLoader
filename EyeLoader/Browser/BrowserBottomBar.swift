@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// Floating bottom navigation pill: back, forward, home, downloads, tabs, menu.
+/// While something downloads, a small live strip (count, percent, speed, time left) sits right above the pill.
 struct BrowserBottomBar: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var browser: BrowserManager
@@ -10,6 +11,16 @@ struct BrowserBottomBar: View {
     var onMenu: () -> Void
 
     var body: some View {
+        VStack(spacing: 0) {
+            DownloadLiveStrip(action: onDownloads)
+            pill
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 6)
+    }
+
+    private var pill: some View {
         HStack(spacing: 0) {
             barButton("chevron.left", label: "Back", enabled: tab.backEnabled) { tab.goBack() }
             barButton("chevron.right", label: "Forward", enabled: tab.forwardEnabled) { tab.goForward() }
@@ -25,9 +36,6 @@ struct BrowserBottomBar: View {
                 .shadow(color: Color.black.opacity(0.14), radius: 14, x: 0, y: 5)
         )
         .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
     }
 
     private func barButton(_ icon: String,

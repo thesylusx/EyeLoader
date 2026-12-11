@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         // Creates the background session early, also when the app is relaunched in the background.
         _ = DownloadManager.shared
+        // Watches download status changes to post local notifications (also while running in the background).
+        DownloadNotifier.shared.start()
         return true
     }
 
