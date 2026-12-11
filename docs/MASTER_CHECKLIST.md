@@ -1,8 +1,8 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` @ 108bef7 (v0.3.2 code complete). Updated: 2026-12-11 (Priority #1 and #2 code written, awaiting the combined CI build).
+Base: `main` (v0.3.3 code complete). Updated: 2026-12-11 (Priority #1 and #2 code written, Tabs view moved bottom-up, awaiting the combined CI build).
 Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
-Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build.
+Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build (no widget extensions).
 
 ## A. Settings screen (Aloha-style) - PRIORITY #1
 - [DONE / ALREADY IMPLEMENTED] Flat Settings sheet (v0.3.2), now replaced by the hub below
@@ -54,6 +54,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] Download start fly-to-icon animation
 - [DONE / ALREADY IMPLEMENTED] Swipe right-to-left to close a tab card
 - [DONE / ALREADY IMPLEMENTED] ~0.32 s shared motion timings (`Motion`)
+- [DONE / ALREADY IMPLEMENTED] Tabs view bottom-up (2026-12-11): floating bottom bar with `...` (Close All Tabs), tab count, `+`, `Done` (44 pt targets, no top nav bar); cards pinned to the bottom of the screen (newest row nearest the thumb), scrolls to the active tab on open; swipe-to-close and ~0.32 s motion kept - device-untested (`TabSwitcherView.swift`)
 - [PENDING] Device test of all F items (see PROJECT_STATUS checklist)
 
 ## G. Later milestones

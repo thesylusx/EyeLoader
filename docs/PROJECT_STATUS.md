@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-**Current milestone:** v0.3.3 code complete for Priority #1 (Settings hub) and #2 (video detection + quality sheet). Next: run ONE combined build, then Priority #3. Driven by `docs/MASTER_CHECKLIST.md` (tags + Priority Execution Order live there). v0.3.2 never got its own build either, so the first CI run covers v0.3.1 + v0.3.2 + v0.3.3 code.
+**Current milestone:** v0.3.3 code complete for Priority #1 (Settings hub) and #2 (video detection + quality sheet), plus the bottom-up Tabs view. Next: run ONE combined build, then Priority #3. Driven by `docs/MASTER_CHECKLIST.md` (tags + Priority Execution Order live there). v0.3.2 never got its own build either, so the first CI run covers v0.3.1 + v0.3.2 + v0.3.3 code.
 
 ## Completed
 - M1 Foundation (v0.1.0)
@@ -10,6 +10,7 @@
 - v0.3.2 (code committed, not yet built): unprompted-download + 0-byte junk blocking, live speed / ETA, tab swipe-to-close, app icon pipeline, dispatch-only release workflow, bottom-up layout, Aloha-style menu, userscript manager, Downloads bar icon + fly animation, ~0.32 s motion
 - v0.3.3 Priority #1 (code committed, not yet built): Settings hub with General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About pages
 - v0.3.3 Priority #2 (code committed, not yet built): in-page video / stream detection, address-bar download button, quality sheet, HLS playlist parser + segment downloader
+- v0.3.3 Tabs view bottom-up (code committed, not yet built; only `TabSwitcherView.swift` changed): `...` / tab count / `+` / `Done` moved into a floating bottom bar, cards pinned to the bottom and scrolled to the active tab, swipe-to-close and ~0.32 s motion kept
 
 ## Next (v0.3.3, in priority order - see MASTER_CHECKLIST)
 3. Local notifications (+ Live Activity feasibility)
@@ -33,7 +34,7 @@
 3. Start a real download (APK / direct link): disc flies to the Downloads icon, ring + badge show, speed / ETA in the list; ad / popup tabs must NOT create `0 KB` entries.
 4. Settings hub: every section opens; toggles persist; Reset Settings; Privacy clear buttons show a confirmation / done message; Media toggles apply to NEW tabs.
 5. Userscripts: Settings > Userscripts > Manage > + > paste a small script and open a matching page; tap a Greasy Fork Install link -> install prompt.
-6. Tab overview: swipe a card right-to-left to close; transitions feel calm (~0.3 s).
+6. Tab overview (bottom-up): the bottom bar shows `...` (Close All Tabs), tab count, `+`, `Done`, all reachable with the thumb; cards sit at the bottom (few tabs) or scroll to the active tab (many tabs); swipe a card right-to-left to close; `+` opens a new tab; transitions feel calm (~0.3 s).
 7. Video detection: open a page with a normal MP4 video, press play -> a film button with a count appears beside the address bar; the sheet lists the quality; Download adds a row in Downloads and the file is a playable .mp4.
 8. HLS: open a page that plays an .m3u8 stream; the sheet lists one row per quality; download one and check the row in Downloads fills up and ends as a .ts / .mp4 file.
 
