@@ -10,11 +10,14 @@ enum BrowserSettings {
     static let pictureInPictureKey = "eyeloader.mediaPiP"
     static let airPlayKey = "eyeloader.mediaAirPlay"
     static let detectMediaKey = "eyeloader.detectMedia"
+    static let blockPopupsKey = "eyeloader.blockPopups"
+    static let hideBannersKey = "eyeloader.hideBanners"
 
     /// Keys restored to their defaults by Settings > About > Reset Settings.
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
-        autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey
+        autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey,
+        blockPopupsKey, hideBannersKey
     ]
 
     /// New tabs start in desktop mode.
@@ -30,6 +33,16 @@ enum BrowserSettings {
     /// Page downloads only start after a tap / typed address (default on).
     static var blockAutoDownloads: Bool {
         UserDefaults.standard.object(forKey: blockAutoDownloadsKey) as? Bool ?? true
+    }
+
+    /// Pop-ups and ad-frame redirects are blocked (default on). See PageGuard.
+    static var blockPopups: Bool {
+        UserDefaults.standard.object(forKey: blockPopupsKey) as? Bool ?? true
+    }
+
+    /// Ad slots and cookie banners are hidden (default on). See PageGuard.
+    static var hideBanners: Bool {
+        UserDefaults.standard.object(forKey: hideBannersKey) as? Bool ?? true
     }
 
     /// Videos may start by themselves (default off: a tap is needed).
