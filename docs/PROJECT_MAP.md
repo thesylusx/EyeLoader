@@ -17,12 +17,13 @@ EyeLoader/
    |  `- Wallpaper.swift            WallpaperStore (custom photo) + HeroBackground view
    |- Browser/
    |  |- BrowserTab.swift           UserGestureClock + one tab: WKWebView, delegates, observable state; desktop mode, force-dark, find bar, userscript injection, .user.js link hook, parent tracking, download hook
-   |  |- BrowserManager.swift       Tab list, active tab, new (with parent) / close / select; pushes compiled userscripts to all tabs; pendingUserScriptURL
+   |  |- BrowserManager.swift       Tab list, active tab, new (with parent) / close / select; pushes compiled userscripts to all tabs (also after GM value changes); wires UserScriptBridge (attach / detach per tab, script lookup, GM_openInTab, value broadcast); pendingUserScriptURL
    |  |- BrowserSettings.swift      UserDefaults keys/readers (desktop default, save history, block auto downloads) + BrowserData.clearSiteData
    |  |- URLResolver.swift          SearchEngine enum + input -> URL/search resolution
-   |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; binds isEditing
+   |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; binds isEditing; shows the suggestion list above the field while typing
+   |  |- AddressSuggestions.swift   AddressSuggestionEngine (matches typed words against bookmarks + history: bookmarks first, prefix matches first, de-duplicated, max 6) + AddressSuggestionList row view (tap opens, arrow copies the address into the field)
    |  |- BrowserBottomBar.swift     Floating pill: back / forward / home / downloads (ring + badge) / tabs / menu, with the DownloadLiveStrip above it while downloads run
-   |  |- BrowserMenuSheet.swift     Aloha-style menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data)
+   |  |- BrowserMenuSheet.swift     Aloha-style menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data) + "Script commands" list (GM_registerMenuCommand entries of the current page)
    |  |- BrowserContentView.swift   Web view + start page + error page + progress bar (+ fades) + left-edge swipe strip for popup tabs
    |  |- WebViewContainer.swift     UIViewRepresentable host for WKWebView
    |  |- StartPageView.swift        Start page: hero, big search, quick links (Downloads/History/Bookmarks), favicon shortcut grid, Add tile
@@ -41,7 +42,8 @@ EyeLoader/
    |  `- DownloadsListView.swift    Downloads tab UI (add link, rows with speed + ETA, pause/resume/retry, Quick Look preview)
    |- Library/
    |  |- Stores.swift               Persistence helper, HistoryStore, BookmarkStore, ShortcutStore
-   |  `- UserScripts.swift          UserScript model + header parser, UserScriptCompiler (-> WKUserScript), UserScriptStore (persist, install from link)
+   |  |- UserScripts.swift          UserScript model + header parser (@match / @include / @exclude / @run-at / @connect / @require / @noframes), UserScriptCompiler (pattern -> RegExp, GM_ wrapper source, -> WKUserScript), UserScriptStore (persist, install from link, @require download)
+   |  `- UserScriptBridge.swift     UserScriptValueStore (GM_setValue storage), UserScriptBridge (native handler `eyeloaderGM`: values, xhr via URLSession, download via DownloadManager, openTab, menu commands), ScriptCommand
    `- Views/
       |- RootView.swift             Sheets host (settings, tabs, library, menu), toast, flight overlay, install-script alert, clipboard alert, BrowserScreen (content, bottom address bar, bottom bar)
       |- SettingsView.swift         Settings hub (section list)
@@ -55,17 +57,20 @@ EyeLoader/
 - Quick Theme Switcher: `Theme/ThemeSwitcher.swift` (used in `AddressBar`, `StartPageView`, `SettingsView`)
 - Default start-page shortcuts: `Library/Stores.swift` (`ShortcutStore.defaultList`); favicon source: `StartPageView.swift` (`FaviconTile`)
 - Search engines / address parsing: `Browser/URLResolver.swift`
+- Address bar suggestions: `AddressBar.suggestions` (only while focused and the text differs from the prefilled address) -> `AddressSuggestionEngine.suggestions(for:bookmarks:history:)` -> `AddressSuggestionList`; data from `BookmarkStore.items` + `HistoryStore.entries` (environment objects)
 - Bottom layout: `RootView.swift` (`BrowserScreen`): content -> `AddressBar` (not on start page) -> `BrowserBottomBar` (live strip + pill; hidden while typing)
 - Browser menu actions: `BrowserMenuSheet`; tab-level features live on `BrowserTab` (`toggleDesktopMode`, `toggleForceDark`, `showFindBar`, `setUserScripts`)
-- Settings keys: `BrowserSettings` (desktop default, save history, block automatic downloads), `DownloadManager.clipboardKey`, `DownloadNotifier.enabledKey` (`eyeloader.notifyDownloads`, default on), `SearchEngine.storageKey`, `UserScriptStore` (scripts + master switch)
+- Settings keys: `BrowserSettings` (desktop default, save history, block automatic downloads), `DownloadManager.clipboardKey`, `DownloadNotifier.enabledKey` (`eyeloader.notifyDownloads`, default on), `SearchEngine.storageKey`, `UserScriptStore` (scripts + master switch), `UserScriptValueStore` (`eyeloader.userscripts.values`)
 - Download notifications: `DownloadNotifier` subscribes to `DownloadManager.shared.$items` (started in `AppDelegate`), compares each item's status with the last one, and posts a local notification on active -> completed / failed when the app is not active; permission is requested when a new download appears (or when the Settings switch is turned on)
 - Live progress: `DownloadStats.shared` (1 s timer, smoothed combined speed, ETA only when all sizes are known, combined percent) -> `DownloadLiveStrip` in `BrowserBottomBar`; per-row speed / ETA stays in `DownloadsListView`
 - Page-click download hook: `BrowserTab` (`decidePolicyFor navigationAction/navigationResponse` -> `.download`, `didBecome download` -> `adopt`) -> `WebDownloadHandler.adopt` -> `DownloadManager.webBegin / webNamed / webProgress / webFinished / webFailed`
 - Unprompted-download guard: `UserGestureClock` in `BrowserTab.swift` (45 s window after a tap / address load, switchable in Settings)
-- Add a download by URL (own engine): `DownloadManager.shared.enqueue(url:suggestedName:referer:userAgent:cookies:)`
+- Add a download by URL (own engine): `DownloadManager.shared.enqueue(url:suggestedName:referer:userAgent:cookies:)` (also used by the GM_download bridge)
 - Fly-to-downloads: `DownloadFlightCoordinator.sync` (called from `RootView` when the item list changes) -> `DownloadFlightLayer` overlay -> target from `DownloadIconAnchorKey` set by `DownloadsBarButton`
 - Popup / spawned tab behaviour: `BrowserManager.newTab(url:parent:)`, `closeTab` (selects parent), `BrowserTab.goBack` / `backEnabled` / `requestClose`, edge strip in `BrowserContentView`
-- Userscripts: store + compiler in `Library/UserScripts.swift`; manager UI `Views/UserScriptsView.swift`; link hook in `BrowserTab` (`onUserScriptLink`) -> `BrowserManager.pendingUserScriptURL` -> alert in `RootView`
+- Userscripts: store, header parser, pattern matcher and compiler in `Library/UserScripts.swift`; GM_ native side in `Library/UserScriptBridge.swift`; manager UI `Views/UserScriptsView.swift`; link hook in `BrowserTab` (`onUserScriptLink`) -> `BrowserManager.pendingUserScriptURL` -> alert in `RootView`
+- Userscript injection flow: `UserScriptStore.compiled` -> `UserScriptCompiler.compile` (one `WKUserScript` per enabled script: start / body = document start, end / idle = document end, frames unless `@noframes`) -> `BrowserTab.setUserScripts`. The compiled source embeds a snapshot of the script's GM values; `UserScriptValueStore.changes` (debounced in `BrowserManager`) recompiles after value changes
+- GM_ bridge: `BrowserManager.newTab` -> `UserScriptBridge.shared.attach(to:)` adds the `eyeloaderGM` reply handler (page world) to the tab; every message needs the script id + per-launch `sessionToken`; `UserScriptBridge.scriptProvider` / `liveWebViews` / `openTabHandler` are set in `BrowserManager.init`; menu commands are cleared when the web view starts loading and listed by `BrowserMenuSheet`
 - Startup / recovery: `DownloadManager.init` -> `sanitizeLoadedItems` -> `reconcile` -> `resumeInterrupted`
 - Download persistence: `Application Support/EyeLoaderDownloads/items.json` (+ one folder per item for part files); finished files in `Documents/Downloads`; WebKit downloads stream into `tmp/EyeLoaderWeb/<id>/` first
 - Clipboard link detection: `DownloadManager.checkClipboard` (called from `RootView`); toggle in Settings > Downloads (`DownloadManager.clipboardKey`)

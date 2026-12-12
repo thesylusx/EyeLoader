@@ -1,6 +1,6 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` (v0.3.3 code complete). Updated: 2026-12-12 (Priority #1, #2 and #3 code written, Tabs view bottom-up, address bar history / bookmark suggestions; awaiting the combined CI build; the last CI run hit a temporary GitHub runner error before building, so nothing is compiled yet).
+Base: `main` (v0.3.3 code complete). Updated: 2026-12-12 (Priority #1, #2 and #3 code written, Tabs view bottom-up, address bar history / bookmark suggestions, Userscripts engine v2; awaiting the combined CI build; the last CI run hit a temporary GitHub runner error before building, so nothing is compiled yet).
 Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
 Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build (no widget extensions).
 
@@ -21,6 +21,12 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] Popup tabs with parent tracking, left-edge swipe back
 - [DONE / ALREADY IMPLEMENTED] Desktop site, force-dark page, find on page, userscript injection
 - [DONE / ALREADY IMPLEMENTED] Address bar suggestions (2026-12-12): while typing, matching bookmarks and history pages (max 6, bookmarks first, de-duplicated, every typed word must match title or address) are listed above the field; tap a row opens the page, the arrow on the right copies the address into the field; nothing shows until the text differs from the prefilled current address; submit / Cancel / existing behavior unchanged; no clipboard use, no new targets - device-untested (`AddressSuggestions.swift` new, `AddressBar.swift`). The start page's own search bar does not show suggestions yet.
+- [DONE / ALREADY IMPLEMENTED] Userscripts engine v2 (2026-12-12) - device-untested (`UserScripts.swift` rewritten, `UserScriptBridge.swift` new, small edits in `BrowserManager.swift` and `BrowserMenuSheet.swift`; `BrowserTab.swift` untouched):
+  - `@match` / `@include` / `@exclude` / `@exclude-match`: real match patterns (`*://*.site.com/*` = the site and every subdomain, scheme `*` = http + https, `*` wildcards in host and path, optional port / #fragment), plain globs (`*site.com*`), `/regex/flags`, `<all_urls>`
+  - `@run-at`: `document-start`, `document-body` (start, waits for `<body>`), `document-end`, `document-idle` (default, runs at document end); `@noframes` (otherwise scripts run in every matching frame)
+  - GM_ API: `GM_getValue` / `GM_setValue` / `GM_deleteValue` / `GM_listValues` / `GM_addValueChangeListener` (+ remove) with native storage shared by all pages and tabs (reads are instant from a snapshot, writes go to Swift, other tabs are notified); `GM_xmlhttpRequest` through a native URLSession bridge (no CORS, cookies of the target site, @connect list enforced, headers / data / FormData / Blob, responseType text / json / arraybuffer / blob / document, timeout, abort, Set-Cookie saved into the browser cookie jar); `GM_download` into EyeLoader's own download engine; `GM_openInTab` (foreground / background tab, parent kept); `GM_registerMenuCommand` / `GM_unregisterMenuCommand` (commands listed in the browser menu under "Script commands"); `GM_addStyle`, `GM_log`, `GM_info`; promise-style `GM.*` versions; `unsafeWindow`
+  - `@require` files are downloaded after install / edit and run before the script
+  - Not supported (stubs only warn in the console): `GM_setClipboard` (clipboard code is out of scope), `GM_notification`; no `@resource`, no `GM_getResourceText / URL`, no `@sandbox` / `@grant` enforcement
 - [PENDING] Cleaner start page (no centre logo block, closer to the clean white reference) + show / hide quick links and shortcut grid toggles
 - [PENDING] Restore open tabs after the app is killed
 
@@ -52,7 +58,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 
 ## F. Menu, thumb reach & motion
 - [DONE / ALREADY IMPLEMENTED] Bottom-up layout (address bar above bottom bar)
-- [DONE / ALREADY IMPLEMENTED] Aloha-style menu: find on page, desktop mode, dark page, bookmark, bookmarks, history, downloads, share, scripts switch, settings, clear data
+- [DONE / ALREADY IMPLEMENTED] Aloha-style menu: find on page, desktop mode, dark page, bookmark, bookmarks, history, downloads, share, scripts switch, settings, clear data; plus a "Script commands" list when a userscript registered menu commands on the page
 - [DONE / ALREADY IMPLEMENTED] App theme one-tap switcher (address bar / start page / settings)
 - [DONE / ALREADY IMPLEMENTED] Download start fly-to-icon animation
 - [DONE / ALREADY IMPLEMENTED] Swipe right-to-left to close a tab card
@@ -74,5 +80,4 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 7. M4 player, then M5 ad blocker / DNS (G)
 
 ## Docs debt
-- PROJECT_NOTES.md: add "Settings hub", "Video detection + HLS" and "Notifications + live strip" sections (architecture notes live in the file headers and the limits above until then)
-- PROJECT_MAP.md: add `Browser/AddressSuggestions.swift` (address-bar suggestion matching + list view); it was not opened in the 2026-12-12 session
+- PROJECT_NOTES.md: add "Settings hub", "Video detection + HLS", "Notifications + live strip" and "Userscripts engine v2 (GM_ bridge)" sections (architecture notes live in the file headers, `PROJECT_MAP.md` and the limits above until then); PROJECT_NOTES.md was not opened in the 2026-12-12 sessions
