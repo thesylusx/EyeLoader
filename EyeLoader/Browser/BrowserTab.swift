@@ -20,6 +20,11 @@ final class UserGestureClock {
         return lastPoint
     }
 
+    /// true when the user tapped the page or loaded an address within `seconds` (ignores the download setting).
+    func touchedWithin(_ seconds: TimeInterval) -> Bool {
+        Date().timeIntervalSince(last) < seconds
+    }
+
     /// Download sites often show a countdown before the file starts, so the window is generous.
     /// Settings > Downloads > "Block automatic downloads" off = always allowed.
     var isRecent: Bool {
@@ -65,6 +70,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     private var observers: [NSKeyValueObservation] = []
     private var userScripts: [WKUserScript] = []
+    /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
+    private var appliedPopupGuard = false
+    private var appliedCleanup = false
 
     private static let darkCSS = "html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,picture,video,canvas{filter:invert(1) hue-rotate(180deg)!important}"
     private static let darkSource = "(function(){var id='__eyeloader_dark';if(document.getElementById(id))return;var s=document.createElement('style');s.id=id;s.textContent='\(BrowserTab.darkCSS)';(document.head||document.documentElement).appendChild(s);})();"
@@ -213,6 +221,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     private func rebuildScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
+        appliedPopupGuard = BrowserSettings.blockPopups
+        appliedCleanup = BrowserSettings.hideBanners
+        if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
+        if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
         if BrowserSettings.detectMedia { controller.addUserScript(MediaDetector.script) }
         if forceDark { controller.addUserScript(Self.darkScript) }
         userScripts.forEach { controller.addUserScript($0) }
@@ -264,6 +276,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         errorMessage = nil
+        // Settings > Privacy & Data switches apply from the next page load, also in tabs that are already open.
+        if appliedPopupGuard != BrowserSettings.blockPopups || appliedCleanup != BrowserSettings.hideBanners {
+            rebuildScripts()
+        }
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -300,6 +316,22 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         errorMessage = ns.localizedDescription
     }
 
+    /// An iframe (ad frame) tried to send the whole tab to another site without any tap: ad redirect. Only that
+    /// case is blocked. Redirects of the page itself (link shorteners with a countdown, sign-in callbacks, payment
+    /// returns) and anything to sign-in / payment / share sites are never touched.
+    private func isAdFrameRedirect(_ action: WKNavigationAction) -> Bool {
+        guard BrowserSettings.blockPopups,
+              action.navigationType == .other,
+              action.targetFrame?.isMainFrame == true,
+              !action.sourceFrame.isMainFrame,
+              !UserGestureClock.shared.touchedWithin(3),
+              let target = action.request.url,
+              let targetHost = target.host,
+              let pageHost = webView.url?.host else { return false }
+        if PageGuard.site(targetHost) == PageGuard.site(pageHost) { return false }
+        return !PageGuard.isTrusted(target)
+    }
+
     /// Preferences variant: also sets mobile / desktop content mode for every navigation of this tab.
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
@@ -312,6 +344,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
            !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
             // tel:, mailto:, app deep links ... hand over to iOS
             UIApplication.shared.open(target)
+            decisionHandler(.cancel, preferences)
+            return
+        }
+        // Ad frame redirecting the whole tab without a tap: drop it (see isAdFrameRedirect).
+        if isAdFrameRedirect(navigationAction) {
+            DispatchQueue.main.async { DownloadManager.shared.showToast("Blocked an ad redirect") }
             decisionHandler(.cancel, preferences)
             return
         }
