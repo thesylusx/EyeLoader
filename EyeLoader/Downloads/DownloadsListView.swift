@@ -12,6 +12,7 @@ struct DownloadsListView: View {
 
     @State private var linkText = ""
     @State private var preview: PreviewItem?
+    @State private var playing: PreviewItem?
     @State private var selecting = false
     @State private var selected = Set<UUID>()
     @State private var confirmDelete = false
@@ -29,6 +30,9 @@ struct DownloadsListView: View {
         .sheet(item: $preview) { item in
             QuickLookView(url: item.url)
                 .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $playing) { item in
+            MediaPlayerView(url: item.url)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if selecting { selectionBar }
@@ -126,7 +130,7 @@ struct DownloadsListView: View {
                         selecting = true
                         selected.insert(item.id)
                     },
-                    onOpen: { url in preview = PreviewItem(url: url) }
+                    onOpen: { url in openFile(url) }
                 )
                 .listRowBackground(Theme.surface)
             }
@@ -226,6 +230,15 @@ struct DownloadsListView: View {
     }
 
     // MARK: Actions
+
+    /// Video / audio opens in the custom player, everything else in Quick Look.
+    private func openFile(_ url: URL) {
+        if MediaKind.isPlayable(url) {
+            playing = PreviewItem(url: url)
+        } else {
+            preview = PreviewItem(url: url)
+        }
+    }
 
     private func addLink() {
         var text = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -423,7 +436,8 @@ private struct DownloadRow: View {
             Button {
                 onOpen(url)
             } label: {
-                Label("Open", systemImage: "eye")
+                Label(MediaKind.isPlayable(url) ? "Play" : "Open",
+                      systemImage: MediaKind.isPlayable(url) ? "play.fill" : "eye")
             }
             ShareLink(item: url) {
                 Label("Share", systemImage: "square.and.arrow.up")
