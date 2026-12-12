@@ -16,6 +16,8 @@ import UniformTypeIdentifiers
 ///   Permanent link problems (HTTP 401 / 403 / 404 / 410) fail at once with a clear message instead of retrying.
 /// - Downloads started by a page click (attachment / non-displayable response) are handled by WebKit itself
 ///   (see WebDownloadHandler) and only registered here, so one-time links keep working. They cannot be resumed.
+/// - HLS rows (see HLSDownloader) are such web rows too, flagged `hls`: they never enter the file engine
+///   (no probe, no parts, no resume data, no Retry); a new attempt starts from the video list on the page.
 /// - All mutable state is touched on the main thread only. Delegate callbacks hop to main.
 final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let shared = DownloadManager()
@@ -201,6 +203,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     private func resumeInterrupted() {
         for item in items {
+            // WebKit / HLS rows have no parts or merge step of the file engine to continue.
+            if item.isWeb == true { continue }
             switch item.status {
             case .downloading:
                 launchPendingParts(item.id)
@@ -361,12 +365,14 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     // MARK: WebKit (page-click) downloads - called by WebDownloadHandler on the main thread
 
-    func webBegin(url: URL?) -> UUID {
+    /// `isHLS` marks a stream row created by `HLSDownloader`; such a row is never handled by the file engine.
+    func webBegin(url: URL?, isHLS: Bool = false) -> UUID {
         let name = Self.sanitize(url?.lastPathComponent ?? "download")
         let target = url ?? URL(string: "about:blank")!
         var item = DownloadItem(url: target, fileName: name, nameFromServer: false, headers: [:])
         item.status = .downloading
         item.isWeb = true
+        if isHLS { item.hls = true }
         items.insert(item, at: 0)
         persist()
         showToast("Download started: \(name)")
@@ -480,6 +486,14 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     private func startItem(_ id: UUID) {
         guard let i = index(of: id) else { return }
+
+        // Safety net: an HLS row must never enter the file engine (it would only save the playlist text).
+        if items[i].isHLS {
+            items[i].status = .failed
+            items[i].errorMessage = "Start this stream again from the video list on the page."
+            persist()
+            return
+        }
 
         // Parts already planned (resume after pause / failure / relaunch): no new probe needed.
         if !items[i].parts.isEmpty {

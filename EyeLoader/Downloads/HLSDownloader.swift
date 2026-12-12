@@ -35,7 +35,8 @@ enum HLSDownloader {
     private static let parallel = 4
 
     static func start(_ item: DetectedMedia, context: MediaRequestContext) {
-        let id = DownloadManager.shared.webBegin(url: item.url)
+        // isHLS: the row is flagged as a stream from the start, so Retry / resume data of the file engine never apply to it.
+        let id = DownloadManager.shared.webBegin(url: item.url, isHLS: true)
         let referer = item.pageURL ?? context.referer
         Task {
             await run(id: id, item: item, context: context, referer: referer)
