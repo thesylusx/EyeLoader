@@ -30,6 +30,8 @@ final class MediaPlayerModel: ObservableObject {
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
     private var endObserver: NSObjectProtocol?
+    /// Lock screen controls + remembered position (see PlayerExtras.swift).
+    private var extras: PlayerExtras?
 
     init(url: URL) {
         item = AVPlayerItem(url: url)
@@ -37,6 +39,7 @@ final class MediaPlayerModel: ObservableObject {
         configureAudioSession()
         observe()
         detectVideo()
+        extras = PlayerExtras(model: self, url: url)
     }
 
     deinit {
@@ -116,6 +119,9 @@ final class MediaPlayerModel: ObservableObject {
     }
 
     func stop() {
+        // Saves the position and clears the lock screen entry before the player goes quiet.
+        extras?.shutdown()
+        extras = nil
         player.pause()
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

@@ -55,12 +55,16 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     /// Short info line shown under the row while it runs (for example "the server refused resuming, restarted").
     /// Optional so older items.json files still decode.
     var note: String?
+    /// true = this row is an HLS stream saved by `HLSDownloader` (set when the row is created, so it does not depend
+    /// on how the playlist URL looks). Optional so older items.json files still decode.
+    var hls: Bool?
 }
 
 extension DownloadItem {
     /// An HLS stream saved by `HLSDownloader`: registered as a web download whose URL is the playlist. It cannot be
     /// retried through the file engine (that would only save the .m3u8 text), the video list on the page must be used.
-    var isHLS: Bool { isWeb == true && url.absoluteString.lowercased().contains(".m3u8") }
+    /// Rows created before the explicit flag existed are recognised by their .m3u8 playlist URL.
+    var isHLS: Bool { isWeb == true && (hls == true || url.absoluteString.lowercased().contains(".m3u8")) }
 }
 
 // MARK: - Formatting helpers
