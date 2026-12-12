@@ -143,12 +143,23 @@ private enum PrivacyAction: String, Identifiable {
 struct PrivacySettingsPage: View {
     @EnvironmentObject private var history: HistoryStore
     @AppStorage(BrowserSettings.saveHistoryKey) private var saveHistory: Bool = true
+    @AppStorage(BrowserSettings.blockPopupsKey) private var blockPopups: Bool = true
+    @AppStorage(BrowserSettings.hideBannersKey) private var hideBanners: Bool = true
 
     @State private var confirm: PrivacyAction?
     @State private var info: String?
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Block pop-ups & ad redirects", isOn: $blockPopups)
+                Toggle("Hide ads & cookie banners", isOn: $hideBanners)
+            } header: {
+                Text("Pop-ups & banners")
+            } footer: {
+                Text("Pop-ups: a page may open a new tab only right after you tap, one per tap, and a tap on plain page area cannot open another site (sign-in, payment and share pop-ups are always allowed). Ad frames cannot redirect the tab on their own. Links you tap, countdown / shortener redirects and sign-ins work as before. Banners: well-known cookie / consent bars and ad slots are hidden; nothing is clicked and no cookies are changed, so you stay signed in. Applies from the next page load.")
+            }
+
             Section {
                 Toggle("Save browsing history", isOn: $saveHistory)
                 Button("Clear Browsing History", role: .destructive) {
