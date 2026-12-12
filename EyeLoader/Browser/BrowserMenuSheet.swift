@@ -13,6 +13,7 @@ struct BrowserMenuSheet: View {
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var downloads: DownloadManager
     @EnvironmentObject private var userScripts: UserScriptStore
+    @ObservedObject private var scriptBridge = UserScriptBridge.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmClear = false
@@ -28,6 +29,11 @@ struct BrowserMenuSheet: View {
     private var isBookmarked: Bool {
         guard let url = pageURL else { return false }
         return bookmarks.contains(url)
+    }
+
+    /// GM_registerMenuCommand entries of the scripts running on this page.
+    private var scriptCommands: [ScriptCommand] {
+        scriptBridge.commands(for: tab.webView)
     }
 
     var body: some View {
@@ -67,6 +73,10 @@ struct BrowserMenuSheet: View {
                     tile("Settings", "gearshape") { onSettings() }
                     tile("Clear Data", "trash", destructive: true) { confirmClear = true }
                 }
+
+                if !scriptCommands.isEmpty {
+                    commandsSection
+                }
             }
             .padding(.horizontal, 18)
             .padding(.top, 22)
@@ -105,6 +115,43 @@ struct BrowserMenuSheet: View {
                 .font(.system(size: 13))
                 .foregroundColor(Theme.textSecondary)
                 .lineLimit(1)
+        }
+    }
+
+    /// Commands that userscripts registered with GM_registerMenuCommand on this page.
+    private var commandsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Script commands")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Theme.textSecondary)
+            ForEach(scriptCommands) { command in
+                Button {
+                    scriptBridge.run(command, in: tab.webView)
+                    dismiss()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(Theme.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(command.caption)
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundColor(Theme.textPrimary)
+                                .lineLimit(1)
+                            Text(command.scriptName)
+                                .font(.system(size: 12))
+                                .foregroundColor(Theme.textSecondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
