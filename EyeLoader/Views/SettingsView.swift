@@ -47,6 +47,12 @@ struct SettingsView: View {
                         SettingsHubRow(icon: "curlybraces", color: .orange,
                                        title: "Userscripts", subtitle: "Tampermonkey-style scripts")
                     }
+                    NavigationLink {
+                        ToolboxSettingsPage()
+                    } label: {
+                        SettingsHubRow(icon: "wrench.and.screwdriver.fill", color: .teal,
+                                       title: "Toolbox", subtitle: "Player and browser quick tools")
+                    }
                 }
 
                 Section {
