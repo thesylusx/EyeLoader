@@ -4,6 +4,7 @@ import UIKit
 /// Address / search field + theme switcher. Sits at the BOTTOM of the screen (above the bottom bar) so it is
 /// reachable with the thumb. Settings now live in the browser menu.
 /// When the page has downloadable video / audio, a download button appears next to the field.
+/// While typing, matching bookmarks and history pages are listed above the field (`AddressSuggestions.swift`).
 struct AddressBar: View {
     @ObservedObject var tab: BrowserTab
     /// true while the field is focused; the screen hides the bottom bar then.
@@ -11,28 +12,54 @@ struct AddressBar: View {
     var onThemeLongPress: () -> Void
 
     @EnvironmentObject private var themeManager: ThemeManager
+    @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var bookmarks: BookmarkStore
     @State private var text = ""
+    /// The address that was put into the field when it got focus; no suggestions until the text differs from it.
+    @State private var prefill = ""
     @State private var showMedia = false
     @FocusState private var focused: Bool
 
-    var body: some View {
-        HStack(spacing: 10) {
-            field
+    /// Bookmarks + history that match what the user has typed (empty when not typing).
+    private var suggestions: [AddressSuggestion] {
+        guard focused, text != prefill else { return [] }
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return AddressSuggestionEngine.suggestions(
+            for: query,
+            bookmarks: bookmarks.items,
+            history: history.entries
+        )
+    }
 
-            if focused {
-                Button("Cancel") { focused = false }
-                    .font(.system(size: 16))
-                    .foregroundColor(Theme.accent)
-            } else {
-                if tab.mediaCount > 0 {
-                    mediaButton
-                }
-                ThemeSwitcherButton(onLongPress: onThemeLongPress)
+    var body: some View {
+        VStack(spacing: 0) {
+            if !suggestions.isEmpty {
+                AddressSuggestionList(
+                    items: suggestions,
+                    onOpen: { url in open(url) },
+                    onFill: { url in text = url.absoluteString }
+                )
             }
+
+            HStack(spacing: 10) {
+                field
+
+                if focused {
+                    Button("Cancel") { focused = false }
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.accent)
+                } else {
+                    if tab.mediaCount > 0 {
+                        mediaButton
+                    }
+                    ThemeSwitcherButton(onLongPress: onThemeLongPress)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, isEditing ? 8 : 2)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 6)
-        .padding(.bottom, isEditing ? 8 : 2)
         .animation(Motion.standard, value: tab.mediaCount > 0)
         .onAppear { syncText() }
         .onDisappear { isEditing = false }
@@ -42,7 +69,9 @@ struct AddressBar: View {
             isEditing = isFocused
             if isFocused {
                 text = tab.isHome ? "" : (tab.url?.absoluteString ?? "")
+                prefill = text
             } else {
+                prefill = ""
                 syncText()
             }
         }
@@ -140,6 +169,12 @@ struct AddressBar: View {
     private func submit() {
         focused = false
         guard let url = URLResolver.resolve(text) else { return }
+        tab.load(url)
+    }
+
+    /// Tap on a suggestion: close the keyboard and open the page.
+    private func open(_ url: URL) {
+        focused = false
         tab.load(url)
     }
 }

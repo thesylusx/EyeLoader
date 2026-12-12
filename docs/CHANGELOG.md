@@ -6,6 +6,7 @@ The release workflow copies the matching section into the GitHub Release notes a
 ## v0.3.3 - 2026-12-11
 
 ### Added / Changed
+- Address bar suggestions (2026-12-12): while you type in the address bar, matching bookmarks and history pages are listed directly above the field (star = bookmark, clock = history; up to 6, bookmarks first, the same page only once). Every typed word has to appear in the title or the address, and address / title prefix matches come first. Tap a row to open the page right away; the arrow on the right copies that address into the field so you can edit it. Nothing is listed until you change the prefilled current address, and Go, Cancel and the clear button work as before. Uses the existing history and bookmark stores only; no clipboard use, no new target or entitlement, so the unsigned IPA build is as safe as before. New `Browser/AddressSuggestions.swift`; `Browser/AddressBar.swift` changed.
 - Local download notifications: when a download finishes or fails while EyeLoader is not on screen, a notification appears ("Download finished" with name and size / "Download failed" with the reason). Covers normal, page-click and HLS downloads; a download you cancel yourself stays silent. Switch in Settings > Downloads > Notifications (default on). iOS asks for permission the first time a download starts; if it was denied, the section shows an "Allow Notifications in iOS Settings" button. Implemented in the new `Downloads/DownloadActivity.swift` by watching the download list, so the download engine itself did not change. No widget extension or entitlement, so the unsigned IPA build stays as safe as before.
 - Clean live progress: while anything downloads, a small capsule above the bottom bar shows the number of downloads, the combined percent, the smoothed speed and the time left, with a thin progress line; tap opens the Downloads list. It slides away when the last download ends. The bottom-bar Downloads icon (ring + badge) and the per-row speed / ETA stay.
 - Reset Settings now also resets the notification switch.
@@ -17,6 +18,7 @@ The release workflow copies the matching section into the GitHub Release notes a
 - Live Activity / Dynamic Island is intentionally not built (needs a widget extension target, which would risk the unsigned build).
 - Notifications are posted only while the app process is alive (foreground, the short background time iOS grants, or when iOS wakes the app for the background download session). Tapping a notification just opens the app; no badge count.
 - The live strip makes the page area about 36 pt shorter while a download runs.
+- Address suggestions: the list pushes the page area up while it is visible (up to 6 rows); the start page's own search bar has no suggestions yet; history rows exist only while "save history" is on and are limited to the saved 500 entries.
 
 ## v0.3.2 - 2026-12-11
 
@@ -115,7 +117,6 @@ M2 Browser Core code, see v0.2.1.
 - SwiftUI app shell with top bar.
 - Theme system: Light / Dark / System, one-tap switcher (tap = cycle, long-press = bottom sheet), also in Settings.
 - Settings screen (Appearance, About).
-- Background audio mode declared in Info.plist (used from M4).
 
 ### Verified
 - Tag build succeeded, IPA signed manually and installed on iPhone 14 Pro Max; theme switcher and Settings work.

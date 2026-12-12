@@ -1,6 +1,6 @@
 # EyeLoader - Master Browser Feature & Requirement Checklist
 
-Base: `main` (v0.3.3 code complete). Updated: 2026-12-11 (Priority #1, #2 and #3 code written, Tabs view bottom-up, awaiting the combined CI build; the last CI run hit a temporary GitHub runner error before building, so nothing is compiled yet).
+Base: `main` (v0.3.3 code complete). Updated: 2026-12-12 (Priority #1, #2 and #3 code written, Tabs view bottom-up, address bar history / bookmark suggestions; awaiting the combined CI build; the last CI run hit a temporary GitHub runner error before building, so nothing is compiled yet).
 Tags: `[DONE / ALREADY IMPLEMENTED]` or `[PENDING]`. "device-untested" = code finished, not yet compiled in CI / verified on the phone.
 Owner rules: real practical features only (no bare skeleton shells); clipboard auto-detection is NOT extended (manual paste is fine; the existing Settings toggle stays); do not risk the unsigned GitHub Actions IPA build (no widget extensions).
 
@@ -20,6 +20,7 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 - [DONE / ALREADY IMPLEMENTED] WKWebView tabs, tab switcher, address / search bar, history, bookmarks, error page, progress bar
 - [DONE / ALREADY IMPLEMENTED] Popup tabs with parent tracking, left-edge swipe back
 - [DONE / ALREADY IMPLEMENTED] Desktop site, force-dark page, find on page, userscript injection
+- [DONE / ALREADY IMPLEMENTED] Address bar suggestions (2026-12-12): while typing, matching bookmarks and history pages (max 6, bookmarks first, de-duplicated, every typed word must match title or address) are listed above the field; tap a row opens the page, the arrow on the right copies the address into the field; nothing shows until the text differs from the prefilled current address; submit / Cancel / existing behavior unchanged; no clipboard use, no new targets - device-untested (`AddressSuggestions.swift` new, `AddressBar.swift`). The start page's own search bar does not show suggestions yet.
 - [PENDING] Cleaner start page (no centre logo block, closer to the clean white reference) + show / hide quick links and shortcut grid toggles
 - [PENDING] Restore open tabs after the app is killed
 
@@ -74,3 +75,4 @@ Owner rules: real practical features only (no bare skeleton shells); clipboard a
 
 ## Docs debt
 - PROJECT_NOTES.md: add "Settings hub", "Video detection + HLS" and "Notifications + live strip" sections (architecture notes live in the file headers and the limits above until then)
+- PROJECT_MAP.md: add `Browser/AddressSuggestions.swift` (address-bar suggestion matching + list view); it was not opened in the 2026-12-12 session
