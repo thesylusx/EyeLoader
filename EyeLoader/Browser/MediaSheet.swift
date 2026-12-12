@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// Bottom sheet from the address-bar button: lists the video / audio found on the page with quality labels.
+/// When the page plays several HLS streams (the real video plus short ad clips), each stream gets its own section
+/// with its length, longest first, so the right one can be picked.
 struct MediaSheet: View {
     @ObservedObject var detector: MediaDetector
     @Environment(\.dismiss) private var dismiss
@@ -13,6 +15,30 @@ struct MediaSheet: View {
 
     private var audios: [DetectedMedia] {
         detector.items.filter { $0.isAudio }
+    }
+
+    private var groups: [MediaStreamGroup] {
+        MediaStreamGroup.groups(from: detector.items)
+    }
+
+    /// Two or more readable HLS streams: show them stream by stream.
+    private var multiStream: Bool { groups.count >= 2 }
+
+    private var groupedIDs: Set<UUID> {
+        Set(groups.flatMap { $0.items.map { $0.id } })
+    }
+
+    /// Video entries shown in the plain list (all of them, or - with several streams - the ones outside the groups).
+    private var plainVideos: [DetectedMedia] {
+        guard multiStream else { return videos }
+        let grouped = groupedIDs
+        return videos.filter { !grouped.contains($0.id) }
+    }
+
+    private var plainAudios: [DetectedMedia] {
+        guard multiStream else { return audios }
+        let grouped = groupedIDs
+        return audios.filter { !grouped.contains($0.id) }
     }
 
     var body: some View {
@@ -30,14 +56,28 @@ struct MediaSheet: View {
                         .padding(.vertical, 4)
                     }
                 }
-                if !videos.isEmpty {
-                    Section("Video") {
-                        ForEach(videos) { item in row(item) }
+                if multiStream {
+                    Section {
+                        Text("\(groups.count) streams found on this page. A short clip is usually an ad: pick the stream with the full length, then a quality.")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                    ForEach(groups) { group in
+                        Section {
+                            ForEach(group.items) { item in row(item) }
+                        } header: {
+                            streamHeader(group)
+                        }
                     }
                 }
-                if !audios.isEmpty {
+                if !plainVideos.isEmpty {
+                    Section(multiStream ? "Other video" : "Video") {
+                        ForEach(plainVideos) { item in row(item) }
+                    }
+                }
+                if !plainAudios.isEmpty {
                     Section("Audio") {
-                        ForEach(audios) { item in row(item) }
+                        ForEach(plainAudios) { item in row(item) }
                     }
                 }
                 if detector.blobSeen {
@@ -58,6 +98,21 @@ struct MediaSheet: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func streamHeader(_ group: MediaStreamGroup) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(group.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Theme.textPrimary)
+            if let tag = group.roleText {
+                Text(tag)
+                    .font(.caption)
+                    .foregroundColor(group.role == .shortClip ? .orange : Theme.accent)
+            }
+        }
+        .textCase(nil)
     }
 
     @ViewBuilder

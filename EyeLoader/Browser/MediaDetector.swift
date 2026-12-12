@@ -40,6 +40,10 @@ struct DetectedMedia: Identifiable, Equatable {
     var pageURL: URL?
     var state: State = .ready
     var note: String?
+    /// HLS: every quality / audio entry that came from the same playlist shares this id (= one stream).
+    var streamID: UUID?
+    /// Added to the saved file name when several streams were found ("stream 2"), so they cannot be mixed up.
+    var nameTag = ""
 
     private static let knownExtensions: Set<String> = [
         "mp4", "m4v", "mov", "webm", "mkv", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav"
@@ -82,12 +86,13 @@ struct DetectedMedia: Identifiable, Equatable {
         return bits.joined(separator: " · ")
     }
 
-    /// "Page title - 720p.mp4"
+    /// "Page title - 720p.mp4" ("Page title - 720p (stream 2).ts" when several streams were found)
     func fileName(ext: String) -> String {
         var base = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         if base.isEmpty || base == "New Tab" { base = url.host ?? "video" }
         if base.count > 80 { base = String(base.prefix(80)) }
         if !isAudio && sortHeight > 0 { base += " - \(sortHeight)p" }
+        if !nameTag.isEmpty { base += " (\(nameTag))" }
         return DownloadManager.sanitize(base) + "." + ext
     }
 
@@ -106,6 +111,81 @@ struct DetectedMedia: Identifiable, Equatable {
         let m = (total % 3600) / 60
         let s = total % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+}
+
+// MARK: - Streams (several HLS streams on one page)
+
+/// All qualities (and separate audio) of ONE HLS stream. A page can play several streams: the real video plus short
+/// ad clips. The sheet shows one group per stream with its length, so the right one can be picked.
+struct MediaStreamGroup: Identifiable {
+    enum Role { case none, main, shortClip }
+
+    let id: UUID
+    /// 1, 2, 3 ... in the order the streams were found on the page.
+    let number: Int
+    /// Video qualities (best first), then separate audio.
+    var items: [DetectedMedia]
+    /// Seconds, 0 while unknown.
+    var duration: Double
+    var role: Role = .none
+
+    var isResolving: Bool { items.contains { $0.state == .resolving } }
+
+    var title: String {
+        if duration > 0 { return "Stream \(number) · \(DetectedMedia.clock(duration))" }
+        return "Stream \(number) · " + (isResolving ? "checking length…" : "length unknown")
+    }
+
+    var roleText: String? {
+        switch role {
+        case .none: return nil
+        case .main: return "Longest · likely the main video"
+        case .shortClip: return "Short clip · probably an ad"
+        }
+    }
+
+    /// Groups the readable HLS streams. Streams that could not be read stay in the plain list with their warning.
+    /// Longest stream first. Roles are only set when at least two streams have a known length.
+    static func groups(from all: [DetectedMedia]) -> [MediaStreamGroup] {
+        var order: [UUID] = []
+        var buckets: [UUID: [DetectedMedia]] = [:]
+        for item in all where item.kind == .hls {
+            guard let sid = item.streamID else { continue }
+            if buckets[sid] == nil { order.append(sid) }
+            buckets[sid, default: []].append(item)
+        }
+
+        var groups: [MediaStreamGroup] = []
+        for sid in order {
+            guard let list = buckets[sid] else { continue }
+            let videos = list.filter { !$0.isAudio }
+            let readable = videos.contains { item in
+                if case .unsupported = item.state { return false }
+                return true
+            }
+            guard readable else { continue }
+            let sorted = videos.sorted { ($0.sortHeight, $0.bandwidth) > ($1.sortHeight, $1.bandwidth) }
+            groups.append(MediaStreamGroup(id: sid,
+                                           number: groups.count + 1,
+                                           items: sorted + list.filter { $0.isAudio },
+                                           duration: list.map { $0.duration }.max() ?? 0))
+        }
+
+        let longest = groups.map { $0.duration }.max() ?? 0
+        if groups.filter({ $0.duration > 0 }).count >= 2 {
+            let isShort: (Double) -> Bool = { $0 > 0 && $0 <= 90 && $0 < longest / 3 }
+            let hasShort = groups.contains { isShort($0.duration) }
+            for i in groups.indices where groups[i].duration > 0 {
+                if isShort(groups[i].duration) {
+                    groups[i].role = .shortClip
+                } else if groups[i].duration == longest && hasShort {
+                    groups[i].role = .main
+                }
+            }
+        }
+        groups.sort { ($0.duration, -$0.number) > ($1.duration, -$1.number) }
+        return groups
     }
 }
 
@@ -288,6 +368,7 @@ final class MediaDetector: ObservableObject {
         case "hls":
             item.kind = .hls
             item.state = .resolving
+            item.streamID = UUID()
             items.append(item)
             resolveHLS(item)
         case "dash":
@@ -308,6 +389,14 @@ final class MediaDetector: ObservableObject {
         guard source.state == .ready else { return }
         var item = source
         if item.pageTitle.isEmpty { item.pageTitle = titleProvider?() ?? "" }
+        if item.kind == .hls {
+            // Several streams on the page: put the stream number into the file name.
+            let groups = MediaStreamGroup.groups(from: items)
+            if groups.count >= 2,
+               let group = groups.first(where: { g in g.items.contains(where: { $0.id == source.id }) }) {
+                item.nameTag = "stream \(group.number)"
+            }
+        }
         withContext { ctx in
             switch item.kind {
             case .file:
@@ -368,6 +457,26 @@ final class MediaDetector: ObservableObject {
         }
     }
 
+    /// A master list only gives qualities, not the length. Reads one quality's playlist and gives its length to every
+    /// entry of that stream, so short ad clips can be told apart from the main video.
+    private func resolveDuration(streamID: UUID, url: URL, pageURL: URL?) {
+        withContext { ctx in
+            Task {
+                let headers = ctx.headers(for: url, referer: pageURL)
+                guard let text = await HLSPlaylist.fetchText(url, headers: headers),
+                      text.contains("#EXTM3U"),
+                      case .media(let media) = HLSPlaylist.parse(text, base: url),
+                      !media.isLive, media.duration > 0 else { return }
+                let seconds = media.duration
+                await MainActor.run {
+                    for i in self.items.indices where self.items[i].streamID == streamID {
+                        self.items[i].duration = seconds
+                    }
+                }
+            }
+        }
+    }
+
     private func applyPlaylist(_ text: String?, for placeholder: DetectedMedia) {
         guard let idx = items.firstIndex(where: { $0.id == placeholder.id }) else { return }
         guard let text = text, text.contains("#EXTM3U") else {
@@ -388,6 +497,7 @@ final class MediaDetector: ObservableObject {
                 m.bandwidth = v.bandwidth
                 m.pageURL = placeholder.pageURL
                 m.pageTitle = placeholder.pageTitle
+                m.streamID = placeholder.streamID
                 let codecs = v.codecs.lowercased()
                 m.isAudio = v.height == 0 && codecs.contains("mp4a")
                     && !codecs.contains("avc") && !codecs.contains("hvc") && !codecs.contains("hev")
@@ -403,16 +513,30 @@ final class MediaDetector: ObservableObject {
                 m.note = a.name
                 m.pageURL = placeholder.pageURL
                 m.pageTitle = placeholder.pageTitle
+                m.streamID = placeholder.streamID
                 out.append(m)
             }
             if out.isEmpty {
                 items[idx].state = .unsupported("No streams found in the playlist")
             } else {
-                items.remove(at: idx)
-                items.insert(contentsOf: out, at: idx)
+                // The player often loads one quality playlist before this list is read: that lone entry is the
+                // same video, not another stream.
+                let urls = Set(out.map { $0.url })
+                items.removeAll { $0.id != placeholder.id && $0.kind == .hls && urls.contains($0.url) }
+                guard let at = items.firstIndex(where: { $0.id == placeholder.id }) else { return }
+                items.remove(at: at)
+                items.insert(contentsOf: out, at: at)
+                if let sid = placeholder.streamID,
+                   let probe = out.first(where: { !$0.isAudio }) ?? out.first {
+                    resolveDuration(streamID: sid, url: probe.url, pageURL: placeholder.pageURL)
+                }
             }
         case .media(let media):
-            if media.isLive {
+            if let first = media.segments.first,
+               ["vtt", "webvtt", "srt"].contains(first.url.pathExtension.lowercased()) {
+                // Subtitle playlist: not a video stream.
+                items.remove(at: idx)
+            } else if media.isLive {
                 items[idx].state = .unsupported("Live streams can't be saved")
             } else if let why = media.unsupported {
                 items[idx].state = .unsupported(why)
