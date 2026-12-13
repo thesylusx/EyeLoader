@@ -1,0 +1,334 @@
+import SwiftUI
+import WebKit
+
+/// One "open this web video in the custom player" request (shown as a full-screen cover by the tab's screen).
+struct StreamPlayRequest: Identifiable {
+    let id = UUID()
+    let url: URL
+    let title: String
+    let headers: [String: String]
+    let startAt: Double
+}
+
+// MARK: - Page script
+
+/// Runs in every frame at document start. Intercepts the video fullscreen entry points (page fullscreen buttons,
+/// webkitEnterFullscreen, requestFullscreen on a video or its player box, the native control button) and reports
+/// them to the app, which opens the video in MediaPlayerView. Inline playback itself is never touched. When the app
+/// cannot find a playable address it calls __eyeFallback and the normal fullscreen runs as before.
+private let playerHookScript = #"""
+(function () {
+  if (window.__eyePlayerHook) return;
+  window.__eyePlayerHook = true;
+  var fid = Math.random().toString(36).slice(2);
+  var current = null;
+  var pending = null;
+  var lastSig = null;
+  var timer = null;
+  function post(o) {
+    o.fid = fid;
+    try { window.webkit.messageHandlers.eyePlayer.postMessage(o); } catch (e) {}
+  }
+  function srcOf(v) {
+    var u = v.currentSrc || v.src || '';
+    if (!u) { var s = v.querySelector('source'); if (s && s.src) u = s.src; }
+    return u;
+  }
+  function usable(v) {
+    if (v.loop) return false;
+    var d = v.duration;
+    if (isFinite(d) && d > 0 && d < 3) return false;
+    var r = v.getBoundingClientRect();
+    return r.width >= 120 && r.height >= 70;
+  }
+  function pick(el) {
+    if (!el) return null;
+    if (el.tagName === 'VIDEO') return el;
+    if (el === document.documentElement || el === document.body || !el.querySelectorAll) return null;
+    var vs = el.querySelectorAll('video'), best = null;
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      if (!v.paused && !v.ended) return v;
+      if (!best && v.currentTime > 0) best = v;
+    }
+    return best;
+  }
+  function take(v, fallback, by) {
+    if (!v || Date.now() < (v.__eyeSkip || 0)) return false;
+    current = v;
+    pending = fallback || null;
+    var t = 0;
+    try { t = v.currentTime || 0; } catch (e) {}
+    post({ kind: 'open', by: by, src: srcOf(v), page: location.href, title: document.title, t: t,
+           d: isFinite(v.duration) ? v.duration : 0 });
+    return true;
+  }
+  function nativeRun(v, call) {
+    return function () {
+      v.__eyeSkip = Date.now() + 4000;
+      try { call(); } catch (e) {}
+    };
+  }
+  window.__eyeFallback = function () {
+    var f = pending;
+    pending = null;
+    if (f) f();
+  };
+  window.__eyeTaken = function () {
+    var v = current;
+    pending = null;
+    if (!v) return;
+    try { v.pause(); } catch (e) {}
+    try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
+    try {
+      var fe = document.fullscreenElement || document.webkitFullscreenElement;
+      if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    } catch (e) {}
+  };
+  window.__eyeOpenPlaying = function () {
+    if (current) take(current, null, 'bar');
+  };
+
+  var HV = window.HTMLVideoElement && HTMLVideoElement.prototype;
+  if (HV) {
+    ['webkitEnterFullscreen', 'webkitEnterFullScreen'].forEach(function (n) {
+      var orig = HV[n];
+      if (!orig) return;
+      HV[n] = function () {
+        var v = this, a = arguments;
+        if (take(v, nativeRun(v, function () { orig.apply(v, a); }), 'fs')) return;
+        return orig.apply(v, a);
+      };
+    });
+    var origMode = HV.webkitSetPresentationMode;
+    if (origMode) {
+      HV.webkitSetPresentationMode = function (mode) {
+        var v = this, a = arguments;
+        if (mode === 'fullscreen' && take(v, nativeRun(v, function () { origMode.apply(v, a); }), 'fs')) return;
+        return origMode.apply(v, a);
+      };
+    }
+  }
+  var EP = window.Element && Element.prototype;
+  ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'].forEach(function (n) {
+    var orig = EP && EP[n];
+    if (!orig) return;
+    EP[n] = function () {
+      var el = this, a = arguments, v = pick(el);
+      if (v && take(v, nativeRun(v, function () { orig.apply(el, a); }), 'fs')) {
+        return window.Promise ? Promise.resolve() : undefined;
+      }
+      return orig.apply(el, a);
+    };
+  });
+  // Native control button of a <video controls>: fullscreen has already started, the app closes it again.
+  document.addEventListener('webkitbeginfullscreen', function (e) {
+    var v = e.target;
+    if (v && v.tagName === 'VIDEO') take(v, null, 'native');
+  }, true);
+
+  function report() {
+    timer = null;
+    var vs = document.querySelectorAll('video'), playing = null;
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      if (!v.paused && !v.ended && v.readyState > 2 && usable(v)) { playing = v; break; }
+    }
+    var sig = playing ? '1' : '0';
+    if (playing) current = playing;
+    if (sig === lastSig) return;
+    lastSig = sig;
+    post({ kind: 'state', playing: !!playing });
+  }
+  function sched() { if (!timer) timer = setTimeout(report, 250); }
+  ['play', 'playing', 'pause', 'ended', 'emptied', 'loadeddata'].forEach(function (t) {
+    document.addEventListener(t, sched, true);
+  });
+  setInterval(report, 2000);
+})();
+"""#
+
+enum WebPlayerHook {
+    static let handlerName = "eyePlayer"
+    /// Hidden switch (no Settings row yet): defaults to on.
+    static var isEnabled: Bool {
+        UserDefaults.standard.object(forKey: "eyeloader.playInApp") as? Bool ?? true
+    }
+    static var script: WKUserScript {
+        WKUserScript(source: playerHookScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
+    }
+}
+
+// MARK: - Message proxy
+
+/// WKUserContentController keeps its handlers alive, so the handler only holds the tab weakly.
+final class PlayerMessageProxy: NSObject, WKScriptMessageHandler {
+    private weak var tab: BrowserTab?
+
+    init(_ tab: BrowserTab) {
+        self.tab = tab
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let body = message.body as? [String: Any] else { return }
+        tab?.receivePlayerMessage(body, frame: message.frameInfo)
+    }
+}
+
+// MARK: - Tab side
+
+extension BrowserTab {
+    func receivePlayerMessage(_ b: [String: Any], frame: WKFrameInfo) {
+        switch b["kind"] as? String ?? "" {
+        case "state":
+            let fid = b["fid"] as? String ?? ""
+            if (b["playing"] as? Bool) == true {
+                playingFrames[fid] = frame
+            } else {
+                playingFrames[fid] = nil
+            }
+            let now = !playingFrames.isEmpty
+            if now && !isVideoPlaying { mediaBarHidden = false }
+            if now != isVideoPlaying { isVideoPlaying = now }
+        case "open":
+            openFromPage(b, frame: frame)
+        default:
+            break
+        }
+    }
+
+    /// A new page: nothing is playing any more.
+    func resetPlayerState() {
+        playingFrames.removeAll()
+        if isVideoPlaying { isVideoPlaying = false }
+    }
+
+    /// Bar button: open the playing video in the custom player.
+    func expandPlaying() {
+        guard let frame = playingFrames.values.first else { return }
+        runInFrame("window.__eyeOpenPlaying&&window.__eyeOpenPlaying();", frame)
+    }
+
+    /// Bar button: download the best video found on the page.
+    func downloadPlaying() {
+        guard let item = detector.bestItem(src: nil, duration: 0) else {
+            DownloadManager.shared.showToast("No downloadable video found on this page yet")
+            return
+        }
+        detector.download(item)
+    }
+
+    private func runInFrame(_ js: String, _ frame: WKFrameInfo) {
+        webView.evaluateJavaScript(js, in: frame, in: .page, completionHandler: { _ in })
+    }
+
+    private func openFromPage(_ b: [String: Any], frame: WKFrameInfo) {
+        let by = b["by"] as? String ?? "fs"
+        let src = (b["src"] as? String).flatMap { URL(string: $0) }
+        let frameURL = (b["page"] as? String).flatMap { URL(string: $0) } ?? webView.url
+        let duration = (b["d"] as? NSNumber)?.doubleValue ?? 0
+        let start = (b["t"] as? NSNumber)?.doubleValue ?? 0
+        let rawTitle = (b["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let pageTitle = rawTitle.isEmpty ? title : rawTitle
+
+        guard let target = detector.playableTarget(src: src, duration: duration) else {
+            if by == "bar" {
+                DownloadManager.shared.showToast("This video can't be opened in the player")
+            } else {
+                // Normal page fullscreen, exactly as without the app's player.
+                runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
+            }
+            return
+        }
+        requestContext { [weak self] ctx in
+            guard let self = self else { return }
+            let headers = ctx.headers(for: target, referer: frameURL)
+            let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers, startAt: start)
+            // Pauses the page video and leaves any native fullscreen before the player covers the screen.
+            self.runInFrame("window.__eyeTaken&&window.__eyeTaken();", frame)
+            let delay: TimeInterval = by == "native" ? 0.5 : 0
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.playRequest = request }
+        }
+    }
+}
+
+// MARK: - Which address to play
+
+extension MediaDetector {
+    private static let notNative: Set<String> = ["webm", "mkv", "ogv", "flv", "avi", "wmv"]
+
+    private static func canPlayNatively(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
+        return !notNative.contains(url.pathExtension.lowercased())
+    }
+
+    /// Best video found on the page. A page that plays through blob: / MediaSource has no direct address of its own,
+    /// so the detected stream (the one whose length matches the playing video, else the longest) stands in for it.
+    func bestItem(src: URL?, duration: Double) -> DetectedMedia? {
+        if let src = src, let hit = items.first(where: { $0.url == src && $0.state == .ready }) { return hit }
+        let groups = MediaStreamGroup.groups(from: items)
+        if var group = groups.first {
+            if duration > 1,
+               let near = groups.filter({ $0.duration > 0 })
+                   .min(by: { abs($0.duration - duration) < abs($1.duration - duration) }),
+               abs(near.duration - duration) < 3 {
+                group = near
+            }
+            if let video = group.items.first(where: { !$0.isAudio && $0.state == .ready }) { return video }
+        }
+        return items
+            .filter { $0.kind == .file && !$0.isAudio && $0.state == .ready }
+            .max { ($0.sortHeight, $0.bytes) < ($1.sortHeight, $1.bytes) }
+    }
+
+    /// Address MediaPlayerView can open for the video the page is playing (nil = let the page do its own fullscreen).
+    func playableTarget(src: URL?, duration: Double) -> URL? {
+        if let src = src, Self.canPlayNatively(src) { return src }
+        guard let item = bestItem(src: nil, duration: duration) else { return nil }
+        let target = item.masterURL ?? item.url
+        return Self.canPlayNatively(target) ? target : nil
+    }
+}
+
+// MARK: - "Video is playing" bar
+
+/// Slim bar above the address bar while a video plays: close, download, open in the custom player.
+struct MediaPlayingBar: View {
+    @ObservedObject var tab: BrowserTab
+
+    var body: some View {
+        HStack(spacing: 16) {
+            Button {
+                withAnimation(Motion.standard) { tab.mediaBarHidden = true }
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel("Close")
+
+            Image(systemName: "waveform")
+                .foregroundColor(Theme.accent)
+            Text("Video is playing")
+                .font(.system(size: 14, weight: .medium))
+                .lineLimit(1)
+
+            Spacer(minLength: 0)
+
+            Button { tab.downloadPlaying() } label: {
+                Image(systemName: "arrow.down.to.line")
+            }
+            .accessibilityLabel("Download video")
+
+            Button { tab.expandPlaying() } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+            }
+            .accessibilityLabel("Open in player")
+        }
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundColor(.primary)
+        .padding(.horizontal, 18)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 23, style: .continuous).fill(.ultraThinMaterial))
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+    }
+}
