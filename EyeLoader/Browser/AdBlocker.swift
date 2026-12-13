@@ -10,12 +10,12 @@ import CryptoKit
 /// sign-ins, payment returns and the page itself keep working; the download engine, notifications and the media
 /// player use their own URLSession / native code and are not touched by it.
 ///
-/// Rules = built-in list + pop-up / redirect networks + the user's own domains; an optional "allowed sites" rule
-/// switches blocking off on those pages. The compiled list is cached by WebKit (identifier = hash of the rules),
-/// rebuilt only when the settings change, and applied to open tabs from their next page load (see `BrowserManager`).
-///
-/// DNS: a web view cannot use an app-specific DNS server on iOS, so DNS-level filtering (Cloudflare Gateway,
-/// AdGuard DNS, DoH profile) stays a system setting and simply works underneath this list.
+/// Rules = built-in list + pop-up / redirect networks + the user's own domains + the downloaded filter lists
+/// (`AdFilterStore`: EasyList, OISD Small, ... blocked only when the request is third-party, so a site's own
+/// files are never cut) + generic ad-slot hiding rules; an optional "allowed sites" rule switches everything off
+/// on those pages. The compiled list is cached by WebKit (identifier = hash of the rules), rebuilt in the
+/// background only when the settings or lists change, and applied to open tabs from their next page load (see
+/// `BrowserManager`). If WebKit refuses the big list, the basic list (without downloaded lists) is used instead.
 final class AdBlocker: ObservableObject {
     static let shared = AdBlocker()
 
@@ -28,53 +28,98 @@ final class AdBlocker: ObservableObject {
     @Published private(set) var ruleList: WKContentRuleList?
 
     private var currentID: String?
+    private var lastSignature: String?
     private var started = false
     private var cancellable: AnyCancellable?
+    private let buildQueue = DispatchQueue(label: "eyeloader.adblock.build", qos: .utility)
 
     static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
 
-    /// Starts watching the settings and builds the first rule list. Safe to call more than once.
+    /// Starts watching the settings, loads the filter lists and builds the first rule list. Safe to call more than once.
     func start() {
         guard !started else { return }
         started = true
+        AdFilterStore.shared.start()
         cancellable = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in self?.refresh() }
         refresh()
     }
 
-    /// Rebuilds the rule list when the settings produce different rules (no-op otherwise).
+    /// Rebuilds the rule list when the settings or lists produce different rules (cheap no-op otherwise). Main thread.
     func refresh() {
         guard Self.isEnabled else {
             currentID = nil
+            lastSignature = nil
             if ruleList != nil { ruleList = nil }
             return
         }
         let defaults = UserDefaults.standard
         let custom = Self.domains(from: defaults.string(forKey: Self.customKey) ?? "")
         let exempt = Self.domains(from: defaults.string(forKey: Self.exemptKey) ?? "")
-        guard let json = Self.rulesJSON(custom: custom, exempt: exempt) else { return }
-        let id = Self.idPrefix + Self.digest(json)
-        guard id != currentID, let store = WKContentRuleListStore.default() else { return }
-        currentID = id
+        let hideSlots = defaults.object(forKey: AdFilterStore.hideSlotsKey) as? Bool ?? true
+        let signature = [custom.joined(separator: ","), exempt.joined(separator: ","),
+                         hideSlots ? "1" : "0", AdFilterStore.shared.signature()].joined(separator: "|")
+        guard signature != lastSignature else { return }
+        lastSignature = signature
 
-        store.lookUpContentRuleList(forIdentifier: id) { [weak self] cached, _ in
+        buildQueue.async { [weak self] in
+            let lists = AdFilterStore.shared.combined()
+            let base = Set(Self.builtIn + Self.redirectNetworks + custom).sorted()
+            let basic = Self.rulesJSON(base: base, listDomains: [], selectors: [], exempt: exempt)
+            let hasExtra = !lists.domains.isEmpty || (hideSlots && !lists.selectors.isEmpty)
+            let full = hasExtra
+                ? Self.rulesJSON(base: base, listDomains: lists.domains,
+                                 selectors: hideSlots ? lists.selectors : [], exempt: exempt)
+                : basic
+            DispatchQueue.main.async { self?.install(full: full, basic: basic) }
+        }
+    }
+
+    private func install(full: String, basic: String) {
+        guard let store = WKContentRuleListStore.default() else { return }
+        let fullID = Self.idPrefix + Self.digest(full)
+        let basicID = Self.idPrefix + Self.digest(basic)
+        currentID = fullID
+        compile(json: full, id: fullID, store: store) { [weak self] list in
+            guard let self = self else { return }
+            if let list = list {
+                self.finish(list, id: fullID, store: store)
+                return
+            }
+            guard self.currentID == fullID else { return }
+            if basicID == fullID {
+                self.currentID = nil
+                self.lastSignature = nil
+                return
+            }
+            NSLog("EyeLoader ad blocker: full rule list failed, using the basic list")
+            self.currentID = basicID
+            self.compile(json: basic, id: basicID, store: store) { list in
+                if let list = list {
+                    self.finish(list, id: basicID, store: store)
+                } else if self.currentID == basicID {
+                    self.currentID = nil
+                    self.lastSignature = nil
+                }
+            }
+        }
+    }
+
+    private func compile(json: String, id: String, store: WKContentRuleListStore,
+                         completion: @escaping (WKContentRuleList?) -> Void) {
+        store.lookUpContentRuleList(forIdentifier: id) { cached, _ in
             if let cached = cached {
-                DispatchQueue.main.async { self?.finish(cached, id: id, store: store) }
+                DispatchQueue.main.async { completion(cached) }
                 return
             }
             store.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { list, error in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    if let list = list {
-                        self.finish(list, id: id, store: store)
-                    } else {
-                        NSLog("EyeLoader ad blocker: rule compile failed: \(String(describing: error))")
-                        if self.currentID == id { self.currentID = nil }
-                    }
+                if list == nil {
+                    NSLog("EyeLoader ad blocker: rule compile failed: \(String(describing: error))")
                 }
+                DispatchQueue.main.async { completion(list) }
             }
         }
     }
@@ -95,29 +140,43 @@ final class AdBlocker: ObservableObject {
 
     /// Everything except main-frame documents, so a page you navigate to is never blocked.
     private static let resourceTypes = ["image", "style-sheet", "script", "font", "raw", "svg-document", "media", "popup"]
+    private static let typesJSON = "[" + resourceTypes.map { "\"\($0)\"" }.joined(separator: ",") + "]"
 
-    private static func rulesJSON(custom: [String], exempt: [String]) -> String? {
-        var rules: [[String: Any]] = []
-        for domain in Set(builtIn + redirectNetworks + custom).sorted() {
-            let escaped = domain.replacingOccurrences(of: ".", with: "\\.")
-            rules.append([
-                "trigger": [
-                    "url-filter": "^[^:]+://+([^:/]+\\.)?" + escaped + "[:/]",
-                    "resource-type": resourceTypes
-                ],
-                "action": ["type": "block"]
-            ])
+    /// Regex for "this domain and its subdomains" (domains are already validated: letters, digits, dots, dashes).
+    private static func urlFilter(_ domain: String) -> String {
+        "^[^:]+://+([^:/]+\\\\.)?" + domain.replacingOccurrences(of: ".", with: "\\\\.") + "[:/]"
+    }
+
+    private static func blockRule(_ domain: String, thirdPartyOnly: Bool) -> String {
+        let load = thirdPartyOnly ? ",\"load-type\":[\"third-party\"]" : ""
+        return "{\"trigger\":{\"url-filter\":\"" + urlFilter(domain) + "\",\"resource-type\":" + typesJSON + load
+            + "},\"action\":{\"type\":\"block\"}}"
+    }
+
+    /// `base` blocks everywhere; `listDomains` only when the request is third-party; `selectors` hide ad slots;
+    /// `exempt` pages switch all earlier rules off (last rule wins).
+    private static func rulesJSON(base: [String], listDomains: [String], selectors: [String], exempt: [String]) -> String {
+        var parts: [String] = []
+        parts.reserveCapacity(base.count + listDomains.count + 8)
+        let baseSet = Set(base)
+        for domain in base { parts.append(blockRule(domain, thirdPartyOnly: false)) }
+        for domain in listDomains where !baseSet.contains(domain) {
+            parts.append(blockRule(domain, thirdPartyOnly: true))
+        }
+        var i = 0
+        while i < selectors.count {
+            let chunk = selectors[i..<min(i + 400, selectors.count)]
+            parts.append("{\"trigger\":{\"url-filter\":\".*\"},\"action\":{\"type\":\"css-display-none\",\"selector\":\""
+                + chunk.joined(separator: ", ") + "\"}}")
+            i += 400
         }
         let allowed = Array(Set(exempt)).sorted()
         if !allowed.isEmpty {
-            // Last rule wins: on these pages everything above is ignored.
-            rules.append([
-                "trigger": ["url-filter": ".*", "if-domain": allowed.map { "*" + $0 }],
-                "action": ["type": "ignore-previous-rules"]
-            ])
+            let ifDomain = allowed.map { "\"*" + $0 + "\"" }.joined(separator: ",")
+            parts.append("{\"trigger\":{\"url-filter\":\".*\",\"if-domain\":[" + ifDomain
+                + "]},\"action\":{\"type\":\"ignore-previous-rules\"}}")
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: rules, options: [.sortedKeys]) else { return nil }
-        return String(data: data, encoding: .utf8)
+        return "[" + parts.joined(separator: ",") + "]"
     }
 
     private static func digest(_ text: String) -> String {

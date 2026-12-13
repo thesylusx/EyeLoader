@@ -1,20 +1,26 @@
 import SwiftUI
 
-/// Settings > Ad Blocking: master switch, pop-ups & banners, own blocked domains, allowed sites, DNS note.
-/// Lists are stored as text (one domain per line) so @AppStorage can hold them; `AdBlocker` reads them back.
+/// Settings > Ad Blocking: master switch, filter lists (EasyList, OISD ...), pop-ups & banners, own blocked domains,
+/// allowed sites. Domain lists are stored as text (one per line) so @AppStorage can hold them; `AdBlocker` reads them back.
 struct AdBlockSettingsPage: View {
     @AppStorage(AdBlocker.enabledKey) private var enabled: Bool = true
     @AppStorage(AdBlocker.customKey) private var customText: String = ""
     @AppStorage(AdBlocker.exemptKey) private var exemptText: String = ""
     @AppStorage(BrowserSettings.blockPopupsKey) private var blockPopups: Bool = true
     @AppStorage(BrowserSettings.hideBannersKey) private var hideBanners: Bool = true
+    @AppStorage(AdFilterStore.hideSlotsKey) private var hideSlots: Bool = true
+    @AppStorage(AdFilterStore.autoUpdateKey) private var autoUpdate: Bool = true
+    @AppStorage(AdFilterStore.customKey) private var customListsText: String = ""
+    @ObservedObject private var lists = AdFilterStore.shared
 
     @State private var newBlocked = ""
     @State private var newAllowed = ""
+    @State private var newListURL = ""
     @State private var info: String?
 
     private var blocked: [String] { AdBlocker.domains(from: customText) }
     private var allowed: [String] { AdBlocker.domains(from: exemptText) }
+    private var busy: Bool { !lists.updating.isEmpty }
 
     var body: some View {
         Form {
@@ -25,6 +31,40 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Requests from pages to well-known ad and tracker servers are cancelled before they load. Pages you open, downloads, sign-ins and videos are not blocked. Applies from the next page load.")
             }
+
+            Section {
+                ForEach(AdFilterStore.builtInLists) { listRow($0) }
+                ForEach(AdFilterStore.customLists()) { listRow($0) }
+                    .onDelete { removeCustomLists(at: $0) }
+                Toggle("Hide ad slots on pages", isOn: $hideSlots)
+                Toggle("Update lists weekly", isOn: $autoUpdate)
+                Button {
+                    lists.updateAll()
+                } label: {
+                    HStack {
+                        Text(busy ? "Updating…" : "Update now")
+                        if busy {
+                            Spacer()
+                            ProgressView()
+                        }
+                    }
+                }
+                .disabled(busy)
+            } header: {
+                Text("Filter lists")
+            } footer: {
+                Text("Ready-made lists are downloaded once and checked again every week. Only requests from other sites are blocked, so a site's own files keep loading. The first rebuild of a big list can take a minute; it applies from the next page load.")
+            }
+            .disabled(!enabled)
+
+            Section {
+                domainField("https://example.com/list.txt", text: $newListURL, action: addList)
+            } header: {
+                Text("Add your own list")
+            } footer: {
+                Text("An https link to an EasyList-style file, a hosts file or a plain domain list. Swipe left on a custom list above to remove it.")
+            }
+            .disabled(!enabled)
 
             Section {
                 Toggle("Block pop-ups & ad redirects", isOn: $blockPopups)
@@ -64,18 +104,62 @@ struct AdBlockSettingsPage: View {
                 Text("Blocking is switched off on these sites and their subdomains. Use it when a site breaks.")
             }
             .disabled(!enabled)
-
-            Section {
-                EmptyView()
-            } header: {
-                Text("DNS")
-            } footer: {
-                Text("iOS does not let a web view use its own DNS server, so DNS filtering (Cloudflare Gateway, AdGuard, a DoH profile) stays a system-wide setting. It works underneath this list and the two add up.")
-            }
         }
         .settingsPage("Ad Blocking")
         .infoAlert($info)
     }
+
+    // MARK: Filter lists
+
+    private func listRow(_ list: AdFilterList) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Toggle(list.title, isOn: Binding(
+                get: { AdFilterStore.isEnabled(list) },
+                set: { lists.setEnabled(list, $0) }
+            ))
+            Text(subtitle(for: list))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func subtitle(for list: AdFilterList) -> String {
+        if lists.updating.contains(list.id) { return "Downloading…" }
+        if let error = lists.errors[list.id] { return "Failed: " + error }
+        if let s = lists.status[list.id] {
+            var parts: [String] = []
+            if s.domains > 0 { parts.append("\(s.domains) domains") }
+            if s.selectors > 0 { parts.append("\(s.selectors) page rules") }
+            parts.append("updated " + RelativeDateTimeFormatter().localizedString(for: s.updated, relativeTo: Date()))
+            return parts.joined(separator: " · ")
+        }
+        return list.detail
+    }
+
+    private func removeCustomLists(at offsets: IndexSet) {
+        let current = AdFilterStore.customLists()
+        let removed = offsets.map { current[$0] }
+        let keep = current.filter { !removed.contains($0) }
+        customListsText = keep.map { $0.url.absoluteString }.joined(separator: "\n")
+        for list in removed { lists.forget(list) }
+    }
+
+    private func addList() {
+        let raw = newListURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard raw.lowercased().hasPrefix("https://"), URL(string: raw)?.host != nil else {
+            info = "Enter a full https:// link to a list file."
+            return
+        }
+        if !AdFilterStore.customLists().contains(where: { $0.url.absoluteString == raw }) {
+            customListsText = customListsText.isEmpty ? raw : customListsText + "\n" + raw
+        }
+        newListURL = ""
+        if let list = AdFilterStore.customLists().first(where: { $0.url.absoluteString == raw }) {
+            lists.update(list)
+        }
+    }
+
+    // MARK: Domain fields
 
     private func domainField(_ placeholder: String, text: Binding<String>, action: @escaping () -> Void) -> some View {
         HStack {
