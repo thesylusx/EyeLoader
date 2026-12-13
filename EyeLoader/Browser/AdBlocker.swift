@@ -6,13 +6,13 @@ import CryptoKit
 /// Network-level ad / tracker blocking for every tab (Settings > Ad Blocking).
 ///
 /// A WKContentRuleList blocks sub-resource requests (scripts, images, frames' media, XHR ...) to known ad
-/// servers BEFORE they leave the web view. Main-frame navigations are never blocked, so downloads, sign-ins,
-/// payment returns and the page itself keep working; the download engine, notifications and the media player
-/// use their own URLSession / native code and are not touched by it.
+/// servers BEFORE they leave the web view. Main-frame navigations are never blocked by the rule list, so downloads,
+/// sign-ins, payment returns and the page itself keep working; the download engine, notifications and the media
+/// player use their own URLSession / native code and are not touched by it.
 ///
-/// Rules = built-in list + the user's own domains; an optional "allowed sites" rule switches blocking off on
-/// those pages. The compiled list is cached by WebKit (identifier = hash of the rules), rebuilt only when
-/// the settings change, and applied to open tabs from their next page load (see `BrowserManager`).
+/// Rules = built-in list + pop-up / redirect networks + the user's own domains; an optional "allowed sites" rule
+/// switches blocking off on those pages. The compiled list is cached by WebKit (identifier = hash of the rules),
+/// rebuilt only when the settings change, and applied to open tabs from their next page load (see `BrowserManager`).
 ///
 /// DNS: a web view cannot use an app-specific DNS server on iOS, so DNS-level filtering (Cloudflare Gateway,
 /// AdGuard DNS, DoH profile) stays a system setting and simply works underneath this list.
@@ -98,7 +98,7 @@ final class AdBlocker: ObservableObject {
 
     private static func rulesJSON(custom: [String], exempt: [String]) -> String? {
         var rules: [[String: Any]] = []
-        for domain in Set(builtIn + custom).sorted() {
+        for domain in Set(builtIn + redirectNetworks + custom).sorted() {
             let escaped = domain.replacingOccurrences(of: ".", with: "\\.")
             rules.append([
                 "trigger": [
@@ -147,6 +147,29 @@ final class AdBlocker: ObservableObject {
             .filter { seen.insert($0).inserted }
     }
 
+    // MARK: Pop-up / redirect networks
+
+    /// Pure pop-under / push / redirect ad networks (registrable domains). Besides blocking their requests, a tab
+    /// is never sent to them and a new tab is never opened to them (see `BrowserTab` and `PageGuard`).
+    static let redirectNetworks: [String] = [
+        "popads.net", "popcash.net", "propellerads.com", "propellerclick.com", "adsterra.com",
+        "exoclick.com", "exosrv.com", "exdynsrv.com", "realsrv.com", "magsrv.com",
+        "juicyads.com", "trafficjunky.net", "trafficfactory.biz", "clickadu.com", "hilltopads.net",
+        "onclickads.com", "adcash.com", "ad-maven.com", "admaven.com", "monetag.com",
+        "richpush.co", "pushame.com", "mondiad.com", "tsyndicate.com", "oclasrv.com",
+        "pemsrv.com", "adsco.re", "profitablecpmrate.com", "effectivegatecpm.com",
+        "highperformanceformat.com", "plugrush.com", "ero-advertising.com", "clickaine.com",
+        "adspyglass.com", "trafficstars.com"
+    ]
+
+    private static let redirectSet = Set(redirectNetworks)
+
+    /// true when the address belongs to a pop-up / redirect ad network.
+    static func isRedirectNetwork(_ url: URL) -> Bool {
+        guard let host = url.host else { return false }
+        return redirectSet.contains(PageGuard.site(host))
+    }
+
     /// Well-known ad servers and ad networks (requests to them are blocked on every page).
     /// CDNs, video hosts, sign-in and payment domains are deliberately NOT in here.
     private static let builtIn: [String] = [
@@ -158,11 +181,8 @@ final class AdBlocker: ObservableObject {
         "contextweb.com", "lijit.com", "sharethrough.com", "teads.tv", "yieldmo.com",
         "33across.com", "undertone.com", "zedo.com", "media.net", "adroll.com",
         "taboola.com", "outbrain.com", "mgid.com", "revcontent.com", "adskeeper.com",
-        "popads.net", "popcash.net", "propellerads.com", "adsterra.com", "exoclick.com",
-        "exosrv.com", "juicyads.com", "trafficjunky.net", "trafficfactory.biz", "clickadu.com",
-        "hilltopads.net", "onclickads.com", "adcash.com", "ad-maven.com", "admaven.com",
-        "a-ads.com", "coinzilla.com", "bidvertiser.com", "monetag.com", "richpush.co",
-        "pushame.com", "mondiad.com", "adexchangeprediction.com", "syndication.exdynsrv.com",
+        "a-ads.com", "coinzilla.com", "bidvertiser.com",
+        "syndication.exdynsrv.com", "googletagservices.com", "adtng.com", "adtelligent.com",
         "scorecardresearch.com", "quantserve.com", "krxd.net", "demdex.net", "bluekai.com",
         "adsymptotic.com", "360yield.com", "smaato.net", "inmobi.com", "applovin.com",
         "unityads.unity3d.com", "adcolony.com", "vungle.com", "mopub.com", "chartboost.com",
