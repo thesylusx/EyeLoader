@@ -30,22 +30,22 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink {
+                        AdBlockSettingsPage()
+                    } label: {
+                        SettingsHubRow(icon: "shield.lefthalf.filled", color: .red,
+                                       title: "Ad Blocking", subtitle: "Ads, pop-ups, banners, allowed sites")
+                    }
+                    NavigationLink {
                         PrivacySettingsPage()
                     } label: {
                         SettingsHubRow(icon: "hand.raised.fill", color: .blue,
                                        title: "Privacy & Data", subtitle: "History, cookies, cache")
                     }
                     NavigationLink {
-                        AdBlockSettingsPage()
-                    } label: {
-                        SettingsHubRow(icon: "shield.lefthalf.filled", color: .red,
-                                       title: "Ad Blocking", subtitle: "Ad & tracker servers, allowed sites")
-                    }
-                    NavigationLink {
                         DownloadsSettingsPage()
                     } label: {
                         SettingsHubRow(icon: "arrow.down.circle.fill", color: .green,
-                                       title: "Downloads", subtitle: "Clipboard, blocking, files")
+                                       title: "Downloads", subtitle: "Clipboard, notifications, files")
                     }
                     NavigationLink {
                         UserscriptsSettingsPage()
@@ -57,7 +57,7 @@ struct SettingsView: View {
                         ToolboxSettingsPage()
                     } label: {
                         SettingsHubRow(icon: "wrench.and.screwdriver.fill", color: .teal,
-                                       title: "Toolbox", subtitle: "Player and browser quick tools")
+                                       title: "Toolbox", subtitle: "Quick switches and clean-up")
                     }
                 }
 

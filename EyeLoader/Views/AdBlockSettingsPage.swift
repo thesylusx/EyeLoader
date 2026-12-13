@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// Settings > Ad Blocking: master switch, own blocked domains, allowed sites, DNS note.
+/// Settings > Ad Blocking: master switch, pop-ups & banners, own blocked domains, allowed sites, DNS note.
 /// Lists are stored as text (one domain per line) so @AppStorage can hold them; `AdBlocker` reads them back.
 struct AdBlockSettingsPage: View {
     @AppStorage(AdBlocker.enabledKey) private var enabled: Bool = true
     @AppStorage(AdBlocker.customKey) private var customText: String = ""
     @AppStorage(AdBlocker.exemptKey) private var exemptText: String = ""
+    @AppStorage(BrowserSettings.blockPopupsKey) private var blockPopups: Bool = true
+    @AppStorage(BrowserSettings.hideBannersKey) private var hideBanners: Bool = true
 
     @State private var newBlocked = ""
     @State private var newAllowed = ""
@@ -22,6 +24,15 @@ struct AdBlockSettingsPage: View {
                 Text("Network blocking")
             } footer: {
                 Text("Requests from pages to well-known ad and tracker servers are cancelled before they load. Pages you open, downloads, sign-ins and videos are not blocked. Applies from the next page load.")
+            }
+
+            Section {
+                Toggle("Block pop-ups & ad redirects", isOn: $blockPopups)
+                Toggle("Hide ads & cookie banners", isOn: $hideBanners)
+            } header: {
+                Text("Pop-ups & banners")
+            } footer: {
+                Text("Pop-ups: a page may open a new tab only right after you tap, one per tap; sign-in, payment and share pop-ups are always allowed, and ad frames cannot redirect the tab on their own. Banners: well-known cookie / consent bars and ad slots are hidden; nothing is clicked and no cookies are changed. Applies from the next page load.")
             }
 
             Section {

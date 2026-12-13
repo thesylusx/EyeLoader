@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// New-tab / home page: wallpaper hero, big search bar, quick links, favicon shortcut grid.
+/// New-tab / home page: calm minimal layout — small wordmark, one soft search bar, quiet quick links, favicon shortcut grid.
 struct StartPageView: View {
     @ObservedObject var tab: BrowserTab
     var onThemeLongPress: () -> Void
@@ -17,24 +17,28 @@ struct StartPageView: View {
     @State private var newURL = ""
     @FocusState private var focused: Bool
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
     private var onImage: Bool { wallpaper.image != nil }
     private var primary: Color { onImage ? Color.white : Theme.textPrimary }
     private var secondary: Color { onImage ? Color.white.opacity(0.75) : Theme.textSecondary }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(spacing: 26) {
-                topRow
-                logoBlock
-                searchField
-                quickLinks
-                shortcutGrid
+        GeometryReader { geo in
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 28) {
+                    topRow
+                    Color.clear.frame(height: max(0, geo.size.height * 0.10))
+                    searchField
+                    quickLinks
+                    shortcutGrid
+                        .padding(.top, 8)
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
         }
         .background(HeroBackground())
         .alert("Add Shortcut", isPresented: $showAdd) {
@@ -48,15 +52,18 @@ struct StartPageView: View {
     // MARK: Sections
 
     private var topRow: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
+            Text("EyeLoader")
+                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .foregroundColor(secondary)
             Spacer()
             ThemeSwitcherButton(onLongPress: onThemeLongPress)
             Button(action: onSettings) {
-                Image(systemName: "gearshape.fill")
-                    .font(.system(size: 17, weight: .semibold))
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundColor(Theme.textPrimary)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Theme.surface))
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(Theme.surface.opacity(0.85)))
                     .overlay(Circle().stroke(Theme.surfaceStroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -64,29 +71,10 @@ struct StartPageView: View {
         }
     }
 
-    private var logoBlock: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Theme.accentGradient)
-                Image(systemName: "eye.fill")
-                    .font(.system(size: 32, weight: .semibold))
-                    .foregroundColor(.white)
-            }
-            .frame(width: 70, height: 70)
-            .shadow(color: Theme.accent.opacity(0.45), radius: 16, x: 0, y: 6)
-
-            Text("EyeLoader")
-                .font(.system(size: 34, weight: .bold, design: .rounded))
-                .foregroundColor(primary)
-        }
-        .padding(.top, 14)
-    }
-
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 16, weight: .medium))
                 .foregroundColor(Theme.textSecondary)
 
             TextField("Search or enter an address", text: $query)
@@ -109,41 +97,40 @@ struct StartPageView: View {
             }
         }
         .padding(.horizontal, 18)
-        .frame(height: 54)
+        .frame(height: 52)
         .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().stroke(Theme.accentGradient, lineWidth: 1.5))
-        .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
+        .overlay(Capsule().stroke(focused ? Theme.accent : Theme.surfaceStroke, lineWidth: focused ? 1.5 : 1))
+        .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
     }
 
     private var quickLinks: some View {
-        HStack(spacing: 12) {
-            quickButton("Downloads", icon: "arrow.down.circle") { onLibrary(.downloads) }
-            quickButton("History", icon: "clock.arrow.circlepath") { onLibrary(.history) }
-            quickButton("Bookmarks", icon: "star") { onLibrary(.bookmarks) }
+        HStack(spacing: 10) {
+            quickChip("Downloads", icon: "arrow.down.circle") { onLibrary(.downloads) }
+            quickChip("History", icon: "clock.arrow.circlepath") { onLibrary(.history) }
+            quickChip("Bookmarks", icon: "star") { onLibrary(.bookmarks) }
         }
     }
 
-    private func quickButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+    private func quickChip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 13, weight: .medium))
                     .foregroundColor(Theme.accent)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 54)
-                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(primary)
+                    .foregroundColor(Theme.textPrimary)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .background(Capsule().fill(Theme.surface.opacity(0.85)))
+            .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
 
     private var shortcutGrid: some View {
-        LazyVGrid(columns: columns, spacing: 18) {
+        LazyVGrid(columns: columns, spacing: 20) {
             ForEach(shortcuts.items) { item in
                 tile(item)
             }
@@ -157,9 +144,9 @@ struct StartPageView: View {
         } label: {
             VStack(spacing: 8) {
                 FaviconTile(shortcut: item)
-                    .frame(width: 64, height: 64)
+                    .frame(width: 58, height: 58)
                 Text(item.title)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundColor(primary)
                     .lineLimit(1)
             }
@@ -186,13 +173,13 @@ struct StartPageView: View {
         } label: {
             VStack(spacing: 8) {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundColor(secondary)
-                    .frame(width: 64, height: 64)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface.opacity(0.55)))
+                    .frame(width: 58, height: 58)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface.opacity(0.5)))
                     .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
                 Text("Add")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundColor(primary)
             }
             .frame(maxWidth: .infinity)
@@ -263,7 +250,7 @@ private struct FaviconTile: View {
                         .padding(14)
                 default:
                     Text(letter)
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundColor(tint)
                 }
             }

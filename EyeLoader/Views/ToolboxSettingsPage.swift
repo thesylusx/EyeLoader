@@ -1,8 +1,8 @@
 import SwiftUI
-import UIKit
 
-/// Settings > Toolbox: quick switches and one-tap utilities for the player and the browser.
+/// Settings > Toolbox: a short quick-access panel for the most-used switches and a clean-up.
 /// Every switch uses the same storage key as its main settings page, so both places always agree.
+/// Full pages (Player & Media, Userscripts, Downloads folder) are reached from the Settings hub, not repeated here.
 private enum ToolboxAction: String, Identifiable {
     case cookies, cache, playerReset
     var id: String { rawValue }
@@ -41,11 +41,6 @@ struct ToolboxSettingsPage: View {
             Section {
                 Toggle("Detect videos on pages", isOn: $detectMedia)
                 Toggle("Allow autoplay", isOn: $autoplay)
-                NavigationLink {
-                    MediaSettingsPage()
-                } label: {
-                    Text("More Player & Media Options")
-                }
                 Button("Reset Player Options") { confirm = .playerReset }
             } header: {
                 Text("Player & video")
@@ -58,15 +53,10 @@ struct ToolboxSettingsPage: View {
                 Toggle("Block pop-ups & ad redirects", isOn: $blockPopups)
                 Toggle("Hide ads & cookie banners", isOn: $hideBanners)
                 Toggle("Enable userscripts", isOn: $userScripts.enabled)
-                NavigationLink {
-                    UserScriptsView()
-                } label: {
-                    LabeledContent("Manage Userscripts", value: "\(userScripts.scripts.count)")
-                }
             } header: {
                 Text("Browser")
             } footer: {
-                Text("Pop-up and banner changes apply from the next page load.")
+                Text("Pop-up, banner and userscript changes apply from the next page load.")
             }
 
             Section {
@@ -76,12 +66,6 @@ struct ToolboxSettingsPage: View {
                 Text("Quick clean-up")
             } footer: {
                 Text("Bookmarks, history and downloaded files are kept.")
-            }
-
-            Section {
-                Button("Open Downloads Folder in Files") { openFilesApp() }
-            } header: {
-                Text("Files")
             }
         }
         .settingsPage("Toolbox")
@@ -108,14 +92,6 @@ struct ToolboxSettingsPage: View {
                         BrowserSettings.pictureInPictureKey, BrowserSettings.airPlayKey]
             keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
             info = "Player options reset. They apply to new tabs."
-        }
-    }
-
-    /// Opens the Files app at this app's Downloads folder.
-    private func openFilesApp() {
-        let path = DownloadManager.downloadsDir.path
-        if let url = URL(string: "shareddocuments://" + path) {
-            UIApplication.shared.open(url)
         }
     }
 }
