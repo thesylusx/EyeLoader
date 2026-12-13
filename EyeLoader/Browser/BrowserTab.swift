@@ -73,6 +73,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
     private var appliedPopupGuard = false
     private var appliedCleanup = false
+    /// Page of a tab restored after a relaunch; loaded lazily (see `resumeRestoredIfNeeded`).
+    private var pendingRestoreURL: URL?
 
     private static let darkCSS = "html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,picture,video,canvas{filter:invert(1) hue-rotate(180deg)!important}"
     private static let darkSource = "(function(){var id='__eyeloader_dark';if(document.getElementById(id))return;var s=document.createElement('style');s.id=id;s.textContent='\(BrowserTab.darkCSS)';(document.head||document.documentElement).appendChild(s);})();"
@@ -141,15 +143,37 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func load(_ url: URL) {
         UserGestureClock.shared.touch()
+        pendingRestoreURL = nil
         errorMessage = nil
         isHome = false
         webView.load(URLRequest(url: url))
+    }
+
+    /// Fills in a tab from the saved session without loading anything. `startOnHome` keeps the clean start page
+    /// on top (the page opens with one back-tap); otherwise the page loads when the tab is first switched to.
+    func restore(url: URL, title: String, startOnHome: Bool) {
+        self.url = url
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.title = trimmed.isEmpty ? (url.host ?? "New Tab") : trimmed
+        pendingRestoreURL = url
+        isHome = startOnHome
+    }
+
+    /// Loads the restored page now. Deliberately does NOT touch `UserGestureClock`, so the automatic
+    /// download / redirect guards stay as strict as for any background load.
+    func resumeRestoredIfNeeded() {
+        guard let target = pendingRestoreURL else { return }
+        pendingRestoreURL = nil
+        errorMessage = nil
+        isHome = false
+        webView.load(URLRequest(url: target))
     }
 
     func goBack() {
         if isHome {
             if url != nil {
                 isHome = false
+                resumeRestoredIfNeeded()
             } else if isSpawned {
                 onRequestClose?()
             }
@@ -182,6 +206,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func reload() {
         UserGestureClock.shared.touch()
+        pendingRestoreURL = nil
         errorMessage = nil
         if webView.url == nil, let url = url {
             webView.load(URLRequest(url: url))
