@@ -136,7 +136,8 @@ struct DownloadNotificationsSection: View {
 // MARK: - Live progress / speed / ETA
 
 /// Combined live numbers of every running download, refreshed once a second.
-/// Speed is smoothed; ETA is only shown when every running download knows its size.
+/// Speed is smoothed once per item (`itemSpeeds`); the combined speed is the sum of those, so the live strip and the
+/// Downloads rows always agree. ETA is only shown when every running download knows its size.
 final class DownloadStats: ObservableObject {
     static let shared = DownloadStats()
 
@@ -144,6 +145,8 @@ final class DownloadStats: ObservableObject {
     @Published private(set) var activeCount = 0
     /// Bytes per second over all downloading items (0 = unknown / idle).
     @Published private(set) var speed: Double = 0
+    /// Smoothed bytes per second of each downloading item (shared by the Downloads rows).
+    @Published private(set) var itemSpeeds: [UUID: Double] = [:]
     /// Seconds left for all running downloads, nil when unknown.
     @Published private(set) var eta: Double?
     /// Combined progress 0...1 over the downloads with a known size, nil when unknown.
@@ -171,7 +174,7 @@ final class DownloadStats: ObservableObject {
         lastTick = now
 
         var current: [UUID: Int64] = [:]
-        var delta: Int64 = 0
+        var speeds: [UUID: Double] = [:]
         var gotKnown: Int64 = 0
         var sizeKnown: Int64 = 0
         var remaining: Int64 = 0
@@ -179,7 +182,15 @@ final class DownloadStats: ObservableObject {
         for item in downloading {
             let got = manager.receivedBytes(item)
             current[item.id] = got
-            if let before = previous[item.id] { delta += max(0, got - before) }
+            let last = itemSpeeds[item.id] ?? 0
+            if let before = previous[item.id], dt > 0 {
+                let instant = Double(max(0, got - before)) / dt
+                var smooth = last == 0 ? instant : last * 0.7 + instant * 0.3
+                if smooth < 1 { smooth = 0 }
+                speeds[item.id] = smooth
+            } else {
+                speeds[item.id] = last
+            }
             if item.totalBytes > 0 {
                 gotKnown += min(got, item.totalBytes)
                 sizeKnown += item.totalBytes
@@ -190,18 +201,14 @@ final class DownloadStats: ObservableObject {
         }
         previous = current
 
-        var newSpeed: Double = 0
-        if !downloading.isEmpty && dt > 0 {
-            let instant = Double(delta) / dt
-            newSpeed = speed == 0 ? instant : speed * 0.7 + instant * 0.3
-            if newSpeed < 1 { newSpeed = 0 }
-        }
+        let newSpeed = speeds.values.reduce(0, +)
         let newETA: Double? = (!downloading.isEmpty && allKnown && newSpeed > 1) ? Double(remaining) / newSpeed : nil
         let newFraction: Double? = sizeKnown > 0 ? min(1, Double(gotKnown) / Double(sizeKnown)) : nil
         let newHint: String
         if !downloading.isEmpty { newHint = "" } else if merging { newHint = "Finishing\u{2026}" } else { newHint = "Starting\u{2026}" }
 
         if activeCount != count { activeCount = count }
+        if itemSpeeds != speeds { itemSpeeds = speeds }
         if speed != newSpeed { speed = newSpeed }
         if eta != newETA { eta = newETA }
         if fraction != newFraction { fraction = newFraction }

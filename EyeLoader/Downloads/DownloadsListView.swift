@@ -6,6 +6,21 @@ private struct PreviewItem: Identifiable {
     let url: URL
 }
 
+/// Display-only cleanup of a download's file name for the rows (the real file name is never changed):
+/// drops a leftover `?query` / `#fragment`, decodes %20-style escapes, and collapses stray whitespace.
+private enum DisplayName {
+    static func clean(_ raw: String) -> String {
+        var name = raw
+        if let cut = name.firstIndex(where: { $0 == "?" || $0 == "#" }), cut != name.startIndex {
+            name = String(name[..<cut])
+        }
+        if let decoded = name.removingPercentEncoding { name = decoded }
+        name = name.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        name = name.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+        return name.isEmpty ? raw : name
+    }
+}
+
 /// Downloads tab of the Library sheet: add-link field, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
@@ -264,10 +279,10 @@ private struct DownloadRow: View {
     let onOpen: (URL) -> Void
 
     @EnvironmentObject private var downloads: DownloadManager
+    /// Same smoothed per-item speed that feeds the live strip, so both always show the same number.
+    @ObservedObject private var stats = DownloadStats.shared
 
-    /// Smoothed transfer speed in bytes per second, measured from the live byte counter.
-    @State private var speed: Double = 0
-    @State private var sample: (date: Date, bytes: Int64)?
+    private var speed: Double { stats.itemSpeeds[item.id] ?? 0 }
 
     private var statusText: String {
         let received = downloads.receivedBytes(item)
@@ -284,7 +299,7 @@ private struct DownloadRow: View {
                 text += " \u{2022} " + DownloadFormat.bytes(Int64(speed)) + "/s"
                 if item.totalBytes > 0 {
                     let left = max(0, item.totalBytes - received)
-                    text += " \u{2022} " + Self.duration(Double(left) / speed) + " left"
+                    text += " \u{2022} " + DownloadStats.duration(Double(left) / speed) + " left"
                 }
             }
             if item.parts.count > 1 { text += " \u{2022} \(item.parts.count) parts" }
@@ -326,7 +341,7 @@ private struct DownloadRow: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.background))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.fileName)
+                Text(DisplayName.clean(item.fileName))
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
@@ -372,36 +387,6 @@ private struct DownloadRow: View {
         .onTapGesture { if selecting { onToggle() } }
         .animation(Motion.standard, value: selecting)
         .contextMenu { menu }
-        .onChange(of: downloads.receivedBytes(item)) { bytes in
-            updateSpeed(bytes)
-        }
-        .onChange(of: item.status) { _ in
-            speed = 0
-            sample = nil
-        }
-    }
-
-    // MARK: Speed / ETA
-
-    private func updateSpeed(_ bytes: Int64) {
-        guard item.status == .downloading else { return }
-        let now = Date()
-        guard let last = sample else {
-            sample = (now, bytes)
-            return
-        }
-        let dt = now.timeIntervalSince(last.date)
-        guard dt >= 0.8 else { return }
-        let instant = Double(max(0, bytes - last.bytes)) / dt
-        speed = speed == 0 ? instant : speed * 0.7 + instant * 0.3
-        sample = (now, bytes)
-    }
-
-    private static func duration(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
-        if s < 60 { return "\(max(1, s))s" }
-        if s < 3600 { return "\(s / 60)m \(s % 60)s" }
-        return "\(s / 3600)h \((s % 3600) / 60)m"
     }
 
     @ViewBuilder
