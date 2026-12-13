@@ -34,7 +34,8 @@ Updated: 2026-12-14. Tags: `[DONE]` / `[PENDING]` / `[DROPPED]`. Owner rules: re
 
 ## G. Ad blocker
 - [DONE] M5 base blocker
-- [PENDING] Ad blocker v2: ready-made filter lists -> `WKContentRuleList`, per-list toggles, updates, per-site whitelist, link pop-up blocking
+- [DONE, not built] Ad blocker v2 (d46beac): downloadable lists (EasyList, OISD Small, EasyPrivacy, custom https URLs) as third-party-only rules, ad-slot hiding, weekly update, fallback to basic list, per-site Allowed sites kept
+- [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Ad blocker v2  2. Long-press menu  3. Per-site settings  4. Page tools  5. Start page suggestions  6. Backup, Downloads extras, player extras, HLS merge, mkv / webm
+1. Long-press menu  2. Per-site settings  3. Page tools  4. Start page suggestions  5. Backup, Downloads extras, player extras, HLS merge, mkv / webm
