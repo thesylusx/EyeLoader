@@ -40,6 +40,10 @@ struct DetectedMedia: Identifiable, Equatable {
     var pageURL: URL?
     var state: State = .ready
     var note: String?
+    /// The page's player is playing this right now (reported by the page script).
+    var isPlaying = false
+    /// Visible on-screen area (px²) of the <video> element, 0 when unknown. Tiny = thumbnail / hover preview.
+    var area = 0
     /// HLS: every quality / audio entry that came from the same playlist shares this id (= one stream).
     var streamID: UUID?
     /// HLS: the master playlist this quality came from (the in-app player plays that, so sound + quality switching work).
@@ -131,6 +135,8 @@ struct MediaStreamGroup: Identifiable {
     /// Seconds, 0 while unknown.
     var duration: Double
     var role: Role = .none
+    /// The page's player is playing this stream right now.
+    var isPlaying = false
 
     var isResolving: Bool { items.contains { $0.state == .resolving } }
 
@@ -141,14 +147,15 @@ struct MediaStreamGroup: Identifiable {
 
     var roleText: String? {
         switch role {
-        case .none: return nil
-        case .main: return "Longest · likely the main video"
-        case .shortClip: return "Short clip · probably an ad"
+        case .none: return isPlaying ? "Playing now" : nil
+        case .main: return isPlaying ? "Playing now · main video" : "Longest · likely the main video"
+        case .shortClip: return "Short clip · probably an ad or preview"
         }
     }
 
     /// Groups the readable HLS streams. Streams that could not be read stay in the plain list with their warning.
-    /// Longest stream first. Roles are only set when at least two streams have a known length.
+    /// Order: real videos before short clips, the playing stream first, then longest. Roles are only set when at
+    /// least two streams have a known length.
     static func groups(from all: [DetectedMedia]) -> [MediaStreamGroup] {
         var order: [UUID] = []
         var buckets: [UUID: [DetectedMedia]] = [:]
@@ -168,10 +175,12 @@ struct MediaStreamGroup: Identifiable {
             }
             guard readable else { continue }
             let sorted = videos.sorted { ($0.sortHeight, $0.bandwidth) > ($1.sortHeight, $1.bandwidth) }
-            groups.append(MediaStreamGroup(id: sid,
-                                           number: groups.count + 1,
-                                           items: sorted + list.filter { $0.isAudio },
-                                           duration: list.map { $0.duration }.max() ?? 0))
+            var group = MediaStreamGroup(id: sid,
+                                         number: groups.count + 1,
+                                         items: sorted + list.filter { $0.isAudio },
+                                         duration: list.map { $0.duration }.max() ?? 0)
+            group.isPlaying = videos.contains { $0.isPlaying }
+            groups.append(group)
         }
 
         let longest = groups.map { $0.duration }.max() ?? 0
@@ -186,15 +195,83 @@ struct MediaStreamGroup: Identifiable {
                 }
             }
         }
-        groups.sort { ($0.duration, -$0.number) > ($1.duration, -$1.number) }
+        groups.sort { a, b in
+            let ka = (a.role == .shortClip ? 0 : 1, a.isPlaying ? 1 : 0, a.duration, -a.number)
+            let kb = (b.role == .shortClip ? 0 : 1, b.isPlaying ? 1 : 0, b.duration, -b.number)
+            return ka > kb
+        }
         return groups
+    }
+}
+
+// MARK: - Ranking (plain file list)
+
+/// Dedupes identical files, finds short previews and orders the plain list: the main / playing video first,
+/// highest quality first inside it, short previews last.
+enum MediaRanking {
+    /// Merges identical files (same address, or same size / quality / length from another address).
+    static func unique(_ list: [DetectedMedia]) -> [DetectedMedia] {
+        var out: [DetectedMedia] = []
+        for item in list {
+            if let i = out.firstIndex(where: { same($0, item) }) {
+                if item.isPlaying { out[i].isPlaying = true }
+                out[i].area = max(out[i].area, item.area)
+                if out[i].duration == 0 { out[i].duration = item.duration }
+                if out[i].bytes <= 0 { out[i].bytes = item.bytes }
+                if item.height > out[i].height { out[i].height = item.height; out[i].width = item.width }
+            } else {
+                out.append(item)
+            }
+        }
+        return out
+    }
+
+    private static func same(_ a: DetectedMedia, _ b: DetectedMedia) -> Bool {
+        guard a.kind == .file, b.kind == .file, a.isAudio == b.isAudio else { return false }
+        if a.url == b.url { return true }
+        guard a.sortHeight == b.sortHeight else { return false }
+        if a.duration > 0, b.duration > 0, abs(a.duration - b.duration) > 1 { return false }
+        if a.bytes > 0, b.bytes > 0 { return a.bytes == b.bytes }
+        // Same path with another query string (signed links): only trusted for real file names.
+        guard !a.url.pathExtension.isEmpty else { return false }
+        return (a.url.host ?? "") + a.url.path == (b.url.host ?? "") + b.url.path
+    }
+
+    /// Short clips (<= 90 s and under a third of the longest video) or small thumbnail players next to a much
+    /// bigger one. These must not be presented as the main video.
+    static func previewIDs(in list: [DetectedMedia]) -> Set<UUID> {
+        let vids = list.filter { !$0.isAudio }
+        let longest = vids.map { $0.duration }.max() ?? 0
+        let maxArea = vids.map { $0.area }.max() ?? 0
+        var out = Set<UUID>()
+        for v in vids {
+            let shortClip = v.duration > 0 && v.duration <= 90 && longest > 0 && v.duration < longest / 3
+            let thumbnail = !v.isPlaying && v.area > 0 && maxArea >= v.area * 5
+            if shortClip || thumbnail { out.insert(v.id) }
+        }
+        return out
+    }
+
+    /// Previews last; then the playing video (and other qualities of the same length); then highest quality.
+    static func sortedVideos(_ list: [DetectedMedia], previews: Set<UUID>) -> [DetectedMedia] {
+        let playingLengths = list.filter { $0.isPlaying && $0.duration > 0 }.map { $0.duration }
+        func isMain(_ v: DetectedMedia) -> Bool {
+            if v.isPlaying { return true }
+            return v.duration > 0 && playingLengths.contains { abs($0 - v.duration) <= 1.5 }
+        }
+        return list.sorted { a, b in
+            let ka = (previews.contains(a.id) ? 0 : 1, isMain(a) ? 1 : 0, a.sortHeight, a.bandwidth)
+            let kb = (previews.contains(b.id) ? 0 : 1, isMain(b) ? 1 : 0, b.sortHeight, b.bandwidth)
+            return ka > kb
+        }
     }
 }
 
 // MARK: - Page script
 
 /// Runs in every frame at document start. Reports video / audio files, HLS (.m3u8) and DASH (.mpd) addresses seen in
-/// <video> / <audio> elements and in fetch / XHR calls, plus the real size of the playing video.
+/// <video> / <audio> elements and in fetch / XHR calls, plus the real size, visible area and play state of the
+/// player.
 private let mediaDetectorScript = #"""
 (function () {
   if (window.__eyeMediaHook) return;
@@ -222,7 +299,7 @@ private let mediaDetectorScript = #"""
   }
   function report(u, kind, extra) {
     if (!u || u.indexOf('http') !== 0) return;
-    var key = u + '|' + ((extra && extra.h) || 0) + '|' + ((extra && extra.d) ? 1 : 0);
+    var key = u + '|' + ((extra && extra.h) || 0) + '|' + ((extra && extra.d) ? 1 : 0) + '|' + ((extra && extra.p) ? 1 : 0);
     if (seen[key]) return;
     seen[key] = 1;
     var o = { url: u, kind: kind, page: location.href };
@@ -270,6 +347,15 @@ private let mediaDetectorScript = #"""
         var extra = { a: isAudio ? 1 : 0 };
         if (!isAudio && v.videoHeight) { extra.h = v.videoHeight; extra.w = v.videoWidth; }
         if (isFinite(v.duration) && v.duration > 0) { extra.d = v.duration; }
+        extra.p = (!v.paused && !v.ended && v.readyState > 2) ? 1 : 0;
+        if (!isAudio) {
+          try {
+            var r = v.getBoundingClientRect();
+            var vw = Math.max(0, Math.min(r.right, window.innerWidth) - Math.max(r.left, 0));
+            var vh = Math.max(0, Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0));
+            extra.r = Math.round(vw * vh);
+          } catch (e) {}
+        }
         report(u, k, extra);
       }
     }
@@ -279,7 +365,7 @@ private let mediaDetectorScript = #"""
     if (timer) return;
     timer = setTimeout(function () { timer = null; scan(); }, 400);
   }
-  ['loadedmetadata', 'durationchange', 'play', 'playing', 'loadeddata', 'resize'].forEach(function (t) {
+  ['loadedmetadata', 'durationchange', 'play', 'playing', 'pause', 'ended', 'loadeddata', 'resize'].forEach(function (t) {
     document.addEventListener(t, schedule, true);
   });
   try {
@@ -349,13 +435,22 @@ final class MediaDetector: ObservableObject {
         let w = (b["w"] as? NSNumber)?.intValue ?? 0
         let d = (b["d"] as? NSNumber)?.doubleValue ?? 0
         let audioFlag = ((b["a"] as? NSNumber)?.intValue ?? 0) == 1
+        let playingFlag = (b["p"] as? NSNumber).map { $0.intValue == 1 }
+        let area = (b["r"] as? NSNumber)?.intValue ?? 0
 
-        if let i = items.firstIndex(where: { $0.url == url }) {
-            // Same address again: only fill in details that arrived later (size of the playing video, length).
-            var item = items[i]
-            if h > item.height { item.height = h; item.width = w }
-            if d > 0 && item.duration == 0 { item.duration = d }
-            if item != items[i] { items[i] = item }
+        // Same address again, or the master playlist of a stream that was already split into qualities:
+        // only fill in details that arrived later (size, length, play state, visible area).
+        if let i = items.firstIndex(where: { $0.url == url || ($0.kind == .hls && $0.masterURL == url) }) {
+            let sid = items[i].streamID
+            let targets = items.indices.filter { $0 == i || (sid != nil && items[$0].streamID == sid) }
+            for t in targets {
+                var item = items[t]
+                if item.kind == .file && h > item.height { item.height = h; item.width = w }
+                if d > 0 && item.duration == 0 { item.duration = d }
+                if let playing = playingFlag { item.isPlaying = playing }
+                if area > 0 { item.area = area }
+                if item != items[t] { items[t] = item }
+            }
             return
         }
         guard items.count < Self.maxItems else { return }
@@ -364,6 +459,8 @@ final class MediaDetector: ObservableObject {
         item.height = h
         item.width = w
         item.duration = d
+        item.isPlaying = playingFlag ?? false
+        item.area = area
         item.pageURL = (b["page"] as? String).flatMap { URL(string: $0) }
 
         switch kind {
@@ -490,6 +587,8 @@ final class MediaDetector: ObservableObject {
             var out: [DetectedMedia] = []
             var seen = Set<String>()
             let sorted = variants.sorted { ($0.height, $0.bandwidth) > ($1.height, $1.bandwidth) }
+            // Play state / area / length that the page already reported for the placeholder carry over.
+            let current = items[idx]
             for v in sorted {
                 let key = "\(v.height)-\(v.bandwidth)-\(v.url.absoluteString)"
                 if !seen.insert(key).inserted { continue }
@@ -501,6 +600,9 @@ final class MediaDetector: ObservableObject {
                 m.pageTitle = placeholder.pageTitle
                 m.streamID = placeholder.streamID
                 m.masterURL = placeholder.url
+                m.duration = current.duration
+                m.isPlaying = current.isPlaying
+                m.area = current.area
                 let codecs = v.codecs.lowercased()
                 m.isAudio = v.height == 0 && codecs.contains("mp4a")
                     && !codecs.contains("avc") && !codecs.contains("hvc") && !codecs.contains("hev")
