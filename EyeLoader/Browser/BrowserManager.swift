@@ -48,6 +48,17 @@ final class BrowserManager: ObservableObject {
             }
             .store(in: &cancellables)
 
+        // Ad blocker: the compiled rule list is built asynchronously (and rebuilt when its settings change);
+        // every open tab gets the current one, new tabs pick it up in makeTab.
+        AdBlocker.shared.start()
+        AdBlocker.shared.$ruleList
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] list in
+                guard let self = self else { return }
+                self.tabs.forEach { self.applyAdRules(list, to: $0) }
+            }
+            .store(in: &cancellables)
+
         // GM_ bridge wiring (script lookup, value change broadcast, GM_openInTab).
         let bridge = UserScriptBridge.shared
         bridge.scriptProvider = { [weak userScripts] id in
@@ -75,12 +86,20 @@ final class BrowserManager: ObservableObject {
         tabs.first { $0.id == activeTabID }
     }
 
+    /// Replaces the content rule list of one tab's web view (nil = ad blocking off). Applies from its next load.
+    private func applyAdRules(_ list: WKContentRuleList?, to tab: BrowserTab) {
+        let controller = tab.webView.configuration.userContentController
+        controller.removeAllContentRuleLists()
+        if let list = list { controller.add(list) }
+    }
+
     /// Creates a fully wired tab and appends it. Does not select it or load anything.
     private func makeTab(parent: BrowserTab?) -> BrowserTab {
         let tab = BrowserTab()
         tab.parentID = parent?.id
         UserScriptBridge.shared.attach(to: tab.webView)
         tab.setUserScripts(userScripts.compiled)
+        applyAdRules(AdBlocker.shared.ruleList, to: tab)
         tab.onVisit = { [weak self] title, url in
             guard BrowserSettings.saveHistory else { return }
             self?.history.add(title: title, url: url)

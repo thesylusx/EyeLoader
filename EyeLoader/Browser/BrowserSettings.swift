@@ -14,10 +14,11 @@ enum BrowserSettings {
     static let hideBannersKey = "eyeloader.hideBanners"
 
     /// Keys restored to their defaults by Settings > About > Reset Settings.
+    /// (The ad blocker's own domain lists are user data and are kept; only its switch is reset.)
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
         autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey,
-        blockPopupsKey, hideBannersKey
+        blockPopupsKey, hideBannersKey, AdBlocker.enabledKey
     ]
 
     /// New tabs start in desktop mode.

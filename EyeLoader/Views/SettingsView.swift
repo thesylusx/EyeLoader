@@ -36,6 +36,12 @@ struct SettingsView: View {
                                        title: "Privacy & Data", subtitle: "History, cookies, cache")
                     }
                     NavigationLink {
+                        AdBlockSettingsPage()
+                    } label: {
+                        SettingsHubRow(icon: "shield.lefthalf.filled", color: .red,
+                                       title: "Ad Blocking", subtitle: "Ad & tracker servers, allowed sites")
+                    }
+                    NavigationLink {
                         DownloadsSettingsPage()
                     } label: {
                         SettingsHubRow(icon: "arrow.down.circle.fill", color: .green,
