@@ -56,6 +56,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Number of media entries detected on the page (drives the address-bar download button).
     @Published private(set) var mediaCount = 0
 
+    /// A video is playing in some frame of the page (drives the "Video is playing" bar, see WebPlayerBridge.swift).
+    @Published var isVideoPlaying = false
+    @Published var mediaBarHidden = false
+    /// Set when the page's video should open in the custom player (shown by the tab's screen).
+    @Published var playRequest: StreamPlayRequest?
+    var playingFrames: [String: WKFrameInfo] = [:]
+
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
     var parentID: UUID?
@@ -95,6 +102,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
+
+        // Page video fullscreen / playing state -> native (opens the custom player, see WebPlayerBridge.swift).
+        webView.configuration.userContentController.add(PlayerMessageProxy(self), name: WebPlayerHook.handlerName)
 
         desktopMode = BrowserSettings.desktopByDefault
 
@@ -251,6 +261,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
         if BrowserSettings.detectMedia { controller.addUserScript(MediaDetector.script) }
+        if WebPlayerHook.isEnabled { controller.addUserScript(WebPlayerHook.script) }
         if forceDark { controller.addUserScript(Self.darkScript) }
         userScripts.forEach { controller.addUserScript($0) }
     }
@@ -312,6 +323,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         errorMessage = nil
         // A new page: forget the media of the previous one.
         detector.reset()
+        resetPlayerState()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

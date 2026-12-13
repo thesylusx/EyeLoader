@@ -42,6 +42,8 @@ struct DetectedMedia: Identifiable, Equatable {
     var note: String?
     /// HLS: every quality / audio entry that came from the same playlist shares this id (= one stream).
     var streamID: UUID?
+    /// HLS: the master playlist this quality came from (the in-app player plays that, so sound + quality switching work).
+    var masterURL: URL?
     /// Added to the saved file name when several streams were found ("stream 2"), so they cannot be mixed up.
     var nameTag = ""
 
@@ -498,6 +500,7 @@ final class MediaDetector: ObservableObject {
                 m.pageURL = placeholder.pageURL
                 m.pageTitle = placeholder.pageTitle
                 m.streamID = placeholder.streamID
+                m.masterURL = placeholder.url
                 let codecs = v.codecs.lowercased()
                 m.isAudio = v.height == 0 && codecs.contains("mp4a")
                     && !codecs.contains("avc") && !codecs.contains("hvc") && !codecs.contains("hev")
@@ -514,6 +517,7 @@ final class MediaDetector: ObservableObject {
                 m.pageURL = placeholder.pageURL
                 m.pageTitle = placeholder.pageTitle
                 m.streamID = placeholder.streamID
+                m.masterURL = placeholder.url
                 out.append(m)
             }
             if out.isEmpty {
