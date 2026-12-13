@@ -189,6 +189,12 @@ private struct BrowserScreen: View {
                 onLibrary: onLibrary
             )
 
+            // Playing web video: slim bar with download + "open in the custom player" (see WebPlayerBridge.swift).
+            if !tab.isHome && !editingAddress && tab.isVideoPlaying && !tab.mediaBarHidden {
+                MediaPlayingBar(tab: tab)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             if !tab.isHome {
                 AddressBar(
                     tab: tab,
@@ -210,5 +216,13 @@ private struct BrowserScreen: View {
         }
         .animation(Motion.standard, value: tab.isHome)
         .animation(Motion.standard, value: editingAddress)
+        .animation(Motion.standard, value: tab.isVideoPlaying)
+        .animation(Motion.standard, value: tab.mediaBarHidden)
+        .fullScreenCover(item: $tab.playRequest) { request in
+            MediaPlayerView(url: request.url,
+                            title: request.title,
+                            headers: request.headers,
+                            startAt: request.startAt)
+        }
     }
 }

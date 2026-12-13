@@ -39,12 +39,24 @@ final class MediaPlayerModel: ObservableObject {
     /// Lock screen controls + remembered position (see PlayerExtras.swift).
     private var extras: PlayerExtras?
 
-    init(url: URL) {
-        item = AVPlayerItem(url: url)
+    /// `headers` (Referer / User-Agent / Cookie) are used for web streams so protected CDNs answer like they do to the
+    /// page; `startAt` continues a web video where the page left off.
+    init(url: URL, headers: [String: String] = [:], startAt: Double = 0) {
+        let asset: AVURLAsset
+        if headers.isEmpty {
+            asset = AVURLAsset(url: url)
+        } else {
+            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        }
+        item = AVPlayerItem(asset: asset)
         player = AVPlayer(playerItem: item)
         configureAudioSession()
         observe()
         detectVideo()
+        if startAt > 1 {
+            current = startAt
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+        }
         extras = PlayerExtras(model: self, url: url)
     }
 
@@ -189,6 +201,8 @@ private struct PlayerSurface: UIViewRepresentable {
 
 struct MediaPlayerView: View {
     let url: URL
+    /// Shown instead of the file name (web videos use the page title).
+    private let customTitle: String?
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
@@ -209,9 +223,15 @@ struct MediaPlayerView: View {
 
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
-    init(url: URL) {
+    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0) {
         self.url = url
-        _model = StateObject(wrappedValue: MediaPlayerModel(url: url))
+        self.customTitle = title
+        _model = StateObject(wrappedValue: MediaPlayerModel(url: url, headers: headers, startAt: startAt))
+    }
+
+    private var displayTitle: String {
+        if let t = customTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty { return t }
+        return url.deletingPathExtension().lastPathComponent
     }
 
     var body: some View {
@@ -278,7 +298,7 @@ struct MediaPlayerView: View {
             Image(systemName: "waveform")
                 .font(.system(size: 64, weight: .light))
                 .foregroundColor(Theme.accent)
-            Text(url.deletingPathExtension().lastPathComponent)
+            Text(displayTitle)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundColor(.white.opacity(0.85))
                 .multilineTextAlignment(.center)
@@ -365,7 +385,7 @@ struct MediaPlayerView: View {
             }
             .accessibilityLabel("Close player")
 
-            Text(url.deletingPathExtension().lastPathComponent)
+            Text(displayTitle)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white)
                 .lineLimit(1)
