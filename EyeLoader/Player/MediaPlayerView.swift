@@ -1,14 +1,20 @@
 import SwiftUI
 import AVFoundation
+import UniformTypeIdentifiers
 
-/// Which downloaded files open in the custom player (everything else keeps using Quick Look).
+/// Which downloaded files open in the custom player (only non-media files use Quick Look).
 enum MediaKind {
     private static let playable: Set<String> = [
-        "mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac"
+        "mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac",
+        "mkv", "webm", "avi", "mpg", "mpeg", "3gp", "3g2", "wmv", "flv", "ogv",
+        "ogg", "oga", "opus", "wma", "mka", "amr"
     ]
 
     static func isPlayable(_ url: URL) -> Bool {
-        playable.contains(url.pathExtension.lowercased())
+        let ext = url.pathExtension.lowercased()
+        if playable.contains(ext) { return true }
+        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
+        return type.conforms(to: .audiovisualContent) || type.conforms(to: .movie) || type.conforms(to: .audio)
     }
 }
 
@@ -186,11 +192,20 @@ struct MediaPlayerView: View {
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
+    @StateObject private var volume = SystemVolume()
 
     @State private var controlsVisible = true
     @State private var fillScreen = false
     @State private var rotatedByUser = false
     @State private var hideTask: DispatchWorkItem?
+
+    // Vertical swipe (left half brightness, right half volume)
+    @State private var hud: PlayerHUD?
+    @State private var hudTask: DispatchWorkItem?
+    @State private var dragBase: Float?
+    @State private var dragOrigin: CGFloat = 0
+    @State private var originalBrightness: CGFloat?
+    @State private var brightnessChanged = false
 
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
@@ -218,16 +233,32 @@ struct MediaPlayerView: View {
                 controls
                     .transition(.opacity)
             }
+
+            if let hud {
+                PlayerHUDView(hud: hud)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                           alignment: hud.kind == .brightness ? .leading : .trailing)
+                    .padding(.horizontal, 28)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+
+            VolumeHost(volume: volume)
+                .frame(width: 1, height: 1)
+                .allowsHitTesting(false)
         }
         .statusBarHidden(true)
         .preferredColorScheme(.dark)
         .onAppear {
+            originalBrightness = playerScreen.brightness
             model.play()
             scheduleHide()
         }
         .onDisappear {
             hideTask?.cancel()
+            hudTask?.cancel()
             model.stop()
+            if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
             if rotatedByUser { requestOrientation(.portrait) }
         }
         .onChange(of: model.isPlaying) { playing in
@@ -256,19 +287,28 @@ struct MediaPlayerView: View {
         }
     }
 
-    /// Tap anywhere toggles the controls; double-tap the left / right half skips 10 s.
+    /// Tap toggles the controls, double-tap the left / right half skips 10 s,
+    /// vertical swipe on the left half = brightness, on the right half = volume.
     private var tapLayer: some View {
-        HStack(spacing: 0) {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.skip(by: -10); scheduleHide() }
-                .onTapGesture { toggleControls() }
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.skip(by: 10); scheduleHide() }
-                .onTapGesture { toggleControls() }
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                half(kind: .brightness, height: geo.size.height, skip: -10)
+                half(kind: .volume, height: geo.size.height, skip: 10)
+            }
         }
         .ignoresSafeArea()
+    }
+
+    private func half(kind: PlayerHUD.Kind, height: CGFloat, skip: Double) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { model.skip(by: skip); scheduleHide() }
+            .onTapGesture { toggleControls() }
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in adjust(kind, drag: value, height: height) }
+                    .onEnded { _ in dragBase = nil }
+            )
     }
 
     private var failureView: some View {
@@ -279,9 +319,16 @@ struct MediaPlayerView: View {
             Text("This file can't be played here.")
                 .font(.system(size: 15))
                 .foregroundColor(.white.opacity(0.8))
-            Button("Close") { dismiss() }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.accent)
+            HStack(spacing: 12) {
+                ShareLink(item: url) {
+                    Label("Open in another app", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+                Button("Close") { dismiss() }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accent)
+            }
         }
     }
 
@@ -310,15 +357,15 @@ struct MediaPlayerView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark")
+                Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.white)
                     .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.16)))
+                    .background(Circle().fill(Color.white.opacity(0.14)))
             }
             .accessibilityLabel("Close player")
 
-            Text(url.lastPathComponent)
+            Text(url.deletingPathExtension().lastPathComponent)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundColor(.white)
                 .lineLimit(1)
@@ -329,49 +376,61 @@ struct MediaPlayerView: View {
         .padding(.top, 8)
     }
 
+    private func skipButton(_ symbol: String, label: String, delta: Double) -> some View {
+        Button { model.skip(by: delta); scheduleHide() } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 24))
+                .foregroundColor(.white)
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+        .accessibilityLabel(label)
+    }
+
     private var centerButtons: some View {
-        HStack(spacing: 44) {
-            Button { model.skip(by: -10); scheduleHide() } label: {
-                Image(systemName: "gobackward.10").font(.system(size: 30))
-            }
-            .accessibilityLabel("Back 10 seconds")
+        HStack(spacing: 36) {
+            skipButton("gobackward.10", label: "Back 10 seconds", delta: -10)
 
             Button { model.toggle() } label: {
-                Image(systemName: model.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 68))
+                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 30, weight: .semibold))
+                    .foregroundColor(.white)
+                    .frame(width: 74, height: 74)
+                    .background(Circle().fill(Theme.accent.opacity(0.9)))
             }
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
 
-            Button { model.skip(by: 10); scheduleHide() } label: {
-                Image(systemName: "goforward.10").font(.system(size: 30))
-            }
-            .accessibilityLabel("Forward 10 seconds")
+            skipButton("goforward.10", label: "Forward 10 seconds", delta: 10)
         }
-        .foregroundColor(.white)
     }
 
     private var bottomBar: some View {
-        VStack(spacing: 6) {
-            Slider(
-                value: Binding(get: { model.current }, set: { model.current = $0 }),
-                in: 0...max(model.duration, 1)
-            ) { editing in
-                if editing {
-                    model.beginScrub()
-                    hideTask?.cancel()
-                } else {
-                    model.endScrub()
-                    scheduleHide()
-                }
-            }
-            .tint(Theme.accent)
-
-            HStack(spacing: 14) {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
                 Text(Self.clock(model.current))
-                Text("/").foregroundColor(.white.opacity(0.4))
-                Text(Self.clock(model.duration))
-                Spacer()
+                    .frame(minWidth: 44, alignment: .leading)
 
+                Slider(
+                    value: Binding(get: { model.current }, set: { model.current = $0 }),
+                    in: 0...max(model.duration, 1)
+                ) { editing in
+                    if editing {
+                        model.beginScrub()
+                        hideTask?.cancel()
+                    } else {
+                        model.endScrub()
+                        scheduleHide()
+                    }
+                }
+                .tint(Theme.accent)
+
+                Text(Self.clock(model.duration))
+                    .frame(minWidth: 44, alignment: .trailing)
+            }
+            .font(.system(size: 12, weight: .medium).monospacedDigit())
+            .foregroundColor(.white)
+
+            HStack(spacing: 18) {
                 Menu {
                     ForEach(Self.speeds, id: \.self) { value in
                         Button {
@@ -388,15 +447,18 @@ struct MediaPlayerView: View {
                 } label: {
                     Text(Self.rateLabel(model.rate))
                         .font(.system(size: 13, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(Capsule().fill(Color.white.opacity(0.14)))
                 }
                 .accessibilityLabel("Playback speed")
 
+                Spacer()
+
                 if model.hasVideo {
                     Button { rotate() } label: {
-                        Image(systemName: "rotate.right").font(.system(size: 18))
+                        Image(systemName: "rotate.right").font(.system(size: 19))
                     }
                     .accessibilityLabel("Rotate")
 
@@ -407,12 +469,11 @@ struct MediaPlayerView: View {
                         Image(systemName: fillScreen
                               ? "arrow.down.right.and.arrow.up.left"
                               : "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 18))
+                            .font(.system(size: 19))
                     }
                     .accessibilityLabel("Fullscreen")
                 }
             }
-            .font(.system(size: 13, weight: .medium).monospacedDigit())
             .foregroundColor(.white)
         }
         .padding(.horizontal, 20)
@@ -438,6 +499,48 @@ struct MediaPlayerView: View {
         }
         hideTask = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: work)
+    }
+
+    // MARK: Brightness / volume swipe
+
+    private var playerScreen: UIScreen {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })?.screen ?? UIScreen.main
+    }
+
+    private func adjust(_ kind: PlayerHUD.Kind, drag: DragGesture.Value, height: CGFloat) {
+        let t = drag.translation
+        if dragBase == nil {
+            // Only a mostly vertical swipe counts; horizontal drags are ignored.
+            guard abs(t.height) > abs(t.width) else { return }
+            dragBase = kind == .brightness ? Float(playerScreen.brightness) : volume.level
+            dragOrigin = t.height
+        }
+        let delta = Float(-(t.height - dragOrigin) / max(height * 0.55, 1))
+        let value = min(max((dragBase ?? 0) + delta, 0), 1)
+        switch kind {
+        case .brightness:
+            brightnessChanged = true
+            playerScreen.brightness = CGFloat(value)
+        case .volume:
+            volume.set(value)
+        }
+        showHUD(kind, value: value)
+    }
+
+    private func showHUD(_ kind: PlayerHUD.Kind, value: Float) {
+        hudTask?.cancel()
+        if hud == nil {
+            withAnimation(Motion.standard) { hud = PlayerHUD(kind: kind, value: value) }
+        } else {
+            hud = PlayerHUD(kind: kind, value: value)
+        }
+        let work = DispatchWorkItem {
+            withAnimation(Motion.standard) { hud = nil }
+        }
+        hudTask = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
     private func rotate() {
