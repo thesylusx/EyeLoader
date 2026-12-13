@@ -2,7 +2,20 @@ import SwiftUI
 import Combine
 import WebKit
 
+/// What is saved per tab so the session survives an app termination (URLs / titles / order / active tab only).
+private struct SavedTab: Codable {
+    var url: URL?
+    var title: String
+}
+
+private struct SavedSession: Codable {
+    var tabs: [SavedTab]
+    var activeIndex: Int
+}
+
 final class BrowserManager: ObservableObject {
+    private static let sessionKey = "eyeloader.tabs.session"
+
     @Published private(set) var tabs: [BrowserTab] = []
     @Published var activeTabID: UUID?
     /// A tapped .user.js link that waits for the install prompt (shown by RootView).
@@ -51,17 +64,19 @@ final class BrowserManager: ObservableObject {
             if !active, let previous = previous { self.activeTabID = previous }
         }
 
-        newTab()
+        // Tabs from the last run come back first; the saving pipeline starts only afterwards.
+        if !restoreSession() {
+            newTab()
+        }
+        observeSession()
     }
 
     var activeTab: BrowserTab? {
         tabs.first { $0.id == activeTabID }
     }
 
-    /// `parent` = the tab that opened this one (popup / target=_blank). Back on its first page closes it
-    /// and returns to the parent.
-    @discardableResult
-    func newTab(url: URL? = nil, parent: BrowserTab? = nil) -> BrowserTab {
+    /// Creates a fully wired tab and appends it. Does not select it or load anything.
+    private func makeTab(parent: BrowserTab?) -> BrowserTab {
         let tab = BrowserTab()
         tab.parentID = parent?.id
         UserScriptBridge.shared.attach(to: tab.webView)
@@ -82,6 +97,14 @@ final class BrowserManager: ObservableObject {
             self?.pendingUserScriptURL = url
         }
         tabs.append(tab)
+        return tab
+    }
+
+    /// `parent` = the tab that opened this one (popup / target=_blank). Back on its first page closes it
+    /// and returns to the parent.
+    @discardableResult
+    func newTab(url: URL? = nil, parent: BrowserTab? = nil) -> BrowserTab {
+        let tab = makeTab(parent: parent)
         activeTabID = tab.id
         if let url = url {
             tab.load(url)
@@ -90,7 +113,10 @@ final class BrowserManager: ObservableObject {
     }
 
     func select(_ tab: BrowserTab) {
+        let changed = activeTabID != tab.id
         activeTabID = tab.id
+        // A restored tab loads its page the first time it is switched to.
+        if changed { tab.resumeRestoredIfNeeded() }
     }
 
     func closeTab(_ tab: BrowserTab) {
@@ -111,6 +137,7 @@ final class BrowserManager: ObservableObject {
             } else {
                 activeTabID = tabs[min(index, tabs.count - 1)].id
             }
+            activeTab?.resumeRestoredIfNeeded()
         }
     }
 
@@ -121,5 +148,62 @@ final class BrowserManager: ObservableObject {
         }
         tabs.removeAll()
         newTab()
+    }
+
+    // MARK: Tab persistence
+
+    /// Rebuilds the saved tabs (order, titles, URLs). Pages are not loaded: the active tab opens on the clean
+    /// start page (its page is one back-tap away), other tabs load when they are first switched to.
+    private func restoreSession() -> Bool {
+        guard let saved = Persistence.load(SavedSession.self, key: Self.sessionKey),
+              !saved.tabs.isEmpty else { return false }
+        let active = min(max(saved.activeIndex, 0), saved.tabs.count - 1)
+        for (index, item) in saved.tabs.enumerated() {
+            let tab = makeTab(parent: nil)
+            if let url = item.url {
+                tab.restore(url: url, title: item.title, startOnHome: index == active)
+            }
+            if index == active { activeTabID = tab.id }
+        }
+        return true
+    }
+
+    func saveSession() {
+        let items = tabs.map { tab -> SavedTab in
+            let scheme = tab.url?.scheme?.lowercased() ?? ""
+            let url = ["http", "https"].contains(scheme) ? tab.url : nil
+            return SavedTab(url: url, title: tab.title)
+        }
+        let index = tabs.firstIndex(where: { $0.id == activeTabID }) ?? 0
+        Persistence.save(SavedSession(tabs: items, activeIndex: index), key: Self.sessionKey)
+    }
+
+    /// Saves (debounced) whenever tabs, their URLs / titles or the active tab change, and right away when the
+    /// app leaves the foreground so a termination from the app switcher loses nothing.
+    private func observeSession() {
+        let tabChanges = $tabs
+            .map { tabs -> AnyPublisher<Void, Never> in
+                Publishers.MergeMany(tabs.map { tab in
+                    tab.$url.map { _ in () }
+                        .merge(with: tab.$title.map { _ in () })
+                        .eraseToAnyPublisher()
+                })
+                .eraseToAnyPublisher()
+            }
+            .switchToLatest()
+
+        Publishers.Merge3(
+            $tabs.map { _ in () },
+            $activeTabID.map { _ in () },
+            tabChanges
+        )
+        .debounce(for: .milliseconds(800), scheduler: DispatchQueue.main)
+        .sink { [weak self] in self?.saveSession() }
+        .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification))
+            .sink { [weak self] _ in self?.saveSession() }
+            .store(in: &cancellables)
     }
 }
