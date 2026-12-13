@@ -1,20 +1,28 @@
 import SwiftUI
 
 /// Bottom sheet from the address-bar button: lists the video / audio found on the page with quality labels.
-/// When the page plays several HLS streams (the real video plus short ad clips), each stream gets its own section
-/// with its length, longest first, so the right one can be picked.
+/// The playing / main video comes first (highest quality on top), identical clips are merged and short previews are
+/// marked and put last. When the page plays several HLS streams (the real video plus short ad clips), each stream
+/// gets its own section with its length so the right one can be picked.
 struct MediaSheet: View {
     @ObservedObject var detector: MediaDetector
     @Environment(\.dismiss) private var dismiss
 
+    /// Identical files merged into one entry.
+    private var uniqueItems: [DetectedMedia] {
+        MediaRanking.unique(detector.items)
+    }
+
+    private var previews: Set<UUID> {
+        MediaRanking.previewIDs(in: uniqueItems)
+    }
+
     private var videos: [DetectedMedia] {
-        detector.items
-            .filter { !$0.isAudio }
-            .sorted { ($0.sortHeight, $0.bandwidth) > ($1.sortHeight, $1.bandwidth) }
+        MediaRanking.sortedVideos(uniqueItems.filter { !$0.isAudio }, previews: previews)
     }
 
     private var audios: [DetectedMedia] {
-        detector.items.filter { $0.isAudio }
+        uniqueItems.filter { $0.isAudio }
     }
 
     private var groups: [MediaStreamGroup] {
@@ -58,13 +66,13 @@ struct MediaSheet: View {
                 }
                 if multiStream {
                     Section {
-                        Text("\(groups.count) streams found on this page. A short clip is usually an ad: pick the stream with the full length, then a quality.")
+                        Text("\(groups.count) streams found on this page. A short clip is usually an ad or preview: pick the playing stream or the one with the full length, then a quality.")
                             .font(.footnote)
                             .foregroundColor(.secondary)
                     }
                     ForEach(groups) { group in
                         Section {
-                            ForEach(group.items) { item in row(item) }
+                            ForEach(group.items) { item in row(item, showTag: false) }
                         } header: {
                             streamHeader(group)
                         }
@@ -116,7 +124,7 @@ struct MediaSheet: View {
     }
 
     @ViewBuilder
-    private func row(_ item: DetectedMedia) -> some View {
+    private func row(_ item: DetectedMedia, showTag: Bool = true) -> some View {
         Button {
             detector.download(item)
             dismiss()
@@ -134,6 +142,17 @@ struct MediaSheet: View {
                         .font(.footnote)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
+                    if showTag, !item.isAudio {
+                        if previews.contains(item.id) {
+                            Text("Short preview · probably not the main video")
+                                .font(.caption)
+                                .foregroundColor(.orange)
+                        } else if item.isPlaying {
+                            Text("Playing now")
+                                .font(.caption)
+                                .foregroundColor(Theme.accent)
+                        }
+                    }
                     if let note = item.note {
                         Text(note)
                             .font(.caption)
