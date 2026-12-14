@@ -75,6 +75,14 @@ struct BrowserMenuSheet: View {
                     tile("Clear Data", "trash", destructive: true) { confirmClear = true }
 
                     tile("Site", "slider.horizontal.3", enabled: pageURL != nil) { showSite = true }
+                    tile("PDF", "doc.richtext", enabled: pageURL != nil) {
+                        PageTools.savePDF(tab: tab)
+                        dismiss()
+                    }
+                    tile("Screenshot", "camera.viewfinder", enabled: pageURL != nil) {
+                        PageTools.saveScreenshot(tab: tab)
+                        dismiss()
+                    }
                 }
 
                 if !scriptCommands.isEmpty {
