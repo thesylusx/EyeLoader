@@ -5,6 +5,8 @@ import UIKit
 /// reachable with the thumb. Settings now live in the browser menu.
 /// When the page has downloadable video / audio, a download button appears next to the field.
 /// While typing, matching bookmarks and history pages are listed above the field (`AddressSuggestions.swift`).
+/// Not typing: swipe the field right-to-left = previous tab, left-to-right = new tab; long-press the address text =
+/// Copy Link / Share / Paste & Go.
 struct AddressBar: View {
     @ObservedObject var tab: BrowserTab
     /// true while the field is focused; the screen hides the bottom bar then.
@@ -14,6 +16,7 @@ struct AddressBar: View {
     @EnvironmentObject private var themeManager: ThemeManager
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @EnvironmentObject private var browser: BrowserManager
     @State private var text = ""
     /// The address that was put into the field when it got focus; no suggestions until the text differs from it.
     @State private var prefill = ""
@@ -125,6 +128,16 @@ struct AddressBar: View {
                 .font(.system(size: 16))
                 .foregroundColor(Theme.textPrimary)
                 .tint(Theme.accent)
+                // Not typing: a plain layer on top takes tap (start typing) and long-press (menu) itself.
+                .allowsHitTesting(focused)
+                .overlay {
+                    if !focused {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { focused = true }
+                            .contextMenu { addressMenu }
+                    }
+                }
 
             if focused {
                 if !text.isEmpty {
@@ -147,6 +160,31 @@ struct AddressBar: View {
         .frame(height: 40)
         .background(Capsule().fill(Theme.surface))
         .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 28)
+                .onEnded { value in handleSwipe(value.translation) }
+        )
+    }
+
+    /// Long-press menu of the address text.
+    @ViewBuilder
+    private var addressMenu: some View {
+        if !tab.isHome, let url = tab.url {
+            Button {
+                UIPasteboard.general.string = url.absoluteString
+                DownloadManager.shared.showToast("Link copied")
+            } label: {
+                Label("Copy Link", systemImage: "doc.on.doc")
+            }
+            ShareLink(item: url) {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+        }
+        if UIPasteboard.general.hasStrings {
+            Button { pasteAndGo() } label: {
+                Label("Paste & Go", systemImage: "doc.on.clipboard")
+            }
+        }
     }
 
     private var leadingIcon: String {
@@ -176,5 +214,24 @@ struct AddressBar: View {
     private func open(_ url: URL) {
         focused = false
         tab.load(url)
+    }
+
+    private func pasteAndGo() {
+        guard let pasted = UIPasteboard.general.string,
+              let url = URLResolver.resolve(pasted) else { return }
+        tab.load(url)
+    }
+
+    /// Right-to-left swipe = previous tab, left-to-right = new tab (only while not typing, mostly horizontal).
+    private func handleSwipe(_ move: CGSize) {
+        guard !focused, abs(move.width) > 60, abs(move.width) > abs(move.height) * 2 else { return }
+        if move.width < 0 {
+            if browser.selectPreviousTab() {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        } else {
+            browser.newTab()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
 }

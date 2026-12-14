@@ -1,7 +1,9 @@
 import SwiftUI
+import UIKit
 
 /// Floating bottom navigation pill: back, forward, home, downloads, tabs, menu.
 /// While something downloads, a small live strip (count, percent, speed, time left) sits right above the pill.
+/// Tabs button: tap = tab overview, long-press = new tab.
 struct BrowserBottomBar: View {
     @ObservedObject var tab: BrowserTab
     @EnvironmentObject private var browser: BrowserManager
@@ -56,19 +58,22 @@ struct BrowserBottomBar: View {
     }
 
     private var tabsButton: some View {
-        Button(action: onTabs) {
-            Text("\(browser.tabs.count)")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundColor(Theme.textPrimary)
-                .frame(width: 24, height: 24)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .stroke(Theme.textPrimary, lineWidth: 1.8)
-                )
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Tabs")
+        Text("\(browser.tabs.count)")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(Theme.textPrimary)
+            .frame(width: 24, height: 24)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(Theme.textPrimary, lineWidth: 1.8)
+            )
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTabs)
+            .onLongPressGesture(minimumDuration: 0.4) {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                browser.newTab()
+            }
+            .accessibilityLabel("Tabs")
+            .accessibilityAddTraits(.isButton)
     }
 }
