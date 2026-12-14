@@ -262,6 +262,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
         if BrowserSettings.detectMedia { controller.addUserScript(MediaDetector.script) }
         if WebPlayerHook.isEnabled { controller.addUserScript(WebPlayerHook.script) }
+        // Remembers the image under the finger for the long-press menu (see LinkMenu.swift).
+        controller.addUserScript(LinkMenuHook.script)
         if forceDark { controller.addUserScript(Self.darkScript) }
         userScripts.forEach { controller.addUserScript($0) }
     }
