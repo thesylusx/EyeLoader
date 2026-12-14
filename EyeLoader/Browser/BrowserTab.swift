@@ -68,6 +68,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     var parentID: UUID?
     /// A page download was handed to WebKit from this tab: do not stop its web view when the tab closes.
     var handedOffDownload = false
+    /// Pop-up guard override of the site being loaded (see SiteSettings.swift); nil = follow Settings.
+    var siteOverridePopup: Bool?
 
     var onVisit: ((String, URL) -> Void)?
     var onOpenInNewTab: ((URLRequest) -> Void)?
@@ -82,6 +84,17 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     private var appliedCleanup = false
     /// Page of a tab restored after a relaunch; loaded lazily (see `resumeRestoredIfNeeded`).
     private var pendingRestoreURL: URL?
+
+    /// Pop-up guard wanted for the next page: the site's own setting, else Settings > Ad Blocking.
+    private var popupGuardWanted: Bool { siteOverridePopup ?? BrowserSettings.blockPopups }
+
+    /// Rebuilds the page scripts when the pop-up guard / banner cleanup wanted for the next page differs from the
+    /// ones the web view holds (Settings switch or per-site override).
+    func refreshScriptsIfNeeded() {
+        if appliedPopupGuard != popupGuardWanted || appliedCleanup != BrowserSettings.hideBanners {
+            rebuildScripts()
+        }
+    }
 
     private static let darkCSS = "html{filter:invert(1) hue-rotate(180deg)!important;background:#fff!important}img,picture,video,canvas{filter:invert(1) hue-rotate(180deg)!important}"
     private static let darkSource = "(function(){var id='__eyeloader_dark';if(document.getElementById(id))return;var s=document.createElement('style');s.id=id;s.textContent='\(BrowserTab.darkCSS)';(document.head||document.documentElement).appendChild(s);})();"
@@ -230,6 +243,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Switches between mobile and desktop site and reloads the page so the change shows.
     func toggleDesktopMode() {
         desktopMode.toggle()
+        // A site with its own desktop setting follows the button (otherwise the button would do nothing there).
+        if let host = url?.host { SiteSettingsStore.shared.noteDesktopToggle(host: host, desktop: desktopMode) }
         if !isHome && url != nil { reload() }
     }
 
@@ -256,7 +271,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     private func rebuildScripts() {
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        appliedPopupGuard = BrowserSettings.blockPopups
+        appliedPopupGuard = popupGuardWanted
         appliedCleanup = BrowserSettings.hideBanners
         if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
@@ -314,10 +329,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         errorMessage = nil
-        // Settings > Privacy & Data switches apply from the next page load, also in tabs that are already open.
-        if appliedPopupGuard != BrowserSettings.blockPopups || appliedCleanup != BrowserSettings.hideBanners {
-            rebuildScripts()
-        }
+        // Settings > Privacy & Data switches (and the site's own pop-up setting) apply from the next page load,
+        // also in tabs that are already open.
+        refreshScriptsIfNeeded()
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -326,6 +340,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         // A new page: forget the media of the previous one.
         detector.reset()
         resetPlayerState()
+        // Per-site page zoom (back to 100% on sites without one).
+        applySitePageZoom()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -359,7 +375,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// case is blocked. Redirects of the page itself (link shorteners with a countdown, sign-in callbacks, payment
     /// returns) and anything to sign-in / payment / share sites are never touched.
     private func isAdFrameRedirect(_ action: WKNavigationAction) -> Bool {
-        guard BrowserSettings.blockPopups,
+        guard popupGuardWanted,
               action.navigationType == .other,
               action.targetFrame?.isMainFrame == true,
               !action.sourceFrame.isMainFrame,
@@ -371,12 +387,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         return !PageGuard.isTrusted(target)
     }
 
-    /// Preferences variant: also sets mobile / desktop content mode for every navigation of this tab.
+    /// Preferences variant: also sets mobile / desktop content mode (and per-site JavaScript / pop-up guard,
+    /// see SiteSettings.swift) for every navigation of this tab.
     func webView(_ webView: WKWebView,
                  decidePolicyFor navigationAction: WKNavigationAction,
                  preferences: WKWebpagePreferences,
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
-        preferences.preferredContentMode = desktopMode ? .desktop : .mobile
+        applySiteSettings(to: preferences, for: navigationAction)
 
         if let target = navigationAction.request.url,
            let scheme = target.scheme?.lowercased(),

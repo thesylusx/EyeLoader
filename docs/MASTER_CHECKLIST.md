@@ -4,7 +4,8 @@ Updated: 2026-12-14. Tags: `[DONE]` / `[PENDING]` / `[DROPPED]`. Owner rules: re
 
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
-- [PENDING] Per-site settings page (desktop mode, text zoom, JS on/off, pop-up guard on/off)
+- [DONE, not built] Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset
+- [PENDING] Overview list of all customised sites in Settings
 
 ## B. Browser
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
@@ -38,4 +39,4 @@ Updated: 2026-12-14. Tags: `[DONE]` / `[PENDING]` / `[DROPPED]`. Owner rules: re
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Per-site settings  2. Page tools  3. Start page suggestions  4. Backup, Downloads extras, player extras, HLS merge, mkv / webm
+Combined build now -> 1. Page tools  2. Start page suggestions  3. Backup, Downloads extras, player extras, HLS merge, mkv / webm

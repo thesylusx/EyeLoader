@@ -1,0 +1,83 @@
+import SwiftUI
+import WebKit
+
+/// Settings that belong to one website (and its subdomains), set from menu > Site.
+/// nil = follow the global / tab setting.
+struct SiteSettings: Codable, Equatable {
+    /// true / false = always desktop / mobile site, nil = follow the Desktop button and Settings > General.
+    var desktop: Bool?
+    /// Page zoom in percent (50...300); nil = 100.
+    var zoom: Int?
+    /// false = page JavaScript off on this site; nil = on.
+    var javaScript: Bool?
+    /// true / false = pop-up guard always on / off here; nil = follow Settings > Ad Blocking.
+    var popupGuard: Bool?
+
+    var isEmpty: Bool { desktop == nil && zoom == nil && javaScript == nil && popupGuard == nil }
+}
+
+/// Saved per-site settings, keyed by the site's registrable domain (m.example.com and www.example.com share
+/// the settings of example.com). Ad blocking per site uses the "Allowed sites" list of Settings > Ad Blocking.
+final class SiteSettingsStore: ObservableObject {
+    static let shared = SiteSettingsStore()
+    private static let key = "eyeloader.siteSettings"
+
+    @Published private(set) var sites: [String: SiteSettings]
+
+    private init() {
+        sites = Persistence.load([String: SiteSettings].self, key: Self.key) ?? [:]
+    }
+
+    func settings(for host: String) -> SiteSettings? {
+        sites[PageGuard.site(host)]
+    }
+
+    func update(host: String, _ change: (inout SiteSettings) -> Void) {
+        let key = PageGuard.site(host)
+        var value = sites[key] ?? SiteSettings()
+        change(&value)
+        sites[key] = value.isEmpty ? nil : value
+        Persistence.save(sites, key: Self.key)
+    }
+
+    func reset(host: String) {
+        let key = PageGuard.site(host)
+        guard sites[key] != nil else { return }
+        sites[key] = nil
+        Persistence.save(sites, key: Self.key)
+    }
+
+    /// The menu's Desktop button was used on a site that has its own desktop setting: keep them in step.
+    func noteDesktopToggle(host: String, desktop: Bool) {
+        let key = PageGuard.site(host)
+        guard var value = sites[key], value.desktop != nil else { return }
+        value.desktop = desktop
+        sites[key] = value
+        Persistence.save(sites, key: Self.key)
+    }
+}
+
+extension BrowserTab {
+    /// Called for every navigation decision: sets desktop / mobile content mode and page JavaScript, and the
+    /// pop-up guard for the page about to load (main-frame navigations only; frames inside a page follow it).
+    func applySiteSettings(to preferences: WKWebpagePreferences, for action: WKNavigationAction) {
+        var desktop = desktopMode
+        let isMain = action.targetFrame?.isMainFrame ?? true
+        if isMain, let host = action.request.url?.host {
+            let site = SiteSettingsStore.shared.settings(for: host)
+            if let wanted = site?.desktop { desktop = wanted }
+            preferences.allowsContentJavaScript = site?.javaScript ?? true
+            siteOverridePopup = site?.popupGuard
+            refreshScriptsIfNeeded()
+        }
+        preferences.preferredContentMode = desktop ? .desktop : .mobile
+    }
+
+    /// Page zoom of the current page's site (100% when it has none). Called when a page commits and from the sheet.
+    func applySitePageZoom() {
+        guard let host = webView.url?.host ?? url?.host else { return }
+        let percent = SiteSettingsStore.shared.settings(for: host)?.zoom ?? 100
+        let value = CGFloat(percent) / 100
+        if abs(webView.pageZoom - value) > 0.001 { webView.pageZoom = value }
+    }
+}

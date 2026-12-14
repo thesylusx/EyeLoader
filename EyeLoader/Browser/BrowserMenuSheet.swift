@@ -17,6 +17,7 @@ struct BrowserMenuSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var confirmClear = false
+    @State private var showSite = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
 
@@ -72,6 +73,8 @@ struct BrowserMenuSheet: View {
                     }
                     tile("Settings", "gearshape") { onSettings() }
                     tile("Clear Data", "trash", destructive: true) { confirmClear = true }
+
+                    tile("Site", "slider.horizontal.3", enabled: pageURL != nil) { showSite = true }
                 }
 
                 if !scriptCommands.isEmpty {
@@ -83,6 +86,9 @@ struct BrowserMenuSheet: View {
             .padding(.bottom, 16)
         }
         .background(Theme.background.ignoresSafeArea())
+        .sheet(isPresented: $showSite) {
+            SiteSettingsSheet(tab: tab)
+        }
         .confirmationDialog("Clear browsing data", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) {
                 history.clear()
