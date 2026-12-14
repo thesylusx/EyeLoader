@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ = DownloadManager.shared
         // Watches download status changes to post local notifications (also while running in the background).
         DownloadNotifier.shared.start()
+        // Resumes downloads that failed because of a network drop once the connection is back.
+        NetworkAutoResume.shared.start()
         return true
     }
 

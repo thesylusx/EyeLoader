@@ -1,6 +1,8 @@
 import SwiftUI
 
 /// New-tab / home page: calm minimal layout — small wordmark, one soft search bar, quiet quick links, favicon shortcut grid.
+/// While typing in the search bar, matching bookmarks and history pages are listed under it (same engine as the
+/// address bar, see `AddressSuggestions.swift`).
 struct StartPageView: View {
     @ObservedObject var tab: BrowserTab
     var onThemeLongPress: () -> Void
@@ -10,6 +12,8 @@ struct StartPageView: View {
     @EnvironmentObject private var browser: BrowserManager
     @EnvironmentObject private var shortcuts: ShortcutStore
     @EnvironmentObject private var wallpaper: WallpaperStore
+    @EnvironmentObject private var history: HistoryStore
+    @EnvironmentObject private var bookmarks: BookmarkStore
 
     @State private var query = ""
     @State private var showAdd = false
@@ -23,13 +27,29 @@ struct StartPageView: View {
     private var primary: Color { onImage ? Color.white : Theme.textPrimary }
     private var secondary: Color { onImage ? Color.white.opacity(0.75) : Theme.textSecondary }
 
+    /// Bookmarks + history matching the typed text (empty when nothing is typed).
+    private var suggestions: [AddressSuggestion] {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard focused, !text.isEmpty else { return [] }
+        return AddressSuggestionEngine.suggestions(
+            for: text,
+            bookmarks: bookmarks.items,
+            history: history.entries
+        )
+    }
+
     var body: some View {
         GeometryReader { geo in
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 28) {
                     topRow
                     Color.clear.frame(height: max(0, geo.size.height * 0.10))
-                    searchField
+                    VStack(spacing: 10) {
+                        searchField
+                        if !suggestions.isEmpty {
+                            suggestionCard
+                        }
+                    }
                     quickLinks
                     shortcutGrid
                         .padding(.top, 8)
@@ -39,6 +59,7 @@ struct StartPageView: View {
                 .padding(.bottom, 32)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .background(HeroBackground())
         .alert("Add Shortcut", isPresented: $showAdd) {
@@ -101,6 +122,19 @@ struct StartPageView: View {
         .background(Capsule().fill(Theme.surface))
         .overlay(Capsule().stroke(focused ? Theme.accent : Theme.surfaceStroke, lineWidth: focused ? 1.5 : 1))
         .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
+    }
+
+    /// Rounded card with the suggestion rows under the search bar.
+    private var suggestionCard: some View {
+        AddressSuggestionList(
+            items: suggestions,
+            onOpen: { url in open(url) },
+            onFill: { url in query = url.absoluteString }
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+        .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
+        .transition(.opacity)
     }
 
     private var quickLinks: some View {
@@ -192,6 +226,13 @@ struct StartPageView: View {
     private func go() {
         focused = false
         guard let url = URLResolver.resolve(query) else { return }
+        query = ""
+        tab.load(url)
+    }
+
+    /// Tap on a suggestion: close the keyboard and open the page.
+    private func open(_ url: URL) {
+        focused = false
         query = ""
         tab.load(url)
     }
