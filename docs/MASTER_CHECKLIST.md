@@ -10,7 +10,7 @@ Updated: 2026-12-14. Tags: `[DONE]` / `[PENDING]` / `[DROPPED]`. Owner rules: re
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
 - [DONE] Userscripts engine v2 (GM_ bridge), pop-up / ad-redirect guard, banner cleanup
 - [DONE] Cleaner start page + toggles, tab restore
-- [PENDING] Link long-press menu (Open in new tab, Download link, Copy link, Save image)
+- [DONE, not built] Link long-press menu (fff0437): Open in New Tab, Download Link, Copy Link, Download Image
 - [PENDING] Page tools: save as PDF / screenshot
 - [PENDING] Start page search suggestions
 - [PENDING] Backup / restore (JSON via Files)
@@ -38,4 +38,4 @@ Updated: 2026-12-14. Tags: `[DONE]` / `[PENDING]` / `[DROPPED]`. Owner rules: re
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Long-press menu  2. Per-site settings  3. Page tools  4. Start page suggestions  5. Backup, Downloads extras, player extras, HLS merge, mkv / webm
+1. Per-site settings  2. Page tools  3. Start page suggestions  4. Backup, Downloads extras, player extras, HLS merge, mkv / webm
