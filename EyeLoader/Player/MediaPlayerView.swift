@@ -203,6 +203,9 @@ struct MediaPlayerView: View {
     let url: URL
     /// Shown instead of the file name (web videos use the page title).
     private let customTitle: String?
+    /// Called once when the player goes away with the last position and whether it was playing
+    /// (web videos use it to continue the page's own video at the same time).
+    private let onClose: ((Double, Bool) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
@@ -223,9 +226,11 @@ struct MediaPlayerView: View {
 
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
-    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0) {
+    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
+         onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
         self.customTitle = title
+        self.onClose = onClose
         _model = StateObject(wrappedValue: MediaPlayerModel(url: url, headers: headers, startAt: startAt))
     }
 
@@ -277,6 +282,10 @@ struct MediaPlayerView: View {
         .onDisappear {
             hideTask?.cancel()
             hudTask?.cancel()
+            // Report the last position before the player goes quiet (page video continues from here).
+            let seconds = model.player.currentTime().seconds
+            let last = seconds.isFinite ? max(0, seconds) : model.current
+            onClose?(model.failed ? -1 : last, model.isPlaying && !model.failed)
             model.stop()
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
             if rotatedByUser { requestOrientation(.portrait) }

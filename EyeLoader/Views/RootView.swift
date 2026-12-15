@@ -15,6 +15,8 @@ struct RootView: View {
     @State private var showLibrary = false
     @State private var showMenu = false
     @State private var libraryStart: LibraryTab = .bookmarks
+    /// Tab that was in front before the last tab switch (its custom player request must not outlive the switch).
+    @State private var lastActiveTab: BrowserTab?
 
     private var clipboardAlertBinding: Binding<Bool> {
         Binding(
@@ -53,6 +55,15 @@ struct RootView: View {
             }
         }
         .animation(Motion.standard, value: browser.activeTabID)
+        .onChange(of: browser.activeTabID) { _ in
+            // The custom player belongs to its tab: leaving the tab must not leave a pending request that
+            // re-opens a detached player later, and the page video there is released (stays paused).
+            if let old = lastActiveTab, old !== browser.activeTab, old.playRequest != nil {
+                old.playRequest = nil
+                old.resumeInlineVideo(at: -1, playing: false)
+            }
+            lastActiveTab = browser.activeTab
+        }
         .alert("Install userscript?",
                isPresented: scriptAlertBinding,
                presenting: browser.pendingUserScriptURL) { url in
@@ -139,6 +150,7 @@ struct RootView: View {
             Text(url.absoluteString)
         }
         .onAppear {
+            lastActiveTab = browser.activeTab
             downloads.checkClipboard()
             flights.prime(downloads.items.map { $0.id })
         }
@@ -172,6 +184,7 @@ struct RootView: View {
 /// One tab's screen. Web content on top, then (bottom-up) address bar and the bottom bar for thumb reach.
 private struct BrowserScreen: View {
     @ObservedObject var tab: BrowserTab
+    @EnvironmentObject private var browser: BrowserManager
     let onThemeLongPress: () -> Void
     let onSettings: () -> Void
     let onLibrary: (LibraryTab) -> Void
@@ -218,11 +231,22 @@ private struct BrowserScreen: View {
         .animation(Motion.standard, value: editingAddress)
         .animation(Motion.standard, value: tab.isVideoPlaying)
         .animation(Motion.standard, value: tab.mediaBarHidden)
+        // One player: while the custom player is up, the page's own video is held paused (no second audio,
+        // no native presentation on top).
+        .onChange(of: tab.playRequest != nil) { open in
+            if open { tab.suspendInlineVideoForCustomPlayer() }
+        }
         .fullScreenCover(item: $tab.playRequest) { request in
             MediaPlayerView(url: request.url,
                             title: request.title,
                             headers: request.headers,
-                            startAt: request.startAt)
+                            startAt: request.startAt,
+                            onClose: { seconds, playing in
+                                // Same stream, same position: the page video continues where the player stopped
+                                // (only in the tab in front, a background tab stays quiet).
+                                tab.resumeInlineVideo(at: seconds,
+                                                      playing: playing && browser.activeTab === tab)
+                            })
         }
     }
 }
