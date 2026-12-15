@@ -12,10 +12,10 @@ struct StreamPlayRequest: Identifiable {
 
 // MARK: - Page script
 
-/// Runs in every frame at document start. Intercepts the video fullscreen entry points (page fullscreen buttons,
-/// webkitEnterFullscreen, requestFullscreen on a video or its player box, the native control button) and reports
-/// them to the app, which opens the video in MediaPlayerView. Inline playback itself is never touched. When the app
-/// cannot find a playable address it calls __eyeFallback and the normal fullscreen runs as before.
+/// Runs in every frame at document start. Reports whether a video is playing (for the bar) and handles the bar's
+/// "open in player" button. Page fullscreen (the page's own button, webkitEnterFullscreen, requestFullscreen, the
+/// native control button) is NOT intercepted any more: the page's own video element goes fullscreen and back, so it
+/// stays ONE video with the same stream and quality, exactly like in Safari.
 private let playerHookScript = #"""
 (function () {
   if (window.__eyePlayerHook) return;
@@ -41,19 +41,9 @@ private let playerHookScript = #"""
     var r = v.getBoundingClientRect();
     return r.width >= 120 && r.height >= 70;
   }
-  function pick(el) {
-    if (!el) return null;
-    if (el.tagName === 'VIDEO') return el;
-    if (el === document.documentElement || el === document.body || !el.querySelectorAll) return null;
-    var vs = el.querySelectorAll('video'), best = null;
-    for (var i = 0; i < vs.length; i++) {
-      var v = vs[i];
-      if (!v.paused && !v.ended) return v;
-      if (!best && v.currentTime > 0) best = v;
-    }
-    return best;
-  }
   function take(v, fallback, by) {
+    // Only the bar button hands a video over; page fullscreen always stays with the page's own video.
+    if (by !== 'bar') return false;
     if (!v || Date.now() < (v.__eyeSkip || 0)) return false;
     current = v;
     pending = fallback || null;
@@ -62,12 +52,6 @@ private let playerHookScript = #"""
     post({ kind: 'open', by: by, src: srcOf(v), page: location.href, title: document.title, t: t,
            d: isFinite(v.duration) ? v.duration : 0 });
     return true;
-  }
-  function nativeRun(v, call) {
-    return function () {
-      v.__eyeSkip = Date.now() + 4000;
-      try { call(); } catch (e) {}
-    };
   }
   window.__eyeFallback = function () {
     var f = pending;
@@ -93,44 +77,6 @@ private let playerHookScript = #"""
   window.__eyeOpenPlaying = function () {
     if (current) take(current, null, 'bar');
   };
-
-  var HV = window.HTMLVideoElement && HTMLVideoElement.prototype;
-  if (HV) {
-    ['webkitEnterFullscreen', 'webkitEnterFullScreen'].forEach(function (n) {
-      var orig = HV[n];
-      if (!orig) return;
-      HV[n] = function () {
-        var v = this, a = arguments;
-        if (take(v, nativeRun(v, function () { orig.apply(v, a); }), 'fs')) return;
-        return orig.apply(v, a);
-      };
-    });
-    var origMode = HV.webkitSetPresentationMode;
-    if (origMode) {
-      HV.webkitSetPresentationMode = function (mode) {
-        var v = this, a = arguments;
-        if (mode === 'fullscreen' && take(v, nativeRun(v, function () { origMode.apply(v, a); }), 'fs')) return;
-        return origMode.apply(v, a);
-      };
-    }
-  }
-  var EP = window.Element && Element.prototype;
-  ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'].forEach(function (n) {
-    var orig = EP && EP[n];
-    if (!orig) return;
-    EP[n] = function () {
-      var el = this, a = arguments, v = pick(el);
-      if (v && take(v, nativeRun(v, function () { orig.apply(el, a); }), 'fs')) {
-        return window.Promise ? Promise.resolve() : undefined;
-      }
-      return orig.apply(el, a);
-    };
-  });
-  // Native control button of a <video controls>: fullscreen has already started, the app closes it again.
-  document.addEventListener('webkitbeginfullscreen', function (e) {
-    var v = e.target;
-    if (v && v.tagName === 'VIDEO') take(v, null, 'native');
-  }, true);
 
   function report() {
     timer = null;
