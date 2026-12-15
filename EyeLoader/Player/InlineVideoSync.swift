@@ -28,9 +28,15 @@ extension BrowserTab {
     })();
     """#
 
+    /// Main frame plus every frame that played video, including the frame the custom player was opened from
+    /// (its "playing" state ends as soon as the page video is paused, but it must still be held and resumed).
     private func runInPageFrames(_ js: String) {
         webView.evaluateJavaScript(js, completionHandler: nil)
-        for frame in playingFrames.values where !frame.isMainFrame {
+        var frames = Array(playingFrames.values)
+        if let source = playerSourceFrame, !frames.contains(where: { $0 === source }) {
+            frames.append(source)
+        }
+        for frame in frames where !frame.isMainFrame {
             webView.evaluateJavaScript(js, in: frame, in: .page) { _ in }
         }
     }
@@ -61,5 +67,7 @@ extension BrowserTab {
         })(\#(t),\#(p));
         """#
         runInPageFrames(js)
+        playerSourceFrame = nil
+        isOpeningPlayer = false
     }
 }

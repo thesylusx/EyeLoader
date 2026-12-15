@@ -74,16 +74,21 @@ private let playerHookScript = #"""
     pending = null;
     if (f) f();
   };
+  // Hands the video over: returns its exact position (so the custom player starts there), pauses it and leaves
+  // any native fullscreen. -1 = no video known in this frame.
   window.__eyeTaken = function () {
     var v = current;
     pending = null;
-    if (!v) return;
+    if (!v) return -1;
+    var t = -1;
+    try { t = v.currentTime || 0; } catch (e) {}
     try { v.pause(); } catch (e) {}
     try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
     try {
       var fe = document.fullscreenElement || document.webkitFullscreenElement;
       if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
     } catch (e) {}
+    return t;
   };
   window.__eyeOpenPlaying = function () {
     if (current) take(current, null, 'bar');
@@ -222,6 +227,27 @@ extension BrowserTab {
         webView.evaluateJavaScript(js, in: frame, in: .page, completionHandler: { _ in })
     }
 
+    /// Pauses the page video, leaves any native fullscreen and reports the exact position it stopped at
+    /// (nil = the frame did not answer, the position from the open message is used).
+    private func takePageVideo(in frame: WKFrameInfo, done: @escaping (Double?) -> Void) {
+        webView.evaluateJavaScript("window.__eyeTaken?window.__eyeTaken():-1;", in: frame, in: .page) { result in
+            if case .success(let value) = result, let t = (value as? NSNumber)?.doubleValue, t >= 0 {
+                done(t)
+            } else {
+                done(nil)
+            }
+        }
+    }
+
+    /// Shows the custom player without the cover slide animation, so page -> player (and back) reads as one player.
+    private func presentPlayer(_ request: StreamPlayRequest, from frame: WKFrameInfo) {
+        playerSourceFrame = frame
+        isOpeningPlayer = false
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { playRequest = request }
+    }
+
     private func openFromPage(_ b: [String: Any], frame: WKFrameInfo) {
         let by = b["by"] as? String ?? "fs"
         let src = (b["src"] as? String).flatMap { URL(string: $0) }
@@ -230,6 +256,10 @@ extension BrowserTab {
         let start = (b["t"] as? NSNumber)?.doubleValue ?? 0
         let rawTitle = (b["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let pageTitle = rawTitle.isEmpty ? title : rawTitle
+
+        // One player at a time: a second request while the player is up or being prepared would swap the
+        // cover's item and leave a detached player behind.
+        guard playRequest == nil, !isOpeningPlayer else { return }
 
         guard let target = detector.playableTarget(src: src, duration: duration) else {
             if by == "bar" {
@@ -240,14 +270,23 @@ extension BrowserTab {
             }
             return
         }
+        isOpeningPlayer = true
         requestContext { [weak self] ctx in
             guard let self = self else { return }
             let headers = ctx.headers(for: target, referer: frameURL)
-            let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers, startAt: start)
-            // Pauses the page video and leaves any native fullscreen before the player covers the screen.
-            self.runInFrame("window.__eyeTaken&&window.__eyeTaken();", frame)
-            let delay: TimeInterval = by == "native" ? 0.5 : 0
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self.playRequest = request }
+            // Pauses the page video and leaves any native fullscreen; its exact position becomes the start time.
+            self.takePageVideo(in: frame) { pageTime in
+                let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
+                                                startAt: pageTime ?? start)
+                if by == "native", #available(iOS 16.0, *) {
+                    // The native control button already started WebKit's own fullscreen: close it for good.
+                    self.webView.closeAllMediaPresentations(completionHandler: {})
+                }
+                let delay: TimeInterval = by == "native" ? 0.45 : 0
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                    self.presentPlayer(request, from: frame)
+                }
+            }
         }
     }
 }
