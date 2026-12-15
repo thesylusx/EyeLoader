@@ -51,12 +51,17 @@ final class MediaPlayerModel: ObservableObject {
         }
         item = AVPlayerItem(asset: asset)
         player = AVPlayer(playerItem: item)
+        // Start as soon as the first data is there; normal stall handling returns once playback runs (see observe()).
+        player.automaticallyWaitsToMinimizeStalling = false
         configureAudioSession()
         observe()
         detectVideo()
         if startAt > 1 {
             current = startAt
-            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600))
+            // Loose tolerance: lands on the nearest keyframe at once instead of decoding up to the exact frame.
+            let tolerance = CMTime(seconds: 1.5, preferredTimescale: 600)
+            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600),
+                        toleranceBefore: tolerance, toleranceAfter: tolerance)
         }
         extras = PlayerExtras(model: self, url: url)
     }
@@ -69,13 +74,20 @@ final class MediaPlayerModel: ObservableObject {
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
-        try? session.setActive(true)
+        // Activation can block for a while; keep it off the main thread so the picture is never held back.
+        DispatchQueue.global(qos: .userInitiated).async { try? session.setActive(true) }
     }
 
     private func observe() {
         observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused
-            DispatchQueue.main.async { self?.isPlaying = playing }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if player.timeControlStatus == .playing, !player.automaticallyWaitsToMinimizeStalling {
+                    player.automaticallyWaitsToMinimizeStalling = true
+                }
+                self.isPlaying = playing
+            }
         })
         observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async {
@@ -115,21 +127,17 @@ final class MediaPlayerModel: ObservableObject {
         if seconds.isFinite, seconds > 0 { duration = seconds }
     }
 
-    /// Local files: the track probe decides at once. Web streams (HLS / progressive) can list their video track late,
-    /// so an empty probe never switches the picture off there; `confirmAudioOnlyLater` decides for them.
+    /// Local files only: the track probe decides at once. Web streams are never probed separately (it only repeated
+    /// the playlist / header requests the player already makes): they start with the picture on, a picture size
+    /// confirms it, and `confirmAudioOnlyLater` switches it off for audio-only streams.
     private func detectVideo() {
         let asset = item.asset
-        let isLocal = (asset as? AVURLAsset)?.url.isFileURL ?? false
+        guard (asset as? AVURLAsset)?.url.isFileURL ?? false else { return }
         Task { [weak self] in
             let tracks = try? await asset.loadTracks(withMediaType: .video)
             let found = !(tracks?.isEmpty ?? true)
             await MainActor.run {
-                guard let self else { return }
-                if found {
-                    self.hasVideo = true
-                } else if isLocal {
-                    self.hasVideo = false
-                }
+                self?.hasVideo = found
             }
         }
     }
@@ -169,7 +177,11 @@ final class MediaPlayerModel: ObservableObject {
         extras?.shutdown()
         extras = nil
         player.pause()
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        // Deactivating can block; doing it off the main thread keeps the close (and the page video behind it) instant.
+        let session = AVAudioSession.sharedInstance()
+        DispatchQueue.global(qos: .utility).async {
+            try? session.setActive(false, options: .notifyOthersOnDeactivation)
+        }
     }
 
     func setRate(_ value: Float) {
@@ -208,9 +220,10 @@ final class PlayerLayerView: UIView {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 
     private var foregroundObserver: NSObjectProtocol?
+    private var attachedBefore = false
 
     /// Re-binds the player to the layer. A layer that lost its video output keeps the audio running while the
-    /// screen stays black; binding again when the view enters the window (or the app returns) restores the picture.
+    /// screen stays black; binding again when the view re-enters the window (or the app returns) restores the picture.
     private func rebind() {
         guard let player = playerLayer.player else { return }
         playerLayer.player = nil
@@ -220,7 +233,10 @@ final class PlayerLayerView: UIView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
-            rebind()
+            // The first attach needs no re-bind (the layer already holds the player); doing it there blanked the
+            // picture for a moment right when the player opened.
+            if attachedBefore { rebind() }
+            attachedBefore = true
             if foregroundObserver == nil {
                 foregroundObserver = NotificationCenter.default.addObserver(
                     forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
