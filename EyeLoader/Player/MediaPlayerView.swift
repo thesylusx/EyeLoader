@@ -30,6 +30,8 @@ final class MediaPlayerModel: ObservableObject {
     @Published var rate: Float = 1.0
     @Published var failed = false
     @Published var hasVideo = true
+    /// The picture is wider than tall (known as soon as the stream reports its size).
+    @Published var isLandscapeVideo = false
 
     var isScrubbing = false
     private var reachedEnd = false
@@ -103,7 +105,12 @@ final class MediaPlayerModel: ObservableObject {
         // A picture size means there is video, whatever the track probe said first (streams report tracks late).
         observations.append(item.observe(\.presentationSize, options: [.new]) { [weak self] item, _ in
             guard item.presentationSize.width > 0 else { return }
-            DispatchQueue.main.async { self?.hasVideo = true }
+            let wide = item.presentationSize.width > item.presentationSize.height
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.hasVideo = true
+                if self.isLandscapeVideo != wide { self.isLandscapeVideo = wide }
+            }
         })
 
         timeObserver = player.addPeriodicTimeObserver(
@@ -276,6 +283,8 @@ struct MediaPlayerView: View {
     let url: URL
     /// Shown instead of the file name (web videos use the page title).
     private let customTitle: String?
+    /// Web videos: lets the download button list / save the qualities of the video being played (nil = no button).
+    private let downloadSource: PlayerDownloadSource?
     /// Called once when the player goes away with the last position and whether it was playing
     /// (web videos use it to continue the page's own video at the same time).
     private let onClose: ((Double, Bool) -> Void)?
@@ -300,9 +309,11 @@ struct MediaPlayerView: View {
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 
     init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
+         downloadSource: PlayerDownloadSource? = nil,
          onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
         self.customTitle = title
+        self.downloadSource = downloadSource
         self.onClose = onClose
         _model = StateObject(wrappedValue: MediaPlayerModel(url: url, headers: headers, startAt: startAt))
     }
@@ -370,6 +381,9 @@ struct MediaPlayerView: View {
                 hideTask?.cancel()
                 withAnimation(Motion.standard) { controlsVisible = true }
             }
+        }
+        .onChange(of: model.isLandscapeVideo) { wide in
+            if wide { rotateToLandscapeIfNeeded() }
         }
     }
 
@@ -473,6 +487,19 @@ struct MediaPlayerView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
+
+            // Web videos: tap = highest quality at once, arrow = pick a quality (smaller file).
+            if let source = downloadSource {
+                QualityDownloadControl(detector: source.detector,
+                                       src: source.src,
+                                       duration: source.duration,
+                                       tint: .white,
+                                       onOpenPicker: { hideTask?.cancel() },
+                                       onDone: { scheduleHide() })
+                    .padding(.horizontal, 10)
+                    .frame(height: 40)
+                    .background(Capsule().fill(Color.white.opacity(0.14)))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -661,6 +688,17 @@ struct MediaPlayerView: View {
         rotatedByUser = true
         requestOrientation(toLandscape ? .landscape : .portrait)
         scheduleHide()
+    }
+
+    /// A wide video fills the screen in landscape right away, like fullscreen in the page's own player. Closing the
+    /// player returns to portrait (the rotate button still switches by hand).
+    private func rotateToLandscapeIfNeeded() {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+            scene.interfaceOrientation.isPortrait else { return }
+        rotatedByUser = true
+        requestOrientation(.landscape)
     }
 
     private func requestOrientation(_ mask: UIInterfaceOrientationMask) {

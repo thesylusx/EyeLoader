@@ -241,6 +241,9 @@ private struct BrowserScreen: View {
                             title: request.title,
                             headers: request.headers,
                             startAt: request.startAt,
+                            downloadSource: PlayerDownloadSource(detector: tab.detector,
+                                                                 src: request.pageSrc,
+                                                                 duration: request.pageDuration),
                             onClose: { seconds, playing in
                                 // Same stream, same position: the page video continues where the player stopped
                                 // (only in the tab in front, a background tab stays quiet).

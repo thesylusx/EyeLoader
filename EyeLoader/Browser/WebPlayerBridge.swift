@@ -8,14 +8,18 @@ struct StreamPlayRequest: Identifiable {
     let title: String
     let headers: [String: String]
     let startAt: Double
+    /// Address / length the page's own <video> reported: tells the player's download button which video this is.
+    var pageSrc: URL? = nil
+    var pageDuration: Double = 0
 }
 
 // MARK: - Page script
 
-/// Runs in every frame at document start. Reports whether a video is playing (for the bar) and handles the bar's
-/// "open in player" button. Page fullscreen (the page's own button, webkitEnterFullscreen, requestFullscreen, the
-/// native control button) is NOT intercepted any more: the page's own video element goes fullscreen and back, so it
-/// stays ONE video with the same stream and quality, exactly like in Safari.
+/// Runs in every frame at document start. Reports whether a video is playing (for the bar) and hands videos to the
+/// custom player: the bar's "open in player" button, the page's own fullscreen button (webkitEnterFullscreen,
+/// requestFullscreen) and the native control's fullscreen button (webkitbeginfullscreen). The iOS native player is
+/// never shown while the app can play the video itself; when it cannot (no readable address, formats AVPlayer does
+/// not know) the page's own fullscreen runs as before.
 private let playerHookScript = #"""
 (function () {
   if (window.__eyePlayerHook) return;
@@ -41,10 +45,10 @@ private let playerHookScript = #"""
     var r = v.getBoundingClientRect();
     return r.width >= 120 && r.height >= 70;
   }
+  // by: 'bar' = the bar's button, 'fs' = the page asked for fullscreen, 'native' = the native control's button.
   function take(v, fallback, by) {
-    // Only the bar button hands a video over; page fullscreen always stays with the page's own video.
-    if (by !== 'bar') return false;
     if (!v || Date.now() < (v.__eyeSkip || 0)) return false;
+    if (by !== 'bar' && v.loop) return false;
     current = v;
     pending = fallback || null;
     var t = 0;
@@ -53,6 +57,7 @@ private let playerHookScript = #"""
            d: isFinite(v.duration) ? v.duration : 0 });
     return true;
   }
+  // Native side could not open the custom player: the page's own fullscreen runs after all.
   window.__eyeFallback = function () {
     var f = pending;
     pending = null;
@@ -77,6 +82,52 @@ private let playerHookScript = #"""
   window.__eyeOpenPlaying = function () {
     if (current) take(current, null, 'bar');
   };
+
+  // The <video> a fullscreen request is about: the element itself, or the player box around it.
+  function videoIn(el) {
+    if (!el) return null;
+    if (el.tagName === 'VIDEO') return el;
+    if (!el.querySelector) return null;
+    var vs = el.querySelectorAll('video'), pick = null;
+    for (var i = 0; i < vs.length; i++) {
+      if (!pick || (!vs[i].paused && pick.paused)) pick = vs[i];
+    }
+    return pick;
+  }
+  function wrap(proto, name) {
+    var orig;
+    try { orig = proto[name]; } catch (e) { return; }
+    if (typeof orig !== 'function' || orig.__eyeWrapped) return;
+    var isRequest = /equest/.test(name);
+    var wrapped = function () {
+      var self = this, args = arguments, v = null;
+      try {
+        if (self !== document.documentElement && self !== document.body) v = videoIn(self);
+      } catch (e) {}
+      if (v && take(v, function () {
+        v.__eyeSkip = Date.now() + 2500;
+        return orig.apply(self, args);
+      }, 'fs')) {
+        return isRequest ? Promise.resolve() : undefined;
+      }
+      return orig.apply(self, args);
+    };
+    wrapped.__eyeWrapped = true;
+    try { proto[name] = wrapped; } catch (e) {}
+  }
+  try {
+    wrap(HTMLVideoElement.prototype, 'webkitEnterFullscreen');
+    wrap(HTMLVideoElement.prototype, 'webkitEnterFullScreen');
+    ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'].forEach(function (n) {
+      wrap(Element.prototype, n);
+    });
+  } catch (e) {}
+  // The native control's own fullscreen button cannot be stopped in advance: the native presentation is closed
+  // again from the native side and the custom player opens instead.
+  document.addEventListener('webkitbeginfullscreen', function (e) {
+    var v = e.target;
+    if (v && v.tagName === 'VIDEO') take(v, null, 'native');
+  }, true);
 
   function report() {
     timer = null;
@@ -160,13 +211,9 @@ extension BrowserTab {
         runInFrame("window.__eyeOpenPlaying&&window.__eyeOpenPlaying();", frame)
     }
 
-    /// Bar button: download the best video found on the page.
+    /// Download the highest quality of the video on the page (the bar / player control also lists the other qualities).
     func downloadPlaying() {
-        guard let item = detector.bestItem(src: nil, duration: 0) else {
-            DownloadManager.shared.showToast("No downloadable video found on this page yet")
-            return
-        }
-        detector.download(item)
+        detector.downloadBest(src: nil, duration: 0)
     }
 
     private func runInFrame(_ js: String, _ frame: WKFrameInfo) {
@@ -211,7 +258,7 @@ extension BrowserTab {
             if by == "bar" {
                 DownloadManager.shared.showToast("This video can't be opened in the player")
             } else {
-                // Normal page fullscreen, exactly as without the app's player.
+                // The app cannot play this one: normal page fullscreen, exactly as without the app's player.
                 runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
             }
             return
@@ -223,7 +270,8 @@ extension BrowserTab {
             // Pauses the page video and leaves any native fullscreen; its exact position becomes the start time.
             self.takePageVideo(in: frame) { pageTime in
                 let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
-                                                startAt: pageTime ?? start)
+                                                startAt: pageTime ?? start,
+                                                pageSrc: src, pageDuration: duration)
                 if by == "native", #available(iOS 16.0, *) {
                     // The native control button already started WebKit's own fullscreen: close it for good.
                     self.webView.closeAllMediaPresentations(completionHandler: {})
@@ -277,7 +325,8 @@ extension MediaDetector {
 
 // MARK: - "Video is playing" bar
 
-/// Slim bar above the address bar while a video plays: close, download, open in the custom player.
+/// Slim bar above the address bar while a video plays: close, download (tap = highest quality, arrow = pick a
+/// quality), open in the custom player.
 struct MediaPlayingBar: View {
     @ObservedObject var tab: BrowserTab
 
@@ -298,10 +347,7 @@ struct MediaPlayingBar: View {
 
             Spacer(minLength: 0)
 
-            Button { tab.downloadPlaying() } label: {
-                Image(systemName: "arrow.down.to.line")
-            }
-            .accessibilityLabel("Download video")
+            QualityDownloadControl(detector: tab.detector, src: nil, duration: 0, tint: .primary)
 
             Button { tab.expandPlaying() } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
