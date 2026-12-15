@@ -33,6 +33,7 @@ final class MediaPlayerModel: ObservableObject {
 
     var isScrubbing = false
     private var reachedEnd = false
+    private var audioCheckScheduled = false
     private var timeObserver: Any?
     private var observations: [NSKeyValueObservation] = []
     private var endObserver: NSObjectProtocol?
@@ -80,11 +81,17 @@ final class MediaPlayerModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 if item.status == .failed { self.failed = true }
+                if item.status == .readyToPlay { self.confirmAudioOnlyLater() }
                 self.updateDuration(item.duration)
             }
         })
         observations.append(item.observe(\.duration, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async { self?.updateDuration(item.duration) }
+        })
+        // A picture size means there is video, whatever the track probe said first (streams report tracks late).
+        observations.append(item.observe(\.presentationSize, options: [.new]) { [weak self] item, _ in
+            guard item.presentationSize.width > 0 else { return }
+            DispatchQueue.main.async { self?.hasVideo = true }
         })
 
         timeObserver = player.addPeriodicTimeObserver(
@@ -108,12 +115,33 @@ final class MediaPlayerModel: ObservableObject {
         if seconds.isFinite, seconds > 0 { duration = seconds }
     }
 
+    /// Local files: the track probe decides at once. Web streams (HLS / progressive) can list their video track late,
+    /// so an empty probe never switches the picture off there; `confirmAudioOnlyLater` decides for them.
     private func detectVideo() {
         let asset = item.asset
+        let isLocal = (asset as? AVURLAsset)?.url.isFileURL ?? false
         Task { [weak self] in
             let tracks = try? await asset.loadTracks(withMediaType: .video)
             let found = !(tracks?.isEmpty ?? true)
-            await MainActor.run { self?.hasVideo = found }
+            await MainActor.run {
+                guard let self else { return }
+                if found {
+                    self.hasVideo = true
+                } else if isLocal {
+                    self.hasVideo = false
+                }
+            }
+        }
+    }
+
+    /// Stream is ready but still shows no picture size and no video track after a short wait: audio only.
+    private func confirmAudioOnlyLater() {
+        guard !audioCheckScheduled else { return }
+        audioCheckScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard let self, self.item.presentationSize == .zero else { return }
+            let hasVideoTrack = self.item.tracks.contains { $0.assetTrack?.mediaType == .video }
+            if !hasVideoTrack { self.hasVideo = false }
         }
     }
 
@@ -178,6 +206,35 @@ final class MediaPlayerModel: ObservableObject {
 final class PlayerLayerView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+
+    private var foregroundObserver: NSObjectProtocol?
+
+    /// Re-binds the player to the layer. A layer that lost its video output keeps the audio running while the
+    /// screen stays black; binding again when the view enters the window (or the app returns) restores the picture.
+    private func rebind() {
+        guard let player = playerLayer.player else { return }
+        playerLayer.player = nil
+        playerLayer.player = player
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            rebind()
+            if foregroundObserver == nil {
+                foregroundObserver = NotificationCenter.default.addObserver(
+                    forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+                ) { [weak self] _ in self?.rebind() }
+            }
+        } else if let token = foregroundObserver {
+            NotificationCenter.default.removeObserver(token)
+            foregroundObserver = nil
+        }
+    }
+
+    deinit {
+        if let token = foregroundObserver { NotificationCenter.default.removeObserver(token) }
+    }
 }
 
 private struct PlayerSurface: UIViewRepresentable {
@@ -354,7 +411,7 @@ struct MediaPlayerView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
-                Button("Close") { dismiss() }
+                Button("Close") { closePlayer() }
                     .buttonStyle(.borderedProminent)
                     .tint(Theme.accent)
             }
@@ -385,7 +442,7 @@ struct MediaPlayerView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            Button { dismiss() } label: {
+            Button { closePlayer() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(.white)
@@ -510,6 +567,14 @@ struct MediaPlayerView: View {
     }
 
     // MARK: Behaviour
+
+    /// Closes the player without the cover slide animation (mirrors how it opened), so the page video appears
+    /// to continue in place.
+    private func closePlayer() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { dismiss() }
+    }
 
     private func toggleControls() {
         withAnimation(Motion.standard) { controlsVisible.toggle() }

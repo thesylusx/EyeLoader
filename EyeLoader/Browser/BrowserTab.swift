@@ -62,6 +62,11 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Set when the page's video should open in the custom player (shown by the tab's screen).
     @Published var playRequest: StreamPlayRequest?
     var playingFrames: [String: WKFrameInfo] = [:]
+    /// Frame whose video was handed to the custom player. Kept so the hold / resume reaches it even after its
+    /// "playing" state ended (see InlineVideoSync.swift).
+    var playerSourceFrame: WKFrameInfo?
+    /// A custom-player request is being prepared: a second open request is ignored meanwhile.
+    var isOpeningPlayer = false
 
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
