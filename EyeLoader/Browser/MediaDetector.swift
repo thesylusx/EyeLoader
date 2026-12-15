@@ -55,6 +55,16 @@ struct DetectedMedia: Identifiable, Equatable {
         "mp4", "m4v", "mov", "webm", "mkv", "mp3", "m4a", "aac", "ogg", "opus", "flac", "wav"
     ]
 
+    /// Extensions that must never be doubled up in a saved file name.
+    private static let strippableExtensions: Set<String> = DetectedMedia.knownExtensions.union(["ts", "m3u8", "mpd"])
+
+    /// Host + path without query / fragment: the same playlist can come back with another token in the query.
+    var pathKey: String { Self.pathKey(url) }
+
+    static func pathKey(_ url: URL) -> String {
+        (url.host?.lowercased() ?? "") + url.path
+    }
+
     /// Extension used when the file is saved (files only).
     var saveExtension: String {
         let ext = url.pathExtension.lowercased()
@@ -92,14 +102,28 @@ struct DetectedMedia: Identifiable, Equatable {
         return bits.joined(separator: " · ")
     }
 
-    /// "Page title - 720p.mp4" ("Page title - 720p (stream 2).ts" when several streams were found)
+    /// "Page title - 720p.mp4" ("Page title - 720p (stream 2).ts" when several streams were found).
+    /// A media extension already at the end of the title (or doubled) is removed first, so the result never
+    /// ends in ".mp4.mp4".
     func fileName(ext: String) -> String {
-        var base = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        var base = Self.strippingExtension(pageTitle)
         if base.isEmpty || base == "New Tab" { base = url.host ?? "video" }
         if base.count > 80 { base = String(base.prefix(80)) }
         if !isAudio && sortHeight > 0 { base += " - \(sortHeight)p" }
         if !nameTag.isEmpty { base += " (\(nameTag))" }
-        return DownloadManager.sanitize(base) + "." + ext
+        let cleanExt = ext.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
+        let name = Self.strippingExtension(DownloadManager.sanitize(base))
+        return cleanExt.isEmpty ? name : name + "." + cleanExt
+    }
+
+    /// Removes every media extension at the end of `text` ("clip.mp4.mp4" -> "clip").
+    static func strippingExtension(_ text: String) -> String {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let dot = s.lastIndex(of: "."),
+              strippableExtensions.contains(s[s.index(after: dot)...].lowercased()) {
+            s = String(s[..<dot]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return s
     }
 
     static func heightHint(in text: String) -> Int? {
@@ -174,7 +198,13 @@ struct MediaStreamGroup: Identifiable {
                 return true
             }
             guard readable else { continue }
-            let sorted = videos.sorted { ($0.sortHeight, $0.bandwidth) > ($1.sortHeight, $1.bandwidth) }
+            // Best quality first. Without a height on every entry the bit rate is the safer measure.
+            let heightsKnown = videos.allSatisfy { $0.sortHeight > 0 }
+            let sorted = videos.sorted { a, b in
+                heightsKnown
+                    ? (a.sortHeight, a.bandwidth) > (b.sortHeight, b.bandwidth)
+                    : (a.bandwidth, a.sortHeight) > (b.bandwidth, b.sortHeight)
+            }
             var group = MediaStreamGroup(id: sid,
                                          number: groups.count + 1,
                                          items: sorted + list.filter { $0.isAudio },
@@ -271,13 +301,13 @@ enum MediaRanking {
 
 /// Runs in every frame at document start. Reports video / audio files, HLS (.m3u8) and DASH (.mpd) addresses seen in
 /// <video> / <audio> elements and in fetch / XHR calls, plus the real size, visible area and play state of the
-/// player.
+/// player. For blob: players (hls.js / MediaSource) no address is visible, but the length and play state are
+/// reported, so the stream with the same length can be marked as "playing now".
 private let mediaDetectorScript = #"""
 (function () {
   if (window.__eyeMediaHook) return;
   window.__eyeMediaHook = true;
   var seen = {};
-  var blobSent = false;
   function post(o) {
     try { window.webkit.messageHandlers.eyeMedia.postMessage(o); } catch (e) {}
   }
@@ -340,7 +370,11 @@ private let mediaDetectorScript = #"""
       for (var n = 0; n < urls.length; n++) {
         var u = urls[n];
         if (u.indexOf('blob:') === 0) {
-          if (!blobSent) { blobSent = true; post({ kind: 'blob', page: location.href }); }
+          var bx = { kind: 'blob', page: location.href };
+          if (isFinite(v.duration) && v.duration > 0) { bx.d = v.duration; }
+          bx.p = (!isAudio && !v.paused && !v.ended && v.readyState > 2) ? 1 : 0;
+          var bkey = Math.round(bx.d || 0) + '|' + bx.p;
+          if (v.__eyeBlobKey !== bkey) { v.__eyeBlobKey = bkey; post(bx); }
           continue;
         }
         var k = classify(u) || (isAudio ? 'audio' : 'video');
@@ -410,6 +444,10 @@ final class MediaDetector: ObservableObject {
     /// The page plays through a blob: / MediaSource player: no direct address can be seen.
     @Published private(set) var blobSeen = false
 
+    /// Length (seconds) of the blob: video that is playing right now, 0 when none. Used to find the HLS stream that
+    /// belongs to it.
+    private var blobPlayingDuration: Double = 0
+
     var onCountChange: ((Int) -> Void)?
     /// Provided by the tab: Referer / User-Agent / cookies.
     var contextProvider: ((@escaping (MediaRequestContext) -> Void) -> Void)?
@@ -418,6 +456,7 @@ final class MediaDetector: ObservableObject {
     func reset() {
         if !items.isEmpty { items = [] }
         if blobSeen { blobSeen = false }
+        blobPlayingDuration = 0
     }
 
     // MARK: Incoming messages (main thread)
@@ -426,6 +465,12 @@ final class MediaDetector: ObservableObject {
         let kind = b["kind"] as? String ?? ""
         if kind == "blob" {
             blobSeen = true
+            let d = (b["d"] as? NSNumber)?.doubleValue ?? 0
+            let playing = ((b["p"] as? NSNumber)?.intValue ?? 0) == 1
+            if playing && d > 0 {
+                blobPlayingDuration = d
+                refreshBlobPlayback()
+            }
             return
         }
         guard let raw = b["url"] as? String, let url = URL(string: raw),
@@ -438,9 +483,22 @@ final class MediaDetector: ObservableObject {
         let playingFlag = (b["p"] as? NSNumber).map { $0.intValue == 1 }
         let area = (b["r"] as? NSNumber)?.intValue ?? 0
 
-        // Same address again, or the master playlist of a stream that was already split into qualities:
-        // only fill in details that arrived later (size, length, play state, visible area).
-        if let i = items.firstIndex(where: { $0.url == url || ($0.kind == .hls && $0.masterURL == url) }) {
+        // Same address again, the master playlist of a stream that was already split into qualities, or the same
+        // playlist with another token in its query: only fill in details that arrived later (size, length, play
+        // state, visible area). Without the path match a quality playlist that the player opens on its own
+        // (usually the lowest one) would show up as a second, low-quality "stream".
+        let isHLSMessage = kind == "hls"
+        let incomingPath = DetectedMedia.pathKey(url)
+        func matches(_ m: DetectedMedia) -> Bool {
+            if m.url == url { return true }
+            guard m.kind == .hls else { return false }
+            if m.masterURL == url { return true }
+            guard isHLSMessage else { return false }
+            if m.pathKey == incomingPath { return true }
+            if let master = m.masterURL, DetectedMedia.pathKey(master) == incomingPath { return true }
+            return false
+        }
+        if let i = items.firstIndex(where: matches) {
             let sid = items[i].streamID
             let targets = items.indices.filter { $0 == i || (sid != nil && items[$0].streamID == sid) }
             for t in targets {
@@ -571,6 +629,61 @@ final class MediaDetector: ObservableObject {
                     for i in self.items.indices where self.items[i].streamID == streamID {
                         self.items[i].duration = seconds
                     }
+                    self.dropShadowedLoneStreams()
+                    self.refreshBlobPlayback()
+                }
+            }
+        }
+    }
+
+    /// A blob: player hides its address, but its length is known: the HLS stream with the same length is the one
+    /// that is playing (every quality of it), all other HLS streams are not.
+    private func refreshBlobPlayback() {
+        guard blobPlayingDuration > 0 else { return }
+        var matching = Set<UUID>()
+        for item in items where item.kind == .hls && item.duration > 0 {
+            if abs(item.duration - blobPlayingDuration) <= 2, let sid = item.streamID { matching.insert(sid) }
+        }
+        guard !matching.isEmpty else { return }
+        for i in items.indices where items[i].kind == .hls {
+            guard let sid = items[i].streamID else { continue }
+            let playing = matching.contains(sid)
+            if items[i].isPlaying != playing { items[i].isPlaying = playing }
+        }
+    }
+
+    /// A quality playlist that the player opened on its own (usually the lowest quality, e.g. 144p) is the same
+    /// video as a master stream with the same length on the same host: the lone entry is dropped and the master's
+    /// qualities (1080p / 720p ...) stay. Its play state moves to the master stream.
+    private func dropShadowedLoneStreams() {
+        var streams: [UUID: [DetectedMedia]] = [:]
+        for item in items where item.kind == .hls {
+            if let sid = item.streamID { streams[sid, default: []].append(item) }
+        }
+        let masters = streams.filter { entry in entry.value.contains { $0.masterURL != nil } }
+        guard !masters.isEmpty else { return }
+
+        var drop = Set<UUID>()
+        var playingTargets = Set<UUID>()
+        for (sid, list) in streams where !list.contains(where: { $0.masterURL != nil }) {
+            guard list.allSatisfy({ $0.state == .ready }),
+                  let first = list.first, first.duration > 0, let host = first.url.host else { continue }
+            guard let match = masters.first(where: { entry in
+                guard let m = entry.value.first(where: { $0.duration > 0 }) else { return false }
+                return abs(m.duration - first.duration) <= 1.5 && m.url.host == host
+            }) else { continue }
+            drop.insert(sid)
+            if list.contains(where: { $0.isPlaying }) { playingTargets.insert(match.key) }
+        }
+        guard !drop.isEmpty else { return }
+        items.removeAll { item in
+            guard let sid = item.streamID else { return false }
+            return drop.contains(sid)
+        }
+        if !playingTargets.isEmpty {
+            for i in items.indices {
+                if let sid = items[i].streamID, playingTargets.contains(sid), !items[i].isPlaying {
+                    items[i].isPlaying = true
                 }
             }
         }
@@ -586,7 +699,14 @@ final class MediaDetector: ObservableObject {
         case .master(let variants, let audios):
             var out: [DetectedMedia] = []
             var seen = Set<String>()
-            let sorted = variants.sorted { ($0.height, $0.bandwidth) > ($1.height, $1.bandwidth) }
+            // Best quality first. If some variants lack a RESOLUTION the bit rate decides, otherwise a 1080p entry
+            // without a height could end up below 144p.
+            let allHaveHeight = variants.allSatisfy { $0.height > 0 }
+            let sorted = variants.sorted { a, b in
+                allHaveHeight
+                    ? (a.height, a.bandwidth) > (b.height, b.bandwidth)
+                    : (a.bandwidth, a.height) > (b.bandwidth, b.height)
+            }
             // Play state / area / length that the page already reported for the placeholder carry over.
             let current = items[idx]
             for v in sorted {
@@ -626,9 +746,22 @@ final class MediaDetector: ObservableObject {
                 items[idx].state = .unsupported("No streams found in the playlist")
             } else {
                 // The player often loads one quality playlist before this list is read: that lone entry is the
-                // same video, not another stream.
+                // same video, not another stream. Matched by address or by path (the token in the query may
+                // differ). Its play state and length move to the full list.
                 let urls = Set(out.map { $0.url })
-                items.removeAll { $0.id != placeholder.id && $0.kind == .hls && urls.contains($0.url) }
+                let paths = Set(out.map { $0.pathKey })
+                let stale = items.filter {
+                    $0.id != placeholder.id && $0.kind == .hls && (urls.contains($0.url) || paths.contains($0.pathKey))
+                }
+                if stale.contains(where: { $0.isPlaying }) {
+                    for k in out.indices { out[k].isPlaying = true }
+                }
+                let staleDuration = stale.map { $0.duration }.max() ?? 0
+                if staleDuration > 0 {
+                    for k in out.indices where out[k].duration == 0 { out[k].duration = staleDuration }
+                }
+                let staleIDs = Set(stale.map { $0.id })
+                items.removeAll { staleIDs.contains($0.id) }
                 guard let at = items.firstIndex(where: { $0.id == placeholder.id }) else { return }
                 items.remove(at: at)
                 items.insert(contentsOf: out, at: at)
@@ -636,6 +769,8 @@ final class MediaDetector: ObservableObject {
                    let probe = out.first(where: { !$0.isAudio }) ?? out.first {
                     resolveDuration(streamID: sid, url: probe.url, pageURL: placeholder.pageURL)
                 }
+                dropShadowedLoneStreams()
+                refreshBlobPlayback()
             }
         case .media(let media):
             if let first = media.segments.first,
@@ -649,6 +784,8 @@ final class MediaDetector: ObservableObject {
             } else {
                 items[idx].state = .ready
                 items[idx].duration = media.duration
+                dropShadowedLoneStreams()
+                refreshBlobPlayback()
             }
         }
     }
