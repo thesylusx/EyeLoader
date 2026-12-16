@@ -39,6 +39,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     let webView: WKWebView
     /// Video / audio / streams found on the current page (feeds the download sheet).
     let detector: MediaDetector
+    /// Addresses the userscript sent through the `eyeLoaderUrlLog` handler (see UrlLog.swift).
+    let urlLog: UrlLogStore
 
     @Published private(set) var title: String = "New Tab"
     @Published private(set) var url: URL?
@@ -55,6 +57,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     @Published private(set) var forceDark = false
     /// Number of media entries detected on the page (drives the address-bar download button).
     @Published private(set) var mediaCount = 0
+    /// Number of addresses in the userscript URL log (badge of the menu tile).
+    @Published private(set) var urlLogCount = 0
 
     /// A video is playing in some frame of the page (drives the "Video is playing" bar, see WebPlayerBridge.swift).
     @Published var isVideoPlaying = false
@@ -118,6 +122,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         config.userContentController.add(MediaMessageProxy(detector), name: MediaDetector.handlerName)
         self.detector = detector
 
+        // Userscript -> native: window.webkit.messageHandlers.eyeLoaderUrlLog.postMessage(url | {url} | {urls: [...]}).
+        // The proxy holds the store weakly, so the web view never keeps the tab alive.
+        let urlLog = UrlLogStore()
+        config.userContentController.add(UrlLogMessageProxy(urlLog), name: UrlLogStore.handlerName)
+        self.urlLog = urlLog
+
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
 
@@ -127,6 +137,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         desktopMode = BrowserSettings.desktopByDefault
 
         detector.onCountChange = { [weak self] count in self?.mediaCount = count }
+        urlLog.onCountChange = { [weak self] count in self?.urlLogCount = count }
         detector.titleProvider = { [weak self] in self?.title ?? "" }
         detector.contextProvider = { [weak self] done in
             guard let self = self else {
@@ -150,6 +161,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
         observe()
         rebuildScripts()
+    }
+
+    deinit {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: UrlLogStore.handlerName)
     }
 
     @objc private func userTouched(_ recognizer: UITapGestureRecognizer) {
