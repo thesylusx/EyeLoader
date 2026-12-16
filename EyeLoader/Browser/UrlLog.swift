@@ -3,7 +3,7 @@ import WebKit
 
 // MARK: - Model
 
-/// One address reported by the userscript through the `eyeLoaderUrlLog` message handler.
+/// One address reported by the userscript through the `novaSurfUrlLog` message handler.
 struct LoggedURL: Identifiable, Equatable {
     let id = UUID()
     let url: URL
@@ -26,8 +26,8 @@ struct LoggedURL: Identifiable, Equatable {
 /// Unique addresses a userscript reported for ONE tab. Lives as long as the tab (it is not cleared by page loads,
 /// so a link sent just before a redirect is not lost); the sheet has a Clear button.
 final class UrlLogStore: ObservableObject {
-    /// window.webkit.messageHandlers.eyeLoaderUrlLog.postMessage(...)
-    static let handlerName = "eyeLoaderUrlLog"
+    /// window.webkit.messageHandlers.novaSurfUrlLog.postMessage(...)
+    static let handlerName = "novaSurfUrlLog"
     private static let maxItems = 300
 
     /// Newest first.
@@ -134,7 +134,7 @@ struct UrlLogSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("No URLs received yet")
                                 .font(.headline)
-                            Text("Addresses your userscript sends to eyeLoaderUrlLog show up here.")
+                            Text("Addresses your userscript sends to novaSurfUrlLog show up here.")
                                 .font(.footnote)
                                 .foregroundColor(.secondary)
                         }
