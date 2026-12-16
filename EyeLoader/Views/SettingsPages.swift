@@ -108,7 +108,7 @@ struct MediaSettingsPage: View {
             } header: {
                 Text("Web videos")
             } footer: {
-                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play. The EyeLoader video player (background audio, rotate button) is a later milestone.")
+                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play. The NovaSurf video player (background audio, rotate button) is a later milestone.")
             }
         }
         .settingsPage("Player & Media")
@@ -241,7 +241,7 @@ struct DownloadsSettingsPage: View {
             } header: {
                 Text("Storage")
             } footer: {
-                Text("Files are saved in the Files app under On My iPhone > EyeLoader > Downloads.")
+                Text("Files are saved in the Files app under On My iPhone > NovaSurf > Downloads.")
             }
         }
         .settingsPage("Downloads")
