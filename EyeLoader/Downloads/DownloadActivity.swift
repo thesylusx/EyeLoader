@@ -5,7 +5,7 @@ import UserNotifications
 
 // MARK: - Local notifications
 
-/// Posts a local notification when a download finishes or fails while EyeLoader is not on screen.
+/// Posts a local notification when a download finishes or fails while NovaSurf is not on screen.
 ///
 /// It only WATCHES `DownloadManager.items` (status changes), so the download engine itself is untouched and every
 /// kind of download (own engine, page-click, HLS) is covered. No widget extension, no entitlements: local
@@ -86,7 +86,7 @@ final class DownloadNotifier {
             content.title = title
             content.body = body
             content.sound = .default
-            content.threadIdentifier = "eyeloader.downloads"
+            content.threadIdentifier = "novasurf.downloads"
             let request = UNNotificationRequest(identifier: id.uuidString, content: content, trigger: nil)
             center.add(request)
         }
@@ -113,9 +113,9 @@ struct DownloadNotificationsSection: View {
             Text("Notifications")
         } footer: {
             if enabled && status == .denied {
-                Text("Notifications are blocked for EyeLoader in iOS Settings, so nothing can be shown until you allow them there.")
+                Text("Notifications are blocked for NovaSurf in iOS Settings, so nothing can be shown until you allow them there.")
             } else {
-                Text("A notification appears when a download finishes or fails while EyeLoader is not on screen. Inside the app, the top banner and the live strip above the bottom bar are used. iOS asks for permission the first time a download starts.")
+                Text("A notification appears when a download finishes or fails while NovaSurf is not on screen. Inside the app, the top banner and the live strip above the bottom bar are used. iOS asks for permission the first time a download starts.")
             }
         }
         .onAppear { refresh() }
