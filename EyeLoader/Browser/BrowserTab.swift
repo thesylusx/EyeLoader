@@ -295,7 +295,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         appliedCleanup = BrowserSettings.hideBanners
         if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
-        if BrowserSettings.detectMedia { controller.addUserScript(MediaDetector.script) }
+        if BrowserSettings.detectMedia {
+            controller.addUserScript(MediaDetector.script)
+            controller.addUserScript(MediaSniffer.script)
+        }
         if WebPlayerHook.isEnabled { controller.addUserScript(WebPlayerHook.script) }
         // Remembers the image under the finger for the long-press menu (see LinkMenu.swift).
         controller.addUserScript(LinkMenuHook.script)
@@ -378,6 +381,12 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         handleFailure(error)
     }
 
+    /// The web content process was killed (memory pressure, usually while a video plays): reload instead of
+    /// leaving a blank page.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView.url != nil { webView.reload() }
+    }
+
     private func handleFailure(_ error: Error) {
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
@@ -407,6 +416,18 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         return !PageGuard.isTrusted(target)
     }
 
+    /// A script (window.open / target=_blank without a tap) opened a window on its own: ad pop-up. Tapped links,
+    /// pop-ups of the same site and sign-in / payment / share sites open normally.
+    private func isUnwantedPopup(_ action: WKNavigationAction) -> Bool {
+        guard popupGuardWanted,
+              action.navigationType == .other,
+              !UserGestureClock.shared.touchedWithin(8) else { return false }
+        // about:blank and other address-less windows are how pop-up ads start before they navigate.
+        guard let target = action.request.url, let host = target.host else { return true }
+        if let pageHost = webView.url?.host, PageGuard.site(host) == PageGuard.site(pageHost) { return false }
+        return !PageGuard.isTrusted(target)
+    }
+
     /// Preferences variant: also sets mobile / desktop content mode (and per-site JavaScript / pop-up guard,
     /// see SiteSettings.swift) for every navigation of this tab.
     func webView(_ webView: WKWebView,
@@ -418,7 +439,13 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         if let target = navigationAction.request.url,
            let scheme = target.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
-            // tel:, mailto:, app deep links ... hand over to iOS
+            // tel:, mailto:, app deep links ... hand over to iOS (only after a tap: pages cannot launch apps on their own)
+            if navigationAction.navigationType == .other,
+               navigationAction.targetFrame?.isMainFrame != true || !UserGestureClock.shared.touchedWithin(8),
+               popupGuardWanted {
+                decisionHandler(.cancel, preferences)
+                return
+            }
             UIApplication.shared.open(target)
             decisionHandler(.cancel, preferences)
             return
@@ -511,11 +538,16 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     // MARK: WKUIDelegate
 
-    /// target=_blank / window.open -> open in a new tab (remembers the opener)
+    /// target=_blank / window.open -> open in a new tab (remembers the opener). Windows a script opens without any
+    /// tap are ad pop-ups and are dropped (see isUnwantedPopup).
     func webView(_ webView: WKWebView,
                  createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction,
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if isUnwantedPopup(navigationAction) {
+            DispatchQueue.main.async { DownloadManager.shared.showToast("Blocked a pop-up") }
+            return nil
+        }
         if navigationAction.request.url != nil {
             onOpenInNewTab?(navigationAction.request)
         }

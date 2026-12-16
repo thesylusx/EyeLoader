@@ -22,9 +22,13 @@ enum MediaKind {
 
 final class MediaPlayerModel: ObservableObject {
     let player: AVPlayer
-    private let item: AVPlayerItem
+    private var item: AVPlayerItem
+    private let sourceURL: URL
+    private let headers: [String: String]
 
     @Published var isPlaying = false
+    /// Waiting for data (start, seek or stall): the screen shows a spinner.
+    @Published var isBuffering = false
     @Published var current: Double = 0
     @Published var duration: Double = 0
     @Published var rate: Float = 1.0
@@ -34,43 +38,57 @@ final class MediaPlayerModel: ObservableObject {
     @Published var isLandscapeVideo = false
 
     var isScrubbing = false
+    /// Seeks in flight: the clock does not jump back to the old time while one is running.
+    private var seeking = 0
+    /// The user (not the system) wants playback: decides whether to resume after a call / reload.
+    private var wantsToPlay = false
+    /// Automatic reloads of a web stream that failed or never started.
+    private var retries = 0
+    private var loadGeneration = 0
     private var reachedEnd = false
     private var audioCheckScheduled = false
     private var timeObserver: Any?
-    private var observations: [NSKeyValueObservation] = []
-    private var endObserver: NSObjectProtocol?
+    private var playerObservations: [NSKeyValueObservation] = []
+    private var itemObservations: [NSKeyValueObservation] = []
+    private var itemTokens: [NSObjectProtocol] = []
+    private var interruptionObserver: NSObjectProtocol?
     /// Lock screen controls + remembered position (see PlayerExtras.swift).
     private var extras: PlayerExtras?
+
+    private var isStream: Bool { !sourceURL.isFileURL }
 
     /// `headers` (Referer / User-Agent / Cookie) are used for web streams so protected CDNs answer like they do to the
     /// page; `startAt` continues a web video where the page left off.
     init(url: URL, headers: [String: String] = [:], startAt: Double = 0) {
-        let asset: AVURLAsset
-        if headers.isEmpty {
-            asset = AVURLAsset(url: url)
-        } else {
-            asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-        }
-        item = AVPlayerItem(asset: asset)
-        player = AVPlayer(playerItem: item)
-        // Start as soon as the first data is there; normal stall handling returns once playback runs (see observe()).
+        let first = AVPlayerItem(asset: Self.makeAsset(url: url, headers: headers))
+        sourceURL = url
+        self.headers = headers
+        item = first
+        player = AVPlayer(playerItem: first)
+        // Start as soon as the first data is there; normal stall handling returns once playback runs (see observePlayer()).
         player.automaticallyWaitsToMinimizeStalling = false
         configureAudioSession()
-        observe()
+        observePlayer()
+        observeItem()
         detectVideo()
         if startAt > 1 {
             current = startAt
-            // Loose tolerance: lands on the nearest keyframe at once instead of decoding up to the exact frame.
-            let tolerance = CMTime(seconds: 1.5, preferredTimescale: 600)
-            player.seek(to: CMTime(seconds: startAt, preferredTimescale: 600),
-                        toleranceBefore: tolerance, toleranceAfter: tolerance)
+            seekLoose(to: startAt)
         }
         extras = PlayerExtras(model: self, url: url)
+        watchLoad()
     }
 
     deinit {
         if let timeObserver { player.removeTimeObserver(timeObserver) }
-        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        itemTokens.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    private static func makeAsset(url: URL, headers: [String: String]) -> AVURLAsset {
+        headers.isEmpty
+            ? AVURLAsset(url: url)
+            : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
 
     private func configureAudioSession() {
@@ -80,36 +98,17 @@ final class MediaPlayerModel: ObservableObject {
         DispatchQueue.global(qos: .userInitiated).async { try? session.setActive(true) }
     }
 
-    private func observe() {
-        observations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
-            let playing = player.timeControlStatus != .paused
+    /// Player-level state: play / buffering status, the clock and phone-call interruptions. Lives as long as the model.
+    private func observePlayer() {
+        playerObservations.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
             DispatchQueue.main.async {
                 guard let self else { return }
-                if player.timeControlStatus == .playing, !player.automaticallyWaitsToMinimizeStalling {
+                if status == .playing, !player.automaticallyWaitsToMinimizeStalling {
                     player.automaticallyWaitsToMinimizeStalling = true
                 }
-                self.isPlaying = playing
-            }
-        })
-        observations.append(item.observe(\.status, options: [.new]) { [weak self] item, _ in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if item.status == .failed { self.failed = true }
-                if item.status == .readyToPlay { self.confirmAudioOnlyLater() }
-                self.updateDuration(item.duration)
-            }
-        })
-        observations.append(item.observe(\.duration, options: [.new]) { [weak self] item, _ in
-            DispatchQueue.main.async { self?.updateDuration(item.duration) }
-        })
-        // A picture size means there is video, whatever the track probe said first (streams report tracks late).
-        observations.append(item.observe(\.presentationSize, options: [.new]) { [weak self] item, _ in
-            guard item.presentationSize.width > 0 else { return }
-            let wide = item.presentationSize.width > item.presentationSize.height
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.hasVideo = true
-                if self.isLandscapeVideo != wide { self.isLandscapeVideo = wide }
+                self.isPlaying = status != .paused
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
             }
         })
 
@@ -117,21 +116,130 @@ final class MediaPlayerModel: ObservableObject {
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
         ) { [weak self] time in
-            guard let self, !self.isScrubbing else { return }
+            guard let self, !self.isScrubbing, self.seeking == 0 else { return }
             let seconds = time.seconds
             self.current = seconds.isFinite ? max(0, seconds) : 0
         }
 
-        endObserver = NotificationCenter.default.addObserver(
-            forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main
-        ) { [weak self] _ in
-            self?.reachedEnd = true
+        // A call / Siri / another app pauses the player: continue when the system says it may.
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self,
+                  let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  AVAudioSession.InterruptionType(rawValue: raw) == .ended,
+                  let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
+                  AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume),
+                  self.wantsToPlay else { return }
+            try? AVAudioSession.sharedInstance().setActive(true)
+            self.play()
         }
+    }
+
+    /// Item-level state. Rebuilt whenever the item is replaced (see `reload`).
+    private func observeItem() {
+        let watched = item
+        itemObservations = [
+            watched.observe(\.status, options: [.new]) { [weak self] observed, _ in
+                DispatchQueue.main.async {
+                    guard let self, observed === self.item else { return }
+                    if observed.status == .failed { self.handleFailure() }
+                    if observed.status == .readyToPlay { self.confirmAudioOnlyLater() }
+                    self.updateDuration(observed.duration)
+                }
+            },
+            watched.observe(\.duration, options: [.new]) { [weak self] observed, _ in
+                DispatchQueue.main.async {
+                    guard let self, observed === self.item else { return }
+                    self.updateDuration(observed.duration)
+                }
+            },
+            // A picture size means there is video, whatever the track probe said first (streams report tracks late).
+            watched.observe(\.presentationSize, options: [.new]) { [weak self] observed, _ in
+                guard observed.presentationSize.width > 0 else { return }
+                let wide = observed.presentationSize.width > observed.presentationSize.height
+                DispatchQueue.main.async {
+                    guard let self, observed === self.item else { return }
+                    self.hasVideo = true
+                    if self.isLandscapeVideo != wide { self.isLandscapeVideo = wide }
+                }
+            }
+        ]
+
+        let center = NotificationCenter.default
+        itemTokens = [
+            center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: watched, queue: .main) { [weak self] _ in
+                self?.reachedEnd = true
+                self?.wantsToPlay = false
+            },
+            // The stream broke in the middle of playback (connection lost, expired segment).
+            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: watched, queue: .main) { [weak self] _ in
+                self?.handleFailure()
+            }
+        ]
+    }
+
+    private func stopObservingItem() {
+        itemObservations.removeAll()
+        itemTokens.forEach { NotificationCenter.default.removeObserver($0) }
+        itemTokens.removeAll()
     }
 
     private func updateDuration(_ time: CMTime) {
         let seconds = time.seconds
         if seconds.isFinite, seconds > 0 { duration = seconds }
+    }
+
+    // MARK: Reliability
+
+    /// Web streams get two silent reloads from the last position before the failure screen shows. Files fail at once.
+    private func handleFailure() {
+        guard !failed else { return }
+        if isStream, retries < 2 {
+            reload()
+        } else {
+            failed = true
+        }
+    }
+
+    /// Builds a fresh item for the same address and continues where playback stopped.
+    private func reload() {
+        retries += 1
+        let resumeAt = current
+        stopObservingItem()
+        let fresh = AVPlayerItem(asset: Self.makeAsset(url: sourceURL, headers: headers))
+        item = fresh
+        audioCheckScheduled = false
+        reachedEnd = false
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.replaceCurrentItem(with: fresh)
+        observeItem()
+        if resumeAt > 1 { seekLoose(to: resumeAt) }
+        if wantsToPlay {
+            player.defaultRate = rate
+            player.play()
+        }
+        watchLoad()
+    }
+
+    /// Failure screen > Retry.
+    func retry() {
+        retries = 0
+        failed = false
+        wantsToPlay = true
+        reload()
+    }
+
+    /// A stream that is still not ready after 20 s counts as failed (dead link, blocked request): reload, then give up.
+    private func watchLoad() {
+        guard isStream else { return }
+        loadGeneration += 1
+        let generation = loadGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard let self, generation == self.loadGeneration, !self.failed,
+                  self.item.status != .readyToPlay else { return }
+            self.handleFailure()
+        }
     }
 
     /// Local files only: the track probe decides at once. Web streams are never probed separately (it only repeated
@@ -163,6 +271,7 @@ final class MediaPlayerModel: ObservableObject {
     // MARK: Controls
 
     func play() {
+        wantsToPlay = true
         if reachedEnd {
             reachedEnd = false
             seek(to: 0)
@@ -172,6 +281,7 @@ final class MediaPlayerModel: ObservableObject {
     }
 
     func pause() {
+        wantsToPlay = false
         player.pause()
     }
 
@@ -180,6 +290,8 @@ final class MediaPlayerModel: ObservableObject {
     }
 
     func stop() {
+        wantsToPlay = false
+        loadGeneration += 1
         // Saves the position and clears the lock screen entry before the player goes quiet.
         extras?.shutdown()
         extras = nil
@@ -197,13 +309,30 @@ final class MediaPlayerModel: ObservableObject {
         if player.timeControlStatus != .paused { player.rate = value }
     }
 
+    /// Seek that lands on the nearest keyframe: instant on streams, no decoding up to the exact frame.
+    private func seekLoose(to seconds: Double) {
+        let tolerance = CMTime(seconds: 1.5, preferredTimescale: 600)
+        runSeek(to: seconds, tolerance: tolerance)
+    }
+
+    private func runSeek(to seconds: Double, tolerance: CMTime) {
+        seeking += 1
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.seeking = max(0, self.seeking - 1)
+            }
+        }
+    }
+
     func seek(to seconds: Double) {
         let upper = duration > 0 ? duration : seconds
         let target = min(max(0, seconds), upper)
         reachedEnd = false
         current = target
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+        // Local files land on the exact frame; streams on the nearest keyframe (exact seeks make them re-buffer).
+        runSeek(to: target, tolerance: isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero)
     }
 
     func skip(by delta: Double) {
@@ -336,6 +465,15 @@ struct MediaPlayerView: View {
 
             tapLayer
 
+            // With the controls shown the spinner sits inside the play button instead.
+            if model.isBuffering, !controlsVisible, !model.failed {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .scaleEffect(1.5)
+                    .allowsHitTesting(false)
+            }
+
             if model.failed {
                 failureView
             } else if controlsVisible {
@@ -432,18 +570,23 @@ struct MediaPlayerView: View {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 36))
                 .foregroundColor(.white.opacity(0.8))
-            Text("This file can't be played here.")
+            Text(url.isFileURL ? "This file can't be played here." : "This video could not be loaded.")
                 .font(.system(size: 15))
                 .foregroundColor(.white.opacity(0.8))
             HStack(spacing: 12) {
+                if !url.isFileURL {
+                    Button("Retry") { model.retry() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.accent)
+                }
                 ShareLink(item: url) {
                     Label("Open in another app", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
                 Button("Close") { closePlayer() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.accent)
+                    .buttonStyle(.bordered)
+                    .tint(.white)
             }
         }
     }
@@ -521,11 +664,17 @@ struct MediaPlayerView: View {
             skipButton("gobackward.10", label: "Back 10 seconds", delta: -10)
 
             Button { model.toggle() } label: {
-                Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 74, height: 74)
-                    .background(Circle().fill(Theme.accent.opacity(0.9)))
+                ZStack {
+                    Circle().fill(Theme.accent.opacity(0.9))
+                    if model.isBuffering {
+                        ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(1.3)
+                    } else {
+                        Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 30, weight: .semibold))
+                            .foregroundColor(.white)
+                    }
+                }
+                .frame(width: 74, height: 74)
             }
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
 

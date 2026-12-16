@@ -42,12 +42,14 @@ jobs:
       - name: Prepare app icon
         run: |
           ICON_DIR="EyeLoader/Assets.xcassets/AppIcon.appiconset"
-          if [ -f AppIcon/icon.png ]; then
+          # Any spelling of the file name works (icon.png, icon.PNG, Icon.png ...)
+          SRC=$(find AppIcon -maxdepth 1 -type f -iname 'icon.png' | head -n 1)
+          if [ -n "$SRC" ]; then
             mkdir -p "$ICON_DIR"
             # PNG -> JPEG -> PNG removes the alpha channel (App Store style icons must be opaque)
-            sips -s format jpeg -s formatOptions best -z 1024 1024 AppIcon/icon.png --out /tmp/icon.jpg
+            sips -s format jpeg -s formatOptions best -z 1024 1024 "$SRC" --out /tmp/icon.jpg
             sips -s format png /tmp/icon.jpg --out "$ICON_DIR/icon-1024.png"
-            echo "App icon generated from AppIcon/icon.png"
+            echo "App icon generated from $SRC"
           else
             echo "No AppIcon/icon.png found: building without a custom icon"
           fi
