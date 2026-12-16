@@ -1,7 +1,7 @@
 name: EyeLoader
 
 options:
-  bundleIdPrefix: com.eyeloader
+  bundleIdPrefix: com.novasurf
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
@@ -25,15 +25,15 @@ targets:
       - path: EyeLoader
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.eyeloader.app
-        PRODUCT_NAME: EyeLoader
+        PRODUCT_BUNDLE_IDENTIFIER: com.novasurf.app
+        PRODUCT_NAME: NovaSurf
         GENERATE_INFOPLIST_FILE: "NO"
         # Icon comes from EyeLoader/Assets.xcassets/AppIcon.appiconset (generated from AppIcon/icon.png by the workflow)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: EyeLoader/Info.plist
       properties:
-        CFBundleDisplayName: EyeLoader
+        CFBundleDisplayName: NovaSurf
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

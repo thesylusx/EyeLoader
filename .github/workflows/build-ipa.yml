@@ -77,32 +77,29 @@ jobs:
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/EyeLoader.app Payload/
-          zip -qry "EyeLoader-${TAG}.ipa" Payload
+          cp -R build/Build/Products/Release-iphoneos/NovaSurf.app Payload/
+          zip -qry "NovaSurf-${TAG}.ipa" Payload
           ls -lh *.ipa
 
       - name: Prepare release notes
         run: |
           {
-            echo "**EyeLoader ${TAG}** (build ${BUILD_NUMBER})"
-            echo ""
+            echo "NovaSurf ${TAG} (build ${BUILD_NUMBER})"
             echo "Unsigned IPA - sign it yourself before installing."
-            echo ""
-            awk -v h="## v${NOTES_VERSION}" 'index($0,h)==1{f=1;next} /^## /{f=0} f' docs/CHANGELOG.md
           } > release_notes.md
           cat release_notes.md
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: EyeLoader-unsigned-ipa
-          path: EyeLoader-*.ipa
+          name: NovaSurf-unsigned-ipa
+          path: NovaSurf-*.ipa
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           target_commitish: ${{ github.sha }}
-          name: EyeLoader ${{ env.TAG }}
+          name: NovaSurf ${{ env.TAG }}
           body_path: release_notes.md
-          files: EyeLoader-*.ipa
+          files: NovaSurf-*.ipa
