@@ -18,6 +18,7 @@ struct BrowserMenuSheet: View {
 
     @State private var confirmClear = false
     @State private var showSite = false
+    @State private var showUrlLog = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
 
@@ -83,6 +84,7 @@ struct BrowserMenuSheet: View {
                         PageTools.saveScreenshot(tab: tab)
                         dismiss()
                     }
+                    tile("URL Log", "link", badge: tab.urlLogCount) { showUrlLog = true }
                 }
 
                 if !scriptCommands.isEmpty {
@@ -96,6 +98,9 @@ struct BrowserMenuSheet: View {
         .background(Theme.background.ignoresSafeArea())
         .sheet(isPresented: $showSite) {
             SiteSettingsSheet(tab: tab)
+        }
+        .sheet(isPresented: $showUrlLog) {
+            UrlLogSheet(tab: tab)
         }
         .confirmationDialog("Clear browsing data", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) {
