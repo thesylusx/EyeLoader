@@ -286,6 +286,11 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return
         }
         if items[i].isWeb == true {
+            // Pause cancellation is asynchronous; never start a fresh request before WebKit returns its token.
+            if items[i].note == "Preparing page-download resume data…" {
+                showToast("Still preparing page-download resume data")
+                return
+            }
             if webHandler.canResume(id) {
                 items[i].status = .downloading
                 items[i].errorMessage = nil
@@ -356,6 +361,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard item.status == .paused || item.status == .failed else { return nil }
         if item.isWeb == true {
             if item.isHLS { return "Start it again from the video list on the page" }
+            if item.note == "Preparing page-download resume data…" { return "Preparing resume data…" }
             return webHandler.canResume(item.id)
                 ? "Page download: Retry resumes from the interrupted point"
                 : "Page download: Retry starts again from the beginning"
