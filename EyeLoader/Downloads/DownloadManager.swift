@@ -15,7 +15,8 @@ import UniformTypeIdentifiers
 ///   part finishes. If the server refuses it, that part restarts from its beginning (with a note on the row).
 ///   Permanent link problems (HTTP 401 / 403 / 404 / 410) fail at once with a clear message instead of retrying.
 /// - Downloads started by a page click (attachment / non-displayable response) are handled by WebKit itself
-///   (see WebDownloadHandler) and only registered here, so one-time links keep working. They cannot be resumed.
+///   (see WebDownloadHandler) so one-time links keep working. WebKit resume data supports pause / recoverable
+///   network failures while the originating WKWebView remains alive; it cannot be restored after process relaunch.
 /// - HLS rows (see HLSDownloader) are such web rows too, flagged `hls`: they never enter the file engine
 ///   (no probe, no parts, no resume data, no Retry); a new attempt starts from the video list on the page.
 /// - All mutable state is touched on the main thread only. Delegate callbacks hop to main.
@@ -138,12 +139,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private func sanitizeLoadedItems() {
         let fm = FileManager.default
         for i in items.indices {
-            // A WebKit download dies with the process; it cannot be resumed, only retried.
+            // The originating WKWebView is process-local, so WebKit resume data cannot survive relaunch.
             if items[i].isWeb == true && items[i].status != .completed && items[i].status != .failed {
                 items[i].status = .failed
                 items[i].errorMessage = items[i].isHLS
                     ? "Interrupted when the app closed. Start it again from the video list on the page."
-                    : "Interrupted when the app closed. Page downloads cannot be resumed; Retry downloads the file again from the start."
+                    : "Interrupted when the app closed. Retry starts a new page download; the original WebKit session is gone."
                 continue
             }
             switch items[i].status {
@@ -255,15 +256,18 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func pause(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canPause else { return }
         if items[i].isWeb == true {
-            // WebKit downloads cannot be paused: cancel, the row then offers Retry (not for HLS).
-            webHandler.cancel(id)
-            items[i].status = .failed
-            items[i].errorMessage = items[i].isHLS
-                ? "Cancelled. Start it again from the video list on the page."
-                : "Cancelled. Page downloads cannot be resumed; Retry downloads the file again from the start."
-            received[id] = nil
+            if items[i].isHLS {
+                items[i].status = .failed
+                items[i].errorMessage = "Cancelled. Start it again from the video list on the page."
+                persist()
+                return
+            }
+            // WKDownload.cancel(completionHandler:) can return WebKit resume data.
+            items[i].status = .paused
+            items[i].errorMessage = nil
+            items[i].note = "Preparing page-download resume data…"
             persist()
-            pump()
+            webHandler.pause(id)
             return
         }
         items[i].status = .paused
@@ -281,8 +285,18 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             showToast("Start this stream again from the video list on the page")
             return
         }
-        // A retried page download goes through our own engine (the original one-time link may be gone).
-        items[i].isWeb = nil
+        if items[i].isWeb == true {
+            if webHandler.canResume(id) {
+                items[i].status = .downloading
+                items[i].errorMessage = nil
+                items[i].note = "Resuming page download…"
+                persist()
+                if webHandler.resume(id) { return }
+            }
+            // No usable WebKit resume state: retry the stored URL through the normal engine.
+            // This fallback may not work for one-time URLs or POST-only downloads.
+            items[i].isWeb = nil
+        }
         items[i].status = .queued
         items[i].errorMessage = nil
         items[i].note = nil
@@ -341,8 +355,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func resumeNote(_ item: DownloadItem) -> String? {
         guard item.status == .paused || item.status == .failed else { return nil }
         if item.isWeb == true {
-            return item.isHLS
-                ? "Start it again from the video list on the page"
+            if item.isHLS { return "Start it again from the video list on the page" }
+            return webHandler.canResume(item.id)
+                ? "Page download: Retry resumes from the interrupted point"
                 : "Page download: Retry starts again from the beginning"
         }
         let unfinished = item.parts.filter { !$0.done }
@@ -429,6 +444,24 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return
         }
         pump()
+    }
+
+    func webResumeSaved(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        items[i].status = .paused
+        items[i].errorMessage = nil
+        items[i].note = "Resume ready: continues from the interrupted point"
+        received[id] = nil
+        persist()
+    }
+
+    func webResumeUnavailable(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        items[i].status = .failed
+        items[i].errorMessage = "WebKit could not create resume data. Retry will start a new request."
+        items[i].note = nil
+        received[id] = nil
+        persist()
     }
 
     func webFailed(_ id: UUID, message: String) {
