@@ -102,3 +102,11 @@ Personal-use native SwiftUI iOS app: browser + download engine + custom video pl
 - HTML/web wrapper UI (must be native SwiftUI).
 - Building on every commit.
 - Cancelling the navigation and re-requesting the URL with our own session for page-click downloads (breaks one-time APK links).
+
+
+## Current development control (2026-12-20)
+- Authoritative plan: DEVELOPMENT_ROADMAP.md; chronological batch record: WORK_LOG.md. Keep PROJECT_STATUS.md, MASTER_CHECKLIST.md, PROJECT_MAP.md, and CHANGELOG.md synchronized with every coherent batch.
+- Owner's installed build is NovaSurf 0.3.3 (36). A real-device page-triggered 900.36 MB .m4v test failed on Airplane Mode interruption: WebKit reported a lost network connection and Retry restarted from the beginning. This is the top-priority defect.
+- Page-click WKDownload, normal background URLSession/multipart downloads, and HLS downloads are separate paths. A fix in one path does not fix the others.
+- WebKit resume data is stored separately from items.json; the originating WKWebView is retained only in-process and bounded to three resumable entries. Relaunch resume is not promised. If WebKit supplies no resume data, a fresh URLSession retry may not preserve one-time URLs, cookies, referer, or POST semantics.
+- The CI workflow remains manual (workflow_dispatch) and publishes a tag/release. Do not run it as a side effect of code edits. Syntax parsing is not an Xcode build; device-only behavior remains pending until tested on the owner's iPhone.
