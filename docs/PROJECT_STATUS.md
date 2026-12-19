@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-15. Base: `main`. Detailed history lives in `CHANGELOG.md`, file map in `PROJECT_MAP.md`.
+Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -34,5 +34,14 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Page tools rows are "web" rows: a failed/removed one cannot be retried from the list (just save again from the menu).
 - Auto-resume works only while the app process is alive (foreground or short background time); the background URLSession itself keeps waiting for the network on its own.
 
+## Current owner-confirmed device result
+- Installed build: NovaSurf `0.3.3 (36)`.
+- FAIL: page-triggered 900.36 MB `.m4v` from Bunkr interrupted by Airplane Mode. WebKit reported `The network connection was lost`; Retry restarted from the beginning.
+- This is the critical Phase 1 defect. The source fix is pushed to `fix/webkit-download-resume`; CI build and device verification are pending.
+
+## Current implementation batch
+- WKDownload resume/pause integration: capture WebKit resume data, resume on the originating WKWebView, bounded retained WebViews, cleanup, and explicit fallback. See `WORK_LOG.md`.
+- Swift frontend syntax parsing passed for all Swift source files. This does not replace Xcode build or iPhone tests.
+
 ## Exact next step
-Owner: run ONE combined build and test (a) tab gestures, (b) Page tools (menu > PDF / Screenshot, check Downloads + Files), (c) start page: type a bookmarked / visited site name, rows appear, tap opens, (d) turn on airplane mode mid-download, turn off, watch it resume. Then backlog item 3. CHANGELOG / PROJECT_MAP entries for all four items are still to be added with the build commit.
+Run the manual unsigned IPA workflow for the feature-branch commit, then test: (1) large page download + Airplane Mode interruption + Retry, (2) Pause/Resume, (3) repeated interruption, (4) Remove during pause/resume, (5) app background, (6) app termination/relaunch, (7) final file size/openability and duplicate/temp-file cleanup. Only after Phase 1 device tests pass should the next download-engine audit begin. Full plan: `DEVELOPMENT_ROADMAP.md`.

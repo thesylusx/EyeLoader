@@ -5,7 +5,8 @@ import WebKit
 /// Why: APK sites (Rexdl, LiteAPK ...) use one-time / expiring / cookie-bound links. Re-requesting such a link
 /// from our own URLSession fails or burns the link. With `.download` WebKit continues the very same request and
 /// response, with the page's cookies, referer and POST body, so it works like Safari.
-/// Trade-off: these downloads are not multi-part and cannot be paused (only cancelled and retried).
+/// Trade-off: these downloads are single-stream. WebKit resume data is used for pause and recoverable failures
+/// while the originating WKWebView remains alive; it cannot be restored after process relaunch.
 ///
 /// Zero-byte junk (empty responses, downloads that end without data) is removed instead of being listed.
 final class WebDownloadHandler: NSObject, WKDownloadDelegate {
@@ -18,6 +19,9 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         var expected: Int64 = -1
         var encoded = false
         var observation: NSKeyValueObservation?
+        var isCancellingForPause = false
+        var isResuming = false
+        var previousTempDirectories: [URL] = []
 
         init(id: UUID, download: WKDownload) {
             self.id = id
@@ -25,7 +29,47 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         }
     }
 
+    private final class ResumeRecord {
+        let fileURL: URL
+        let webView: WKWebView
+        let expected: Int64
+        let encoded: Bool
+        let tempDirectories: [URL]
+        let createdAt = Date()
+
+        init(fileURL: URL, webView: WKWebView, expected: Int64, encoded: Bool,
+             tempDirectories: [URL]) {
+            self.fileURL = fileURL
+            self.webView = webView
+            self.expected = expected
+            self.encoded = encoded
+            self.tempDirectories = tempDirectories
+        }
+    }
+
     private var entries: [ObjectIdentifier: Entry] = [:]
+    // WKDownload resume data is process/session-bound in practice: retain the originating WKWebView in memory.
+    // The data itself is stored outside items.json; stale records are discarded on the next launch.
+    private var resumable: [UUID: ResumeRecord] = [:]
+    private var pendingResumes = Set<UUID>()
+    private let maxRetainedWebViews = 3
+
+    private static var resumeDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("EyeLoaderWebResume", isDirectory: true)
+    }
+
+    override init() {
+        super.init()
+        // A restored process has no original WKWebView, so old WebKit resume data is not actionable.
+        try? FileManager.default.removeItem(at: Self.resumeDirectory)
+        try? FileManager.default.createDirectory(at: Self.resumeDirectory, withIntermediateDirectories: true)
+    }
+
+    func canResume(_ id: UUID) -> Bool {
+        guard let record = resumable[id] else { return false }
+        return FileManager.default.fileExists(atPath: record.fileURL.path)
+    }
 
     /// Call on the main thread from the web view's `didBecome download` callbacks.
     func adopt(_ download: WKDownload, pageURL: URL?) {
@@ -37,15 +81,105 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         download.delegate = self
     }
 
-    /// Cancels the WebKit download that belongs to a list item (remove / pause-as-cancel).
+    /// Pause a page download and ask WebKit for resumable state. Some responses are not resumable.
+    func pause(_ id: UUID) {
+        guard let found = entries.first(where: { $0.value.id == id }) else {
+            DownloadManager.shared.webResumeUnavailable(id)
+            return
+        }
+        let key = found.key
+        let entry = found.value
+        guard !entry.isCancellingForPause else { return }
+        entry.isCancellingForPause = true
+        entry.download.cancel { [weak self, weak entry] data in
+            DispatchQueue.main.async {
+                guard let self = self, let entry = entry, self.entries[key] === entry else { return }
+                self.entries[key] = nil
+                entry.observation = nil
+                if let data = data, !data.isEmpty, let webView = entry.webView {
+                    self.storeResumeData(data, for: entry, webView: webView)
+                } else {
+                    self.clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+                    DownloadManager.shared.webResumeUnavailable(id)
+                }
+            }
+        }
+    }
+
+    /// Resume a failed/paused page download using the same WebKit session and request state.
+    @discardableResult
+    func resume(_ id: UUID) -> Bool {
+        guard !pendingResumes.contains(id),
+              let record = resumable[id],
+              let data = try? Data(contentsOf: record.fileURL), !data.isEmpty else {
+            discardResume(id)
+            return false
+        }
+        pendingResumes.insert(id)
+        record.webView.resumeDownload(fromResumeData: data) { [weak self] download in
+            guard let self = self else { download.cancel(nil); return }
+            guard self.pendingResumes.remove(id) != nil, self.resumable[id] != nil else {
+                download.cancel(nil)
+                return
+            }
+            let entry = Entry(id: id, download: download)
+            entry.webView = record.webView
+            entry.expected = record.expected
+            entry.encoded = record.encoded
+            entry.isResuming = true
+            entry.previousTempDirectories = record.tempDirectories
+            self.entries[ObjectIdentifier(download)] = entry
+            download.delegate = self
+            self.discardResume(id, cleanTempDirectories: false)
+        }
+        return true
+    }
+
+    /// Cancels a WebKit download permanently (remove row). No resume data is retained.
     func cancel(_ id: UUID) {
+        discardResume(id)
         guard let found = entries.first(where: { $0.value.id == id }) else { return }
         entries[found.key] = nil
         found.value.observation = nil
         found.value.download.cancel(nil)
-        if let temp = found.value.temp {
-            try? FileManager.default.removeItem(at: temp.deletingLastPathComponent())
+        clean(found.value.previousTempDirectories + (found.value.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+    }
+
+    private func storeResumeData(_ data: Data, for entry: Entry, webView: WKWebView) {
+        let fileURL = Self.resumeDirectory.appendingPathComponent("\(entry.id.uuidString).resume")
+        do {
+            try FileManager.default.createDirectory(at: Self.resumeDirectory, withIntermediateDirectories: true)
+            try data.write(to: fileURL, options: .atomic)
+            let directories = entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? [])
+            resumable[entry.id] = ResumeRecord(fileURL: fileURL, webView: webView,
+                                               expected: entry.expected, encoded: entry.encoded,
+                                               tempDirectories: Array(Set(directories)))
+            pruneResumableRecords()
+            if resumable[entry.id] != nil { DownloadManager.shared.webResumeSaved(entry.id) }
+        } catch {
+            clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+            DownloadManager.shared.webResumeUnavailable(entry.id)
         }
+    }
+
+    /// Keep the memory cost of retained WKWebViews bounded. Older resumable rows fall back to Retry.
+    private func pruneResumableRecords() {
+        while resumable.count > maxRetainedWebViews,
+              let oldest = resumable.min(by: { $0.value.createdAt < $1.value.createdAt })?.key {
+            discardResume(oldest)
+            DownloadManager.shared.webResumeUnavailable(oldest)
+        }
+    }
+
+    private func discardResume(_ id: UUID, cleanTempDirectories: Bool = true) {
+        pendingResumes.remove(id)
+        guard let record = resumable.removeValue(forKey: id) else { return }
+        try? FileManager.default.removeItem(at: record.fileURL)
+        if cleanTempDirectories { clean(record.tempDirectories) }
+    }
+
+    private func clean(_ directories: [URL]) {
+        for directory in Set(directories) { try? FileManager.default.removeItem(at: directory) }
     }
 
     // MARK: WKDownloadDelegate
@@ -73,13 +207,15 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             .appendingPathComponent(entry.id.uuidString, isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = DownloadManager.sanitize(suggestedFilename)
-        let destination = dir.appendingPathComponent(name)
+        let destination = dir.appendingPathComponent("\(UUID().uuidString)-\(name)")
         entry.temp = destination
+        if !entry.previousTempDirectories.contains(dir) { entry.previousTempDirectories.append(dir) }
 
         let http = response as? HTTPURLResponse
         let encoding = (http?.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased()
-        entry.encoded = !(encoding.isEmpty || encoding == "identity")
-        entry.expected = response.expectedContentLength > 0 ? response.expectedContentLength : -1
+        if !(encoding.isEmpty || encoding == "identity") { entry.encoded = true }
+        // A resumed response may describe only the remaining range, not the original full entity.
+        if !entry.isResuming && response.expectedContentLength > 0 { entry.expected = response.expectedContentLength }
 
         let id = entry.id
         DownloadManager.shared.webNamed(id, name: name, mime: response.mimeType, total: entry.expected)
@@ -102,31 +238,40 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         }
         if size == 0 {
             // Finished without any data: remove the entry and the empty file, keep nothing.
-            if let temp = entry.temp {
-                try? FileManager.default.removeItem(at: temp.deletingLastPathComponent())
-            }
+            clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
             DownloadManager.shared.remove(entry.id, deleteFile: false)
             return
         }
         // With Content-Encoding the on-disk size can differ from Content-Length: skip the size check then.
         DownloadManager.shared.webFinished(entry.id, file: entry.temp, expected: entry.encoded ? -1 : entry.expected)
+        clean(entry.previousTempDirectories)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        guard let entry = entries.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let key = ObjectIdentifier(download)
+        guard let entry = entries[key] else { return }
+        // The explicit cancel completion handler owns pause finalization and avoids racing this delegate callback.
+        if entry.isCancellingForPause { return }
+        entries[key] = nil
         entry.observation = nil
-        let receivedBytes = download.progress.completedUnitCount
-        if let temp = entry.temp {
-            try? FileManager.default.removeItem(at: temp.deletingLastPathComponent())
-        }
+
         let ns = error as NSError
         let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+        if let resumeData = resumeData, !resumeData.isEmpty, let webView = entry.webView {
+            storeResumeData(resumeData, for: entry, webView: webView)
+            return
+        }
+
+        clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+        let receivedBytes = download.progress.completedUnitCount
         if receivedBytes == 0 {
-            // Failed before any data arrived: no 0-byte entry stays in the list.
             DownloadManager.shared.remove(entry.id, deleteFile: false)
             if !cancelled { DownloadManager.shared.showToast("Download failed: no data received") }
             return
         }
-        DownloadManager.shared.webFailed(entry.id, message: cancelled ? "Cancelled. Tap retry to download again." : ns.localizedDescription)
+        DownloadManager.shared.webFailed(entry.id, message: cancelled
+            ? "Cancelled. Tap retry to download again."
+            : ns.localizedDescription)
     }
+
 }

@@ -3,6 +3,20 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — development batch (2026-12-20)
+
+### Fixed / Improved (pushed to `fix/webkit-download-resume`; build and device verification pending)
+- Page-triggered WebKit downloads capture optional WKDownload resume data on explicit Pause and recoverable delegate failures, store it separately from items.json, and retry through the originating WKWebView using resumeDownload(fromResumeData:).
+- Retain at most three originating WebViews for resumable page downloads to bound memory. Remove resume state and temporary files when a row is removed, a transfer completes, or WebKit cannot provide resume data.
+- Preserve the original expected entity size across resumed responses; each attempt receives a unique temporary destination. HLS remains on its existing page/video-list flow, and normal URLSession multipart code is unchanged.
+- If WebKit cannot resume, Retry falls back to a new URLSession request with an explicit limitation for one-time, cookie-bound, or POST-only URLs. WebKit resume is not promised after app process termination/relaunch.
+- Added the master roadmap and chronological work log; synchronized project status, feature checklist, changelog, notes, and source map.
+
+### Verification status
+- Swift frontend syntax parse: passed for all Swift source files.
+- XcodeGen / Xcode Release build: pending macOS GitHub Actions.
+- iPhone Airplane Mode, Pause/Resume, repeated interruption, Remove, relaunch, and final-file integrity tests: pending.
+
 ## v0.3.3 - 2026-12-11
 
 ### Added / Changed
