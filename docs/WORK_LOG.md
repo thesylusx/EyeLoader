@@ -172,3 +172,20 @@ Commits:
 - [ ] XcodeGen / iOS Release build.
 - [ ] Device verification of pause/relaunch, orphan cleanup, and completed-part recovery.
 - No GitHub Actions workflow was run. All latest changes remain source-only.
+
+## 2026-12-20 — Branch synchronization and remaining source audit
+
+### Safe main synchronization
+- [x] Rechecked PR #2 and compared `main` with `fix/webkit-download-resume`.
+- [x] Confirmed the one-commit divergence was Git ancestry only: `main`'s merge commit and its second parent `c1c595743a0f118f710feeab42a6cd8839d6b521` have the same tree `2a6fc43e561d2546ce07c81a149c9439bb0647c7`.
+- [x] Added a two-parent merge commit on the feature branch using the existing feature-branch tree; no source files were overwritten and `main` was not modified.
+- [x] Verified the feature branch is now 52 commits ahead and 0 behind `main`; PR #2 reports mergeable=true and remains Draft/open.
+- Merge synchronization commit: `f7d75bf679ad04d11028251c9a237e23ab9f8c1f`.
+
+### Source audit checkpoint
+- [x] Re-read current DownloadManager startup sanitization, artifact cleanup, URLSession task reconciliation, Pause/Resume scheduling, part validation, fallback, merge, and delegate completion paths.
+- [x] Re-read WebDownloadHandler page-click pause, resume, failure, completion, and temporary-directory lifecycle.
+- [x] No additional source edit was made from this pass because no confirmed defect was established that justified changing the transfer state machine without an executable iOS test.
+- [ ] Full-project Swift parse, XcodeGen / iOS Release build, and real-device validation remain outstanding.
+- [ ] Continue targeted audit of cancellation/fallback race behavior and exact URLSession task lifecycle before the combined IPA test gate.
+- Workflow was not run; PR was not marked Ready and was not merged.
