@@ -225,7 +225,7 @@ Commits:
 
 ### Changes pushed to `fix/webkit-download-resume`
 - [x] Move pause/resume task state changes onto the main queue and recheck the download row's current status before acting on the asynchronous task snapshot.
-- [x] Ignore completed/cancelling tasks when deciding whether an unfinished part is still represented by a retained task.
+- [x] Ignore cancelling tasks when deciding whether an unfinished part is still represented by a retained task, but keep completed tasks represented until their queued delegate callback can commit the temporary file (avoids starting a duplicate part too early).
 - [x] Capture exact live task identities before the asynchronous cancellation snapshot and cancel only those identities, so a later replacement task is not swept up by an old cancellation request.
 
 ### Verification and boundaries
