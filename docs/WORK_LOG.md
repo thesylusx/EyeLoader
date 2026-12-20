@@ -46,3 +46,44 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 1. Build the feature branch through the manual unsigned IPA workflow and test the matrix above.
 2. If successful, audit normal URLSession multipart Range/206 behavior, merge, and background relaunch.
 3. If unsuccessful, fix the failing WKDownload lifecycle case before moving to another feature.
+
+
+## 2026-12-20 — Batch 002: Multipart range integrity hardening
+
+Branch: `fix/webkit-download-resume`
+Commits:
+- `39f5b80e72ea00bac94eeab73b69133acd8d21bf` — persist range validator metadata.
+- `08b49835c621a2a13d14d28979d1ee16aad67fe2` — validate Content-Range and use If-Range.
+- `2c3ea24516c73e25934de873cd91dd7e2c281823` — refresh expected size when falling back to a full response.
+
+### Audit findings
+- The multipart engine previously required HTTP 206 and checked the downloaded part byte count, but did not verify that the server's Content-Range actually matched the requested byte boundaries.
+- The probe did not retain a representation validator, so separate parts could theoretically come from different versions of a changing remote file while still having matching lengths.
+- Final merge already checks the total byte count, but a byte count alone cannot prove byte-for-byte correctness.
+
+### Changes
+- [x] Persist optional range-validator metadata in DownloadItem; old items.json entries remain compatible because the new fields are optional.
+- [x] Capture a strong ETag when available, otherwise Last-Modified.
+- [x] Send If-Range with new multipart part requests when a validator is available.
+- [x] Parse and validate each 206 Content-Range: expected start (or a later resume offset), exact end, and exact total entity size.
+- [x] Reject suspicious/mismatched range responses and fall back to a single-stream request rather than merging untrusted parts.
+- [x] Refresh expected size from a full identity-encoded 200 response or a valid Content-Range total when falling back.
+- [x] Keep WKDownload and HLS paths separate.
+
+### Verification
+- [x] Reviewed the updated source sections and checked the new Swift parsing expression with the local Swift frontend parser.
+- [ ] Full-project Swift parse against the exact updated branch snapshot.
+- [ ] XcodeGen / iOS Release build through the owner's manual GitHub Actions workflow.
+- [ ] Device test with a known multi-range server and a server that ignores Range.
+- [ ] Final file openability / complete playback; trusted checksum comparison only where the source supplies a trusted hash.
+
+### Boundaries and risks
+- These changes are pushed but not yet built or tested on the iPhone.
+- If a server provides no strong ETag or Last-Modified, exact Content-Range validation still applies, but cross-part representation consistency cannot be fully proven.
+- A local SHA-256 value is useful as a fingerprint, but without a trusted source hash it does not independently prove the downloaded file is correct.
+- If a server rejects range requests or its validator changes, the engine may fall back to a slower single-stream download for correctness.
+
+### Next batch
+1. Build the latest feature-branch head and test multipart behavior on device.
+2. Record the exact server behavior, part count, final byte size, and full-file playback result.
+3. Then address background recovery / remaining Download UX only after the integrity gate is clear.
