@@ -224,7 +224,7 @@ Batch 007: source review and focused validation are complete. The Recently Close
 
 - Full Xcode/iOS build is unavailable in the current Linux environment.
 - Real-device verification is still required for drag/drop, grouped scrolling, gestures, VoiceOver, session relaunch, and WKWebView behavior.
-- No GitHub Actions workflow or IPA build has been triggered yet. The owner has now explicitly requested the next IPA build; start it only after confirming the workflow can be dispatched on the intended branch.
+- No GitHub Actions workflow or IPA build has been triggered yet. The repository workflow is `workflow_dispatch` only and publishes an unsigned IPA artifact plus a GitHub Release. The connected GitHub tools here can inspect runs but do not expose the workflow-dispatch action, so the owner must start it from Actions and select `feat/advanced-tab-management`.
 - PR #3 remains Draft and unmerged; do not mark Ready or merge without explicit owner approval.
 
 ## Deferred
