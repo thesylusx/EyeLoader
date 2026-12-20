@@ -96,3 +96,33 @@ Commits:
 - [ ] Trusted SHA-256 comparison was not performed; this is not required to accept the owner's practical PASS.
 - Testing distinction: functional integrity (file opens/plays and appears complete) is separate from cryptographic checksum verification.
 - Workflow policy clarified by owner: do not run GitHub Actions after every small commit. Accumulate several related, safe commits; run a new IPA build only when a meaningful device-test gate is reached. Never trigger the workflow without explicit owner instruction.
+
+
+## 2026-12-20 — Owner device observations and Batch 003 pause strategy
+
+### Owner-reported test results
+- TestFile.to page-click download: the download enters NovaSurf's list. On Pause, the row reports “WebKit could not create resume data. Retry will start a new request.” Retry therefore starts a fresh request for this test.
+- TestFile.to direct-link download pasted into “Paste a direct file link”: the download starts. On Pause, the installed build showed “Paused • 12.3 MB” and “Restarts from the beginning”. The exact installed build SHA and response validator headers were not captured.
+- These results are not a device test of the latest source changes below. The owner has not authorized a new workflow run; none was triggered.
+
+### Source audit
+- Normal URLSession items use a background URLSession and split large range-capable files into multiple download tasks.
+- The previous Pause path cancelled those tasks with cancel(byProducingResumeData:). The UI's restart hint was inferred from the presence of per-part resume-data files; a nil token left no resumable state.
+- Apple documents that a URLSession download is resumable only when the resource is unchanged, the request is HTTP(S) GET, the server provides ETag or Last-Modified, supports byte ranges, and the temporary file remains available. Background URLSession transfers are managed separately from the app process. See Apple documentation cited in the project discussion.
+- For explicit user Pause in this background-session architecture, retaining and suspending the existing tasks is a safer strategy than cancelling them and depending on a manual resume-data token.
+
+### Changes pushed to fix/webkit-download-resume
+- [x] Pause suspends the existing background URLSession tasks in place instead of cancelling them for manual resumeData.
+- [x] Resume reactivates the same suspended tasks; if iOS no longer has a task for an unfinished part, that part is recreated from its original range.
+- [x] Startup reconciliation keeps tasks belonging to paused items suspended and resumes tasks belonging to active items.
+- [x] Guard the asynchronous pause operation so an immediate Resume tap cannot race task suspension.
+- [x] Keep cancellation for remove/fallback paths; keep resumeData handling for recoverable network failures.
+- [x] Update the row hint to explain that iOS-retained transfer state will be reused, while unavailable tasks may restart.
+
+### Verification and boundaries
+- [x] Source-level review of the changed pause, resume, reconciliation, and cancellation paths.
+- [ ] Full-project Swift parse and XcodeGen/iOS Release build.
+- [ ] Device test: direct 1 GB link Pause → Resume without restarting from zero.
+- [ ] Device test: pause, close/reopen app without force-quit, then Resume; test force-quit separately because iOS may cancel background transfers after a force-quit.
+- [ ] Device test: page-click TestFile.to nil-resume fallback; confirm retry behavior and no orphan temp files.
+- No GitHub Actions workflow was run. Build/device verification remains pending and requires the owner's explicit approval at a combined test milestone.
