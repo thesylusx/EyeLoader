@@ -33,6 +33,7 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [IN CODE - NOT BUILT] Normal URLSession multipart integrity hardening: exact Content-Range validation and If-Range using strong ETag / Last-Modified when available; suspicious range falls back to single stream.
 - [IN CODE - NOT BUILT] Normal URLSession Pause now suspends existing background tasks rather than cancelling them for resumeData; direct-link device verification is pending.
 - [IN CODE - NOT BUILT] Multipart validator echo is strict when a probe validator exists; HTTP 416 fresh-range responses fall back to a fresh single-stream request, and stale expected size is cleared when no trustworthy total is supplied.
+- [IN CODE - NOT BUILT] Startup recovery verifies completed part files against recorded/expected sizes and cleans orphaned part folders, uncommitted URLSession temp files, interrupted merge temp files, and stale WebKit temp folders.
 - [PENDING] Search / filter / rename; device-verify actual multi-range behavior, final file openability, and background relaunch.
 - [DONE] Owner confirms final downloaded file works correctly in practical use (functional integrity PASS; trusted checksum not compared).
 
