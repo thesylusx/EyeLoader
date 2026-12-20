@@ -21,6 +21,7 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 - Batch 001 fix was built and installed by the owner. Pause/Resume is confirmed working. Airplane Mode recovery is PARTIAL PASS: works on some sites, not others.
 - Owner confirms the final downloaded file works in practical use (functional integrity PASS; no trusted SHA-256 comparison).
 - Batch 002 adds multipart Content-Range validation and If-Range validators; it is pushed but not yet built or device-tested.
+- Follow-up source audit now requires a captured ETag/Last-Modified to be echoed unchanged on 206 responses, handles HTTP 416 by abandoning a stale split range plan, and clears stale expected size when the fallback response cannot provide a trustworthy total. These changes are source-only and not yet built/device-tested.
 - Latest owner test: TestFile.to page-click download entered the list, but WebKit returned no resume data on Pause. Direct-link Pause showed “Paused • 12.3 MB” and “Restarts from the beginning” in the installed build.
 - Source follow-up now suspends existing background URLSession tasks in place instead of cancelling them for manual resumeData; this code is not yet built or device-tested.
 
