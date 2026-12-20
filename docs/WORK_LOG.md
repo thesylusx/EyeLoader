@@ -113,7 +113,7 @@ Commits:
 
 ### Changes pushed to fix/webkit-download-resume
 - [x] Pause suspends the existing background URLSession tasks in place instead of cancelling them for manual resumeData.
-- [x] Resume reactivates the same suspended tasks; if iOS no longer has a task for an unfinished part, that part is recreated from its original range.
+- [x] Resume enters the normal max-active scheduler, then reactivates the same suspended tasks; if iOS no longer has a task for an unfinished part, that part is recreated from its original range.
 - [x] Startup reconciliation keeps tasks belonging to paused items suspended and resumes tasks belonging to active items.
 - [x] Guard the asynchronous pause operation so an immediate Resume tap cannot race task suspension.
 - [x] Keep cancellation for remove/fallback paths; keep resumeData handling for recoverable network failures.
