@@ -87,3 +87,12 @@ Commits:
 1. Build the latest feature-branch head and test multipart behavior on device.
 2. Record the exact server behavior, part count, final byte size, and full-file playback result.
 3. Then address background recovery / remaining Download UX only after the integrity gate is clear.
+
+
+## 2026-12-20 — Owner clarification: final file integrity test
+
+- [x] Owner confirms the previous installed build's final downloaded file works correctly.
+- [x] Record functional final-file integrity as **PASS** based on owner confirmation.
+- [ ] Trusted SHA-256 comparison was not performed; this is not required to accept the owner's practical PASS.
+- Testing distinction: functional integrity (file opens/plays and appears complete) is separate from cryptographic checksum verification.
+- Workflow policy clarified by owner: do not run GitHub Actions after every small commit. Accumulate several related, safe commits; run a new IPA build only when a meaningful device-test gate is reached. Never trigger the workflow without explicit owner instruction.
