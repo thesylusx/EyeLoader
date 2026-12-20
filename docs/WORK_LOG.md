@@ -59,3 +59,30 @@ Documentation follow-up: PROJECT_MAP update (separate commit).
 - [x] Added the Player directory and the AdBlock/Toolbox settings pages to PROJECT_MAP.md.
 - [ ] Full UI branch regression and build remain pending.
 
+## 2026-12-20 — Premium UI batches 1–6 + player subtitles/controls (checkpoint)
+
+Branch: feat/ui-ux-premium (source commits 5eadec4 → 76f9ad1; entry added on top of d16d404)
+Scope: UI/visual work plus external subtitle support in the player. No download-engine, userscript or architecture changes.
+
+### Source commits
+- 5eadec4: design tokens (Theme.Space / Radius / Typo, status colors) + shared components (`Theme/Components.swift`).
+- 334c80e: start page redesign + address bar polish.
+- 03b2583: grouped browser menu; Library with counts, search, day-grouped history.
+- 16d5cce: Downloads list presentation only (grouped sections, tinted tiles, gradient progress, swipe actions; no engine/API change).
+- f634029: Settings hub brand card, icon tiles, consistent row styling, About page, outdated player footer fixed.
+- 972a474 + 54455e3: NovaSubtitle SRT/WebVTT parser, timeline, delay controller, overlay (`Player/PlayerSubtitles.swift`); wired into `MediaPlayerView` with CC menu, external .srt/.vtt file import, overlay and delay (±0.5 s, reset). External files only; no website subtitles.
+- 56d5770: player controls restyle: glass buttons, custom scrubber with time bubble and VoiceOver adjust (±10 s), gradient play button, audio-only artwork.
+- 76f9ad1: Batch 6, see entry above.
+
+### Verification status
+- SOURCE COMMITTED: yes, all commits above.
+- Swift syntax parse: not recorded for these commits.
+- XCODE BUILD NOT VERIFIED: no build result exists for these commits.
+- IPHONE DEVICE TEST PENDING: Light/Dark appearance, subtitle loading/display/delay, scrubber drag and time bubble, control auto-hide, layout of all redesigned screens.
+
+### Boundaries
+- Not claimed: player fully tested, UI phase complete.
+- Download Reliability and tab-management status are unchanged and tracked in their own records.
+
+### Next
+Build and device-test these commits, then choose the next player task (swipe brightness/volume, long-press 2x, Picture in Picture feasibility).
