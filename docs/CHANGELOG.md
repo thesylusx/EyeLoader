@@ -5,6 +5,13 @@ The release workflow copies the matching section into the GitHub Release notes a
 
 ## Unreleased — development batch (2026-12-20)
 
+### Download engine integrity hardening (pushed to `fix/webkit-download-resume`; build/device verification pending)
+- Normal URLSession multipart downloads now capture a strong ETag or Last-Modified validator from the probe and send it through If-Range when available.
+- Each HTTP 206 part response is checked against its expected Content-Range start/end/total. A malformed or mismatched range is not merged; the engine falls back to a single-stream request.
+- When falling back, the expected total size is refreshed from a valid Content-Range or an identity-encoded full response when available.
+- The owner reports the prior WKDownload resume build installed successfully: Pause/Resume works; Airplane Mode recovery is partial and varies by site. Final file integrity remains untested.
+
+
 ### Fixed / Improved (pushed to `fix/webkit-download-resume`; build and device verification pending)
 - Page-triggered WebKit downloads capture optional WKDownload resume data on explicit Pause and recoverable delegate failures, store it separately from items.json, and retry through the originating WKWebView using resumeDownload(fromResumeData:).
 - Retain at most three originating WebViews for resumable page downloads to bound memory. Remove resume state and temporary files when a row is removed, a transfer completes, or WebKit cannot provide resume data.
