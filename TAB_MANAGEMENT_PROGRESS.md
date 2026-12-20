@@ -10,9 +10,9 @@ Last verified branch head before this plan update: `d8c3d99ddfff339a9bbe14d8683d
 - [x] Batch 001 — Duplicate and Recently Closed Tabs (source implemented)
 - [x] Batch 002 — Tab Reordering (source implemented; forward-drop index correction committed)
 - [x] Batch 003 — Tab Groups architecture and backward-compatible migration plan (documented)
-- [ ] Batch 004 — Persistent Tab Groups data model and session migration
-- [ ] Batch 005 — Group management operations and tab lifecycle integration
-- [ ] Batch 006 — Tab Switcher grouped UI and cross-group interactions
+- [x] Batch 004 — Persistent Tab Groups data model and session migration (source implemented; focused model checks passed)
+- [x] Batch 005 — Group management operations and tab lifecycle integration (source implemented; focused logic check passed)
+- [x] Batch 006 — Tab Switcher grouped UI and cross-group interactions (source implemented; device testing pending)
 - [ ] Batch 007 — Persistence/migration regression tests and source validation
 - [ ] Batch 008 — Full iOS build and real-device verification
 
@@ -64,7 +64,7 @@ Status: implemented in source; forward-drop insertion correction committed; full
 
 ## Batch 003 — Tab Groups architecture and backward-compatible migration plan
 
-Status: design recorded; no Tab Groups source implementation has started.
+Status: architecture selected and implemented across Batches 004–006.
 
 ### Confirmed current architecture
 - `BrowserManager.tabs` is the canonical ordered tab collection.
@@ -90,6 +90,7 @@ Status: design recorded; no Tab Groups source implementation has started.
 
 ### Backward-compatible migration rules
 - Do not change either existing UserDefaults key.
+- Before the first migration write, keep one byte-for-byte safety copy of the existing session and Recently Closed payloads under separate pre-Tab-Groups backup keys.
 - Add only optional Codable fields to the existing saved payloads in the first migration step: `SavedTab.groupID`, `SavedSession.groups`, and `RecentlyClosedTab.groupID`.
 - Missing optional fields in pre-Tab-Groups JSON decode as nil; legacy tabs therefore become Ungrouped and legacy Recently Closed entries remain restorable.
 - On the first successful save after loading a legacy session, write the extended session format while preserving tab URLs, titles, order, and active index.
@@ -125,9 +126,11 @@ Status: source changes committed; isolated Codable compatibility checks passed; 
 - Added `TabGroup` metadata with stable UUID, name, sort order, and collapsed state.
 - Added optional `groupID` to `SavedTab`, `RecentlyClosedTab`, and observable `BrowserTab`.
 - Added optional group metadata to `SavedSession`; the existing session and Recently Closed UserDefaults keys are unchanged.
+- Added one-time pre-migration byte-for-byte safety copies for the existing session and Recently Closed payloads before either can be rewritten.
 - Session save now writes tab membership and ordered group metadata in the same saved-session payload.
 - Session restore loads group metadata first and normalizes references to missing groups to Ungrouped.
 - Recently Closed snapshots now capture group membership and restore into the matching existing group, or Ungrouped if that group no longer exists.
+- Existing session and Recently Closed data are copied once to dedicated backup keys before migration writes, protecting the original payloads if a future decode/restore issue appears.
 - Session observation now reacts to group metadata and per-tab group membership changes.
 - Existing URL/title/order/active-index/lazy WKWebView restore behavior remains intact.
 
@@ -185,7 +188,7 @@ Status: implemented in source; visual/device interaction testing pending.
 
 ## Current next task
 
-Batch 007: perform focused static review and validation of all Tab Groups changes, fix any source-level defects, then prepare a concise real-device test checklist. Do not trigger a build workflow or IPA until explicitly approved.
+Batch 007: finish focused static review and validation of all Tab Groups changes, correct any source-level defects, and finalize the concise real-device test checklist. Do not trigger a build workflow or IPA until explicitly approved.
 
 ## Known validation boundaries
 
