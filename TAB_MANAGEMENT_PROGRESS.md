@@ -185,9 +185,9 @@ Status: implemented in source; visual/device interaction testing pending.
 - Source review confirms all grouped sections use the existing canonical `BrowserManager.tabs` array; no second tab collection was introduced.
 - Source review confirms group collapse, membership, and group order feed the existing session persistence observer.
 - When the active tab belongs to a collapsed group, opening the Tab Switcher expands that group before scrolling to the active tab.
-- Full SwiftUI type-check / Xcode build: not run.
+- First full-project Xcode build was attempted in GitHub Actions run #38 on 2026-12-20; project generation succeeded, but Swift compilation failed with three source errors. See Batch 008 below.
+- The three compile errors were corrected on this branch; a clean rebuild is still pending.
 - Real iPhone UI, drag/drop, scrolling, context menu, sheet, confirmation dialog, VoiceOver, and relaunch tests: pending.
-- No GitHub Actions workflow or IPA build was triggered.
 
 ## Batch 007 — Static review and validation
 
@@ -216,15 +216,30 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 - [ ] Delete a group; verify its tabs remain open under Ungrouped.
 - [ ] Test drag reorder within a group, swipe-to-close, scrolling, context menus, active-tab reveal, and VoiceOver.
 
+## Batch 008 — First GitHub Actions build and compile fixes
+
+- Owner-triggered workflow run #38 used `feat/advanced-tab-management` at commit `919d5dc2f7bd85bc2b954a6f718507570da5de61`.
+- XcodeGen project generation succeeded. The unsigned iOS compile then failed with three Swift errors:
+  - `BrowserManager.swift:422`: `switchToLatest()` publisher needed type erasure before inclusion in `Publishers.MergeMany`.
+  - `TabSwitcherView.swift:28`: the inline ungrouped-tab filter expression exceeded Swift's type-checking limit.
+  - `TabSwitcherView.swift:151`: `TabCard` initializer arguments were not in the declared memberwise parameter order.
+- Fixes committed on this branch:
+  - Erased the switched publisher to `AnyPublisher<Void, Never>`.
+  - Extracted ungrouped tabs, ordered groups, and per-group tab filtering into small typed helpers.
+  - Reordered `TabCard` initializer arguments to match its declaration.
+- Follow-up compile is required. The Swift concurrency warnings in other files were not build-stopping errors in run #38 and were not changed as part of this targeted fix.
+- IPA packaging, artifact upload, and GitHub Release steps were skipped because compilation failed.
+- No PR merge or Ready-for-review change was made.
+
 ## Current next task
 
-Batch 007: source review and focused validation are complete. The Recently Closed restore ordering is now data-loss safer. Next: Batch 008 full iOS build and real-device verification, after the owner-approved IPA build.
+Re-run the owner-approved workflow on `feat/advanced-tab-management` to verify the three compile fixes, then complete real-device verification only after a successful IPA build.
 
 ## Known validation boundaries
 
 - Full Xcode/iOS build is unavailable in the current Linux environment.
 - Real-device verification is still required for drag/drop, grouped scrolling, gestures, VoiceOver, session relaunch, and WKWebView behavior.
-- No GitHub Actions workflow or IPA build has been triggered yet. The repository workflow is `workflow_dispatch` only and publishes an unsigned IPA artifact plus a GitHub Release. The connected GitHub tools here can inspect runs but do not expose the workflow-dispatch action, so the owner must start it from Actions and select `feat/advanced-tab-management`.
+- The repository workflow is `workflow_dispatch` only and publishes an unsigned IPA artifact plus a GitHub Release after a successful build. The connected GitHub tools here can inspect runs but do not expose the workflow-dispatch action, so the owner must start the follow-up run from Actions and select `feat/advanced-tab-management`.
 - PR #3 remains Draft and unmerged; do not mark Ready or merge without explicit owner approval.
 
 ## Deferred
