@@ -177,7 +177,10 @@ final class BrowserManager: ObservableObject {
     /// and returns to the parent.
     @discardableResult
     func newTab(url: URL? = nil, parent: BrowserTab? = nil) -> BrowserTab {
+        // A manually opened blank tab joins the active tab's group; popups inherit from their explicit opener.
+        let inheritedGroupID = parent?.groupID ?? activeTab?.groupID
         let tab = makeTab(parent: parent)
+        if parent == nil { tab.groupID = inheritedGroupID }
         activeTabID = tab.id
         if let url = url {
             tab.load(url)
