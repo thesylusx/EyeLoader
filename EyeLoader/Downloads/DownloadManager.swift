@@ -67,6 +67,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private var mergingIDs = Set<UUID>()
     /// Keys of tasks that were started from saved resume data (to tell "server refused resuming" from a normal error).
     private var resumedKeys = Set<String>()
+    /// Prevents an immediate Resume tap from racing the asynchronous task-suspension pass.
+    private var pendingSuspensions = Set<UUID>()
     private var lastChangeCount = -1
     private var toastWork: DispatchWorkItem?
 
@@ -175,7 +177,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     /// Matches the tasks iOS still has with our persisted list.
-    /// Unknown / finished / paused-item tasks are cancelled; the rest are kept as "live".
+    /// Active and user-paused tasks are retained; unknown / finished tasks are cancelled.
     private func reconcile(_ tasks: [URLSessionTask]) {
         var alive = Set<String>()
         for task in tasks {
@@ -283,6 +285,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             // of cancelling them: cancel(byProducingResumeData:) is not reliable for every
             // ranged/background transfer and may return nil.
             items[i].note = "Paused transfer retained by iOS; Resume will continue existing tasks"
+            pendingSuspensions.insert(id)
             persist()
             suspendTasks(for: id)
         } else {
@@ -296,6 +299,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     /// Resume a paused item or retry a failed one.
     func resume(_ id: UUID) {
         guard let i = index(of: id), items[i].status.canResume else { return }
+        if pendingSuspensions.contains(id) {
+            showToast("Pause is still finishing. Tap Resume again shortly.")
+            return
+        }
         if items[i].isHLS {
             // Retrying through the file engine would only save the playlist text.
             showToast("Start this stream again from the video list on the page")
@@ -339,6 +346,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     func remove(_ id: UUID, deleteFile: Bool) {
         guard let i = index(of: id) else { return }
         let item = items[i]
+        pendingSuspensions.remove(id)
         webHandler.cancel(id)
         cancelTasks(for: id, keepResume: false)
         items.remove(at: i)
@@ -721,12 +729,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     /// Temporarily suspends the background tasks without discarding their daemon-managed partial files.
     private func suspendTasks(for id: UUID) {
         let prefix = id.uuidString + "#"
-        session.getAllTasks { tasks in
+        session.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
             for task in tasks {
                 guard let description = task.taskDescription,
                       description.hasPrefix(prefix),
                       task.state == .running else { continue }
                 task.suspend()
+            }
+            DispatchQueue.main.async {
+                self.pendingSuspensions.remove(id)
             }
         }
     }
