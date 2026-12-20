@@ -61,15 +61,28 @@ final class ThemeManager: ObservableObject {
     }
 }
 
-// MARK: - Color tokens (purple accent, deep dark surfaces)
+// MARK: - Design tokens (purple accent, deep dark surfaces)
 
 enum Theme {
+    // Colors ---------------------------------------------------------------------------------------------
     static let background    = dynamic(light: 0xF4F3FA, dark: 0x0E0E12)
     static let surface       = dynamic(light: 0xFFFFFF, dark: 0x1B1B22)
+    /// A step above `surface` (floating cards, popovers).
+    static let surfaceRaised = dynamic(light: 0xFFFFFF, dark: 0x24242E)
+    /// Quiet fill for tracks, inactive chips and segmented controls.
+    static let fill          = dynamic(light: 0xECE9F8, dark: 0x2A2A36)
     static let surfaceStroke = dynamic(light: 0xE4E2F0, dark: 0x2C2C38)
     static let textPrimary   = dynamic(light: 0x15141C, dark: 0xF5F5F8)
     static let textSecondary = dynamic(light: 0x6E6B80, dark: 0x9C9AAE)
     static let accent        = dynamic(light: 0x6C47FF, dark: 0x8F73FF)
+
+    // Status colors
+    static let success       = dynamic(light: 0x1E9E63, dark: 0x3DD68C)
+    static let warning       = dynamic(light: 0xD97706, dark: 0xFFB347)
+    static let danger        = dynamic(light: 0xD93B4A, dark: 0xFF6B78)
+
+    /// Soft accent wash for icon wells and highlighted rows.
+    static var accentSoft: Color { accent.opacity(0.14) }
 
     // Start-page hero gradient (used when no custom wallpaper is set)
     static let heroTop       = dynamic(light: 0xD9D0FF, dark: 0x2A1A5E)
@@ -80,6 +93,39 @@ enum Theme {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+
+    // Spacing scale (pt) ---------------------------------------------------------------------------------
+    enum Space {
+        static let xxs: CGFloat = 2
+        static let xs: CGFloat = 4
+        static let s: CGFloat = 8
+        static let m: CGFloat = 12
+        static let l: CGFloat = 16
+        static let xl: CGFloat = 24
+        static let xxl: CGFloat = 32
+    }
+
+    // Corner radii (always .continuous) ---------------------------------------------------------------
+    enum Radius {
+        static let s: CGFloat = 10
+        static let m: CGFloat = 14
+        static let l: CGFloat = 20
+        static let xl: CGFloat = 28
+    }
+
+    // Typography: text styles, so Dynamic Type works everywhere. Rounded design for display text. ----
+    enum Typo {
+        static let largeTitle = Font.system(.largeTitle, design: .rounded).weight(.bold)
+        static let title = Font.system(.title2, design: .rounded).weight(.bold)
+        static let headline = Font.system(.headline, design: .rounded)
+        static let body = Font.system(.body)
+        static let subheadline = Font.system(.subheadline)
+        static let subheadlineStrong = Font.system(.subheadline).weight(.semibold)
+        static let footnote = Font.system(.footnote)
+        static let caption = Font.system(.caption)
+        static let captionStrong = Font.system(.caption).weight(.semibold)
+        static let micro = Font.system(.caption2).weight(.semibold)
+    }
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(uiColor: UIColor { trait in
