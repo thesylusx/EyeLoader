@@ -117,9 +117,33 @@ Status: design recorded; no Tab Groups source implementation has started.
 - Missing/invalid group references never cause tabs to be discarded.
 - Background save and app relaunch preserve the combined session.
 
+## Batch 004 — Persistent group data model and legacy decoding
+
+Status: source changes committed; isolated Codable compatibility checks passed; full project build/type-check and device validation pending.
+
+### Changes
+- Added `TabGroup` metadata with stable UUID, name, sort order, and collapsed state.
+- Added optional `groupID` to `SavedTab`, `RecentlyClosedTab`, and observable `BrowserTab`.
+- Added optional group metadata to `SavedSession`; the existing session and Recently Closed UserDefaults keys are unchanged.
+- Session save now writes tab membership and ordered group metadata in the same saved-session payload.
+- Session restore loads group metadata first and normalizes references to missing groups to Ungrouped.
+- Recently Closed snapshots now capture group membership and restore into the matching existing group, or Ungrouped if that group no longer exists.
+- Session observation now reacts to group metadata and per-tab group membership changes.
+- Existing URL/title/order/active-index/lazy WKWebView restore behavior remains intact.
+
+### Validation
+- Verified with an isolated Swift Codable executable:
+  - Old SavedSession JSON without group fields decodes; all legacy tabs become Ungrouped.
+  - Old RecentlyClosedTab JSON without groupID decodes.
+  - New SavedSession round-trip preserves group metadata and tab membership.
+- This was a focused model-level compatibility test, not a full-project build or full BrowserManager type-check.
+- Full Xcode/iOS build: not run.
+- Real-device migration test: pending.
+- No GitHub Actions workflow or IPA build was triggered.
+
 ## Current next task
 
-Start Batch 004 only after checking the actual `Persistence` helper and the full current `BrowserTab` / `BrowserManager` lifecycle methods on this branch. Implement the optional Codable extensions and legacy-format tests first. Do not begin grouped UI until the persistence layer is verified.
+Batch 005: implement group management operations and tab lifecycle integration (create/rename/delete/reorder groups; move tabs; popup/new tab and duplicate inheritance). Keep grouped UI for Batch 006.
 
 ## Known validation boundaries
 
