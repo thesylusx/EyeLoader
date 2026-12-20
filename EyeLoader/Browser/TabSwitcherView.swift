@@ -20,19 +20,35 @@ struct TabSwitcherView: View {
         GridItem(.flexible(), spacing: 12)
     ]
 
+    private var ungroupedTabs: [BrowserTab] {
+        browser.tabs.filter { tab in tab.groupID == nil }
+    }
+
+    private var orderedGroups: [TabGroup] {
+        browser.groups.sorted { lhs, rhs in
+            lhs.sortOrder < rhs.sortOrder
+        }
+    }
+
+    private func tabs(in group: TabGroup) -> [BrowserTab] {
+        browser.tabs.filter { tab in
+            tab.groupID == group.id
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        let ungrouped = browser.tabs.filter { $0.groupID == nil }
+                        let ungrouped = ungroupedTabs
                         if !ungrouped.isEmpty {
                             sectionHeading("Ungrouped", count: ungrouped.count)
                             tabGrid(ungrouped)
                         }
 
-                        ForEach(browser.groups.sorted { $0.sortOrder < $1.sortOrder }) { group in
-                            let groupTabs = browser.tabs.filter { $0.groupID == group.id }
+                        ForEach(orderedGroups) { group in
+                            let groupTabs = tabs(in: group)
                             VStack(alignment: .leading, spacing: 10) {
                                 groupHeader(group, count: groupTabs.count)
                                 if !group.isCollapsed {
@@ -150,9 +166,9 @@ struct TabSwitcherView: View {
             ForEach(tabs) { tab in
                 TabCard(
                     tab: tab,
-                    isActive: tab.id == browser.activeTabID,
                     draggedTabID: $draggedTabID,
                     dropTargetTabID: $dropTargetTabID,
+                    isActive: tab.id == browser.activeTabID,
                     onSelect: {
                         browser.select(tab)
                         dismiss()
