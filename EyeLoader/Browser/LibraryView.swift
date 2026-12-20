@@ -17,6 +17,7 @@ struct LibraryView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var selection: LibraryTab
+    @State private var query = ""
 
     init(initialTab: LibraryTab = .bookmarks) {
         _selection = State(initialValue: initialTab)
@@ -25,13 +26,19 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $selection) {
-                    ForEach(LibraryTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
+                NovaSegmented(
+                    options: LibraryTab.allCases,
+                    selection: $selection,
+                    title: { $0.rawValue },
+                    badge: { count(for: $0) }
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+
+                if selection != .downloads {
+                    searchField
                 }
-                .pickerStyle(.segmented)
-                .padding(16)
 
                 switch selection {
                 case .bookmarks: bookmarkList
@@ -54,7 +61,57 @@ struct LibraryView: View {
                     Button("Done") { dismiss() }
                 }
             }
+            .tint(Theme.accent)
+            .onChange(of: selection) { _ in query = "" }
         }
+    }
+
+    // MARK: Header pieces
+
+    private func count(for tab: LibraryTab) -> Int? {
+        switch tab {
+        case .bookmarks: return bookmarks.items.count
+        case .history: return history.entries.count
+        case .downloads: return downloads.items.count
+        }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Theme.textSecondary)
+            TextField("Search \(selection.rawValue.lowercased())", text: $query)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .submitLabel(.search)
+                .font(.system(size: 15))
+                .foregroundColor(Theme.textPrimary)
+                .tint(Theme.accent)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .novaSurface(Capsule())
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private func matches(_ title: String, _ url: URL) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return true }
+        return title.lowercased().contains(needle) || url.absoluteString.lowercased().contains(needle)
+    }
+
+    private var isSearching: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: Lists
@@ -62,95 +119,131 @@ struct LibraryView: View {
     @ViewBuilder
     private var bookmarkList: some View {
         if bookmarks.items.isEmpty {
-            emptyState("No bookmarks yet.\nOpen a page, then tap the menu (\u{2022}\u{2022}\u{2022}) > Bookmark.", icon: "star")
+            NovaEmptyState(icon: "star",
+                           title: "No bookmarks yet",
+                           message: "Open a page, then tap the menu and choose Bookmark.")
         } else {
-            List {
-                ForEach(bookmarks.items) { item in
-                    row(title: item.title, url: item.url, subtitle: item.url.absoluteString)
-                        .listRowBackground(Theme.surface)
-                        .contextMenu {
-                            Button {
-                                open(item.url, newTab: true)
-                            } label: {
-                                Label("Open in New Tab", systemImage: "plus.square.on.square")
+            let items = bookmarks.items.filter { matches($0.title, $0.url) }
+            if items.isEmpty {
+                NovaEmptyState(icon: "magnifyingglass", title: "No matches")
+            } else {
+                List {
+                    ForEach(items) { item in
+                        row(title: item.title, url: item.url, subtitle: item.url.absoluteString)
+                            .novaRows()
+                            .contextMenu {
+                                Button {
+                                    open(item.url, newTab: true)
+                                } label: {
+                                    Label("Open in New Tab", systemImage: "plus.square.on.square")
+                                }
+                                Button {
+                                    shortcuts.add(title: item.title, url: item.url)
+                                } label: {
+                                    Label("Add to Shortcuts", systemImage: "square.grid.2x2")
+                                }
+                                Button {
+                                    UIPasteboard.general.url = item.url
+                                } label: {
+                                    Label("Copy Link", systemImage: "link")
+                                }
                             }
-                            Button {
-                                shortcuts.add(title: item.title, url: item.url)
-                            } label: {
-                                Label("Add to Shortcuts", systemImage: "square.grid.2x2")
-                            }
-                        }
+                    }
+                    .onDelete { offsets in
+                        let doomed = Set(offsets.map { items[$0].id })
+                        let indexes = IndexSet(bookmarks.items.indices.filter { doomed.contains(bookmarks.items[$0].id) })
+                        bookmarks.remove(at: indexes)
+                    }
                 }
-                .onDelete { bookmarks.remove(at: $0) }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
         }
     }
 
     @ViewBuilder
     private var historyList: some View {
         if history.entries.isEmpty {
-            emptyState("No history yet.", icon: "clock")
+            NovaEmptyState(icon: "clock", title: "No history yet")
         } else {
-            List {
-                ForEach(history.entries) { entry in
-                    row(
-                        title: entry.title,
-                        url: entry.url,
-                        subtitle: "\(entry.url.host ?? "") \u{2022} \(entry.date.formatted(date: .abbreviated, time: .shortened))"
-                    )
-                    .listRowBackground(Theme.surface)
-                    .contextMenu {
-                        Button {
-                            open(entry.url, newTab: true)
-                        } label: {
-                            Label("Open in New Tab", systemImage: "plus.square.on.square")
+            let filtered = history.entries.filter { matches($0.title, $0.url) }
+            let grouped = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.date) }
+            let days = grouped.keys.sorted(by: >)
+            if days.isEmpty {
+                NovaEmptyState(icon: "magnifyingglass", title: "No matches")
+            } else {
+                List {
+                    ForEach(days, id: \.self) { day in
+                        let entries = grouped[day] ?? []
+                        Section {
+                            ForEach(entries) { entry in
+                                row(
+                                    title: entry.title,
+                                    url: entry.url,
+                                    subtitle: "\(entry.url.host ?? "") \u{2022} \(entry.date.formatted(date: .omitted, time: .shortened))"
+                                )
+                                .novaRows()
+                                .contextMenu {
+                                    Button {
+                                        open(entry.url, newTab: true)
+                                    } label: {
+                                        Label("Open in New Tab", systemImage: "plus.square.on.square")
+                                    }
+                                    Button {
+                                        UIPasteboard.general.url = entry.url
+                                    } label: {
+                                        Label("Copy Link", systemImage: "link")
+                                    }
+                                }
+                            }
+                            .onDelete { offsets in
+                                let doomed = Set(offsets.map { entries[$0].id })
+                                let indexes = IndexSet(history.entries.indices.filter { doomed.contains(history.entries[$0].id) })
+                                history.remove(at: indexes)
+                            }
+                        } header: {
+                            Text(dayTitle(day))
+                                .font(Theme.Typo.captionStrong)
+                                .foregroundColor(Theme.textSecondary)
+                                .textCase(nil)
                         }
                     }
                 }
-                .onDelete { history.remove(at: $0) }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
         }
     }
 
     // MARK: Helpers
 
+    private func dayTitle(_ day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return "Today" }
+        if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
+        return day.formatted(date: .complete, time: .omitted)
+    }
+
     private func row(title: String, url: URL, subtitle: String) -> some View {
         Button {
             open(url, newTab: false)
         } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title.isEmpty ? (url.host ?? url.absoluteString) : title)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.system(size: 12))
-                    .foregroundColor(Theme.textSecondary)
-                    .lineLimit(1)
+            HStack(spacing: 12) {
+                SiteIcon(url: url, title: title, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title.isEmpty ? (url.host ?? url.absoluteString) : title)
+                        .font(Theme.Typo.subheadlineStrong)
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(Theme.Typo.caption)
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func emptyState(_ text: String, icon: String) -> some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Image(systemName: icon)
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(Theme.textSecondary)
-            Text(text)
-                .font(.system(size: 15))
-                .multilineTextAlignment(.center)
-                .foregroundColor(Theme.textSecondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private func open(_ url: URL, newTab: Bool) {

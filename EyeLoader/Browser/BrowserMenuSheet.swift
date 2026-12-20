@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Aloha-style bottom menu: a grid of quick actions for the current page.
+/// Bottom menu: quick actions for the current page, in three labelled groups (Page / Library / Tools).
+/// Switch-style tiles (Desktop, Dark page, Scripts) glow in the accent color while they are on.
 struct BrowserMenuSheet: View {
     @ObservedObject var tab: BrowserTab
     /// Actions that open another sheet / the find bar. RootView closes this menu first, then runs them.
@@ -39,10 +40,11 @@ struct BrowserMenuSheet: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: Theme.Space.l) {
                 header
-                LazyVGrid(columns: columns, spacing: 14) {
+
+                group("Page") {
                     tile("Find", "text.magnifyingglass", enabled: pageURL != nil) { onFind() }
                     tile("Desktop", "desktopcomputer", active: tab.desktopMode) {
                         tab.toggleDesktopMode()
@@ -52,7 +54,7 @@ struct BrowserMenuSheet: View {
                         tab.toggleForceDark()
                         dismiss()
                     }
-                    tile(isBookmarked ? "Bookmarked" : "Bookmark",
+                    tile(isBookmarked ? "Saved" : "Bookmark",
                          isBookmarked ? "star.fill" : "star",
                          active: isBookmarked,
                          enabled: pageURL != nil) {
@@ -60,21 +62,7 @@ struct BrowserMenuSheet: View {
                         dismiss()
                     }
 
-                    tile("Bookmarks", "book") { onLibrary(.bookmarks) }
-                    tile("History", "clock.arrow.circlepath") { onLibrary(.history) }
-                    tile("Downloads", "arrow.down.circle", badge: downloads.activeCount) { onLibrary(.downloads) }
-                    tile("New Tab", "plus.square.on.square") {
-                        browser.newTab()
-                        dismiss()
-                    }
-
                     shareTile
-                    tile("Scripts", "curlybraces", active: userScripts.enabled) {
-                        userScripts.enabled.toggle()
-                    }
-                    tile("Settings", "gearshape") { onSettings() }
-                    tile("Clear Data", "trash", destructive: true) { confirmClear = true }
-
                     tile("Site", "slider.horizontal.3", enabled: pageURL != nil) { showSite = true }
                     tile("PDF", "doc.richtext", enabled: pageURL != nil) {
                         PageTools.savePDF(tab: tab)
@@ -84,7 +72,25 @@ struct BrowserMenuSheet: View {
                         PageTools.saveScreenshot(tab: tab)
                         dismiss()
                     }
+                }
+
+                group("Library") {
+                    tile("Bookmarks", "book") { onLibrary(.bookmarks) }
+                    tile("History", "clock.arrow.circlepath") { onLibrary(.history) }
+                    tile("Downloads", "arrow.down.circle", badge: downloads.activeCount) { onLibrary(.downloads) }
+                    tile("New Tab", "plus.square.on.square") {
+                        browser.newTab()
+                        dismiss()
+                    }
+                }
+
+                group("Tools") {
+                    tile("Scripts", "curlybraces", active: userScripts.enabled) {
+                        userScripts.enabled.toggle()
+                    }
                     tile("URL Log", "link", badge: tab.urlLogCount) { showUrlLog = true }
+                    tile("Settings", "gearshape") { onSettings() }
+                    tile("Clear Data", "trash", destructive: true) { confirmClear = true }
                 }
 
                 if !scriptCommands.isEmpty {
@@ -96,6 +102,7 @@ struct BrowserMenuSheet: View {
             .padding(.bottom, 16)
         }
         .background(Theme.background.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
         .sheet(isPresented: $showSite) {
             SiteSettingsSheet(tab: tab)
         }
@@ -124,52 +131,79 @@ struct BrowserMenuSheet: View {
 
     // MARK: Pieces
 
+    /// Current page card: site icon, title, host.
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(tab.isHome ? "EyeLoader" : tab.title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-            Text(pageURL?.host ?? "Menu")
-                .font(.system(size: 13))
+        HStack(spacing: Theme.Space.m) {
+            if let url = pageURL {
+                SiteIcon(url: url, title: tab.title, size: 44)
+            } else {
+                NovaLogoMark(size: 44)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.isHome ? "NovaSurf" : tab.title)
+                    .font(Theme.Typo.headline)
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(pageURL?.host ?? "Menu")
+                    .font(Theme.Typo.footnote)
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// A labelled card holding one grid of tiles.
+    private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text(title.uppercased())
+                .font(Theme.Typo.micro)
+                .tracking(0.8)
                 .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
+                .padding(.leading, 6)
+            LazyVGrid(columns: columns, spacing: Theme.Space.m) {
+                content()
+            }
+            .padding(Theme.Space.m)
+            .novaSurface(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
         }
     }
 
     /// Commands that userscripts registered with GM_registerMenuCommand on this page.
     private var commandsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Script commands")
-                .font(.system(size: 13, weight: .semibold))
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("SCRIPT COMMANDS")
+                .font(Theme.Typo.micro)
+                .tracking(0.8)
                 .foregroundColor(Theme.textSecondary)
+                .padding(.leading, 6)
             ForEach(scriptCommands) { command in
                 Button {
+                    Haptics.tap()
                     scriptBridge.run(command, in: tab.webView)
                     dismiss()
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "play.circle.fill")
-                            .font(.system(size: 20))
-                            .foregroundColor(Theme.accent)
+                            .font(.system(size: 22))
+                            .foregroundStyle(Theme.accentGradient)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(command.caption)
-                                .font(.system(size: 15, weight: .medium))
+                                .font(Theme.Typo.subheadlineStrong)
                                 .foregroundColor(Theme.textPrimary)
                                 .lineLimit(1)
                             Text(command.scriptName)
-                                .font(.system(size: 12))
+                                .font(Theme.Typo.caption)
                                 .foregroundColor(Theme.textSecondary)
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .novaSurface(RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.novaPress)
             }
         }
     }
@@ -180,7 +214,7 @@ struct BrowserMenuSheet: View {
             ShareLink(item: url) {
                 label("Share", "square.and.arrow.up", active: false, destructive: false, badge: 0)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.novaPress)
         } else {
             label("Share", "square.and.arrow.up", active: false, destructive: false, badge: 0)
                 .opacity(0.4)
@@ -194,29 +228,28 @@ struct BrowserMenuSheet: View {
                       destructive: Bool = false,
                       badge: Int = 0,
                       action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
             label(title, icon, active: active, destructive: destructive, badge: badge)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.novaPress)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func label(_ title: String, _ icon: String, active: Bool, destructive: Bool, badge: Int) -> some View {
-        VStack(spacing: 7) {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
+        return VStack(spacing: 7) {
             Image(systemName: icon)
                 .font(.system(size: 20, weight: .medium))
-                .foregroundColor(destructive ? Color.red : (active ? Color.white : Theme.accent))
+                .foregroundColor(destructive ? Theme.danger : (active ? Color.white : Theme.accent))
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(active ? Theme.accent : Theme.surface)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.surfaceStroke, lineWidth: active ? 0 : 1)
-                )
+                .background(tileBackground(shape, active: active, destructive: destructive))
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text("\(badge)")
@@ -232,6 +265,19 @@ struct BrowserMenuSheet: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundColor(Theme.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    @ViewBuilder
+    private func tileBackground(_ shape: RoundedRectangle, active: Bool, destructive: Bool) -> some View {
+        if active {
+            shape.fill(Theme.accentGradient)
+                .shadow(color: Theme.accent.opacity(0.35), radius: 8, x: 0, y: 3)
+        } else if destructive {
+            shape.fill(Theme.danger.opacity(0.12))
+        } else {
+            shape.fill(Theme.fill)
         }
     }
 
