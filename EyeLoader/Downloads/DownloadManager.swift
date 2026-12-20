@@ -782,13 +782,20 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let prefix = id.uuidString + "#"
         session.getAllTasks { [weak self] tasks in
             guard let self = self else { return }
-            for task in tasks {
-                guard let description = task.taskDescription,
-                      description.hasPrefix(prefix),
-                      task.state == .running else { continue }
-                task.suspend()
-            }
             DispatchQueue.main.async {
+                // The row may have been removed or otherwise changed while getAllTasks was pending.
+                // Never suspend tasks for an item that is no longer in the paused transition.
+                guard let i = self.index(of: id),
+                      self.items[i].status == .paused else {
+                    self.pendingSuspensions.remove(id)
+                    return
+                }
+                for task in tasks {
+                    guard let description = task.taskDescription,
+                          description.hasPrefix(prefix),
+                          task.state == .running else { continue }
+                    task.suspend()
+                }
                 self.pendingSuspensions.remove(id)
             }
         }
@@ -800,16 +807,21 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let prefix = id.uuidString + "#"
         session.getAllTasks { [weak self] tasks in
             guard let self = self else { return }
-            var foundParts = Set<Int>()
-            for task in tasks {
-                guard let key = task.taskDescription,
-                      key.hasPrefix(prefix),
-                      let parsed = Self.parseKey(key), parsed.0 == id else { continue }
-                foundParts.insert(parsed.1)
-                if task.state == .suspended { task.resume() }
-            }
             DispatchQueue.main.async {
+                // Pause / Remove may have happened while the asynchronous task snapshot was pending.
+                // Recheck the row before resuming anything from that stale snapshot.
                 guard let i = self.index(of: id), self.items[i].status == .downloading else { return }
+                var foundParts = Set<Int>()
+                for task in tasks {
+                    guard let key = task.taskDescription,
+                          key.hasPrefix(prefix),
+                          let parsed = Self.parseKey(key), parsed.0 == id,
+                          let part = self.items[i].parts.first(where: { $0.index == parsed.1 }),
+                          !part.done else { continue }
+                    if task.state == .canceling || task.state == .completed { continue }
+                    foundParts.insert(parsed.1)
+                    if task.state == .suspended { task.resume() }
+                }
                 let item = self.items[i]
                 for part in item.parts where !part.done && !foundParts.contains(part.index) {
                     let partPrefix = "\(id.uuidString)#\(part.index)#"
