@@ -54,6 +54,36 @@ struct TabSwitcherView: View {
     private var bottomBar: some View {
         HStack(spacing: 10) {
             Menu {
+                Button {
+                    if let active = browser.activeTab {
+                        browser.duplicateTab(active)
+                    }
+                } label: {
+                    Label("Duplicate Active Tab", systemImage: "plus.square.on.square")
+                }
+
+                Button {
+                    browser.restoreRecentlyClosed()
+                } label: {
+                    Label("Undo Close Tab", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                Menu {
+                    ForEach(browser.recentlyClosedTabs) { item in
+                        Button {
+                            browser.restoreRecentlyClosed(item.id)
+                        } label: {
+                            Label(item.title, systemImage: "clock.arrow.circlepath")
+                        }
+                    }
+                } label: {
+                    Label("Recently Closed", systemImage: "clock")
+                }
+                .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                Divider()
+
                 Button(role: .destructive) {
                     browser.closeAll()
                     dismiss()
