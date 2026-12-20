@@ -6,11 +6,28 @@ import WebKit
 private struct SavedTab: Codable {
     var url: URL?
     var title: String
+    var groupID: UUID?
+}
+
+struct TabGroup: Codable, Identifiable, Equatable {
+    let id: UUID
+    var name: String
+    var sortOrder: Int
+    var isCollapsed: Bool
+
+    init(id: UUID = UUID(), name: String, sortOrder: Int, isCollapsed: Bool = false) {
+        self.id = id
+        self.name = name
+        self.sortOrder = sortOrder
+        self.isCollapsed = isCollapsed
+    }
 }
 
 private struct SavedSession: Codable {
     var tabs: [SavedTab]
     var activeIndex: Int
+    // Optional so sessions saved by earlier app versions continue to decode.
+    var groups: [TabGroup]? = nil
 }
 
 /// Lightweight snapshot used to reopen a tab without retaining its WKWebView.
@@ -20,13 +37,15 @@ struct RecentlyClosedTab: Codable, Identifiable {
     let title: String
     let wasHome: Bool
     let closedAt: Date
+    let groupID: UUID?
 
-    init(id: UUID = UUID(), url: URL?, title: String, wasHome: Bool, closedAt: Date = Date()) {
+    init(id: UUID = UUID(), url: URL?, title: String, wasHome: Bool, closedAt: Date = Date(), groupID: UUID? = nil) {
         self.id = id
         self.url = url
         self.title = title
         self.wasHome = wasHome
         self.closedAt = closedAt
+        self.groupID = groupID
     }
 }
 
@@ -36,6 +55,7 @@ final class BrowserManager: ObservableObject {
     private static let recentlyClosedLimit = 20
 
     @Published private(set) var tabs: [BrowserTab] = []
+    @Published private(set) var groups: [TabGroup] = []
     @Published private(set) var recentlyClosedTabs: [RecentlyClosedTab] = []
     @Published var activeTabID: UUID?
     /// A tapped .user.js link that waits for the install prompt (shown by RootView).
@@ -202,6 +222,7 @@ final class BrowserManager: ObservableObject {
         Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
 
         let tab = makeTab(parent: nil)
+        tab.groupID = item.groupID.flatMap { id in groups.contains(where: { $0.id == id }) ? id : nil }
         if let url = item.url {
             tab.restore(url: url, title: item.title, startOnHome: item.wasHome)
         }
@@ -216,7 +237,8 @@ final class BrowserManager: ObservableObject {
         let restorableURL = ["http", "https"].contains(scheme) ? tab.url : nil
         let item = RecentlyClosedTab(url: restorableURL,
                                      title: tab.title,
-                                     wasHome: tab.isHome)
+                                     wasHome: tab.isHome,
+                                     groupID: tab.groupID)
         recentlyClosedTabs.insert(item, at: 0)
         if recentlyClosedTabs.count > Self.recentlyClosedLimit {
             recentlyClosedTabs.removeLast(recentlyClosedTabs.count - Self.recentlyClosedLimit)
@@ -263,9 +285,12 @@ final class BrowserManager: ObservableObject {
     private func restoreSession() -> Bool {
         guard let saved = Persistence.load(SavedSession.self, key: Self.sessionKey),
               !saved.tabs.isEmpty else { return false }
+        groups = (saved.groups ?? []).sorted { $0.sortOrder < $1.sortOrder }
+        let validGroupIDs = Set(groups.map(\.id))
         let active = min(max(saved.activeIndex, 0), saved.tabs.count - 1)
         for (index, item) in saved.tabs.enumerated() {
             let tab = makeTab(parent: nil)
+            tab.groupID = item.groupID.flatMap { validGroupIDs.contains($0) ? $0 : nil }
             if let url = item.url {
                 tab.restore(url: url, title: item.title, startOnHome: index == active)
             }
@@ -278,10 +303,11 @@ final class BrowserManager: ObservableObject {
         let items = tabs.map { tab -> SavedTab in
             let scheme = tab.url?.scheme?.lowercased() ?? ""
             let url = ["http", "https"].contains(scheme) ? tab.url : nil
-            return SavedTab(url: url, title: tab.title)
+            return SavedTab(url: url, title: tab.title, groupID: tab.groupID)
         }
         let index = tabs.firstIndex(where: { $0.id == activeTabID }) ?? 0
-        Persistence.save(SavedSession(tabs: items, activeIndex: index), key: Self.sessionKey)
+        let orderedGroups = groups.sorted { $0.sortOrder < $1.sortOrder }
+        Persistence.save(SavedSession(tabs: items, activeIndex: index, groups: orderedGroups), key: Self.sessionKey)
     }
 
     /// Saves (debounced) whenever tabs, their URLs / titles or the active tab change, and right away when the
@@ -292,17 +318,19 @@ final class BrowserManager: ObservableObject {
                 Publishers.MergeMany(tabs.map { tab in
                     tab.$url.map { _ in () }
                         .merge(with: tab.$title.map { _ in () })
+                        .merge(with: tab.$groupID.map { _ in () })
                         .eraseToAnyPublisher()
                 })
                 .eraseToAnyPublisher()
             }
             .switchToLatest()
 
-        Publishers.Merge3(
-            $tabs.map { _ in () },
-            $activeTabID.map { _ in () },
+        Publishers.MergeMany([
+            $tabs.map { _ in () }.eraseToAnyPublisher(),
+            $activeTabID.map { _ in () }.eraseToAnyPublisher(),
+            $groups.map { _ in () }.eraseToAnyPublisher(),
             tabChanges
-        )
+        ])
         .debounce(for: .milliseconds(800), scheduler: DispatchQueue.main)
         .sink { [weak self] in self?.saveSession() }
         .store(in: &cancellables)
