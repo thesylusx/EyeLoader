@@ -10,9 +10,9 @@ import UniformTypeIdentifiers
 ///   Range header (HTTP 200 instead of 206) the item silently falls back to a single stream.
 /// - Parts are stored in Application Support, merged into Documents/Downloads (visible in the Files app).
 /// - Strict integrity: every part and the merged file must match the expected byte count, otherwise retry / fail.
-/// - Resume data: written when a part is paused or a transfer breaks (also when iOS cancels the background
-///   tasks because the app was force-quit) and used again on resume / retry / relaunch. It stays on disk until the
-///   part finishes. If the server refuses it, that part restarts from its beginning (with a note on the row).
+/// - Pause: background URLSession tasks are suspended in place so iOS retains their in-progress state; Resume
+///   reactivates those same tasks. Connectivity failures may still provide resume data, which is saved and reused.
+///   If a task no longer exists after relaunch, its unfinished part is safely recreated from its original range.
 ///   Permanent link problems (HTTP 401 / 403 / 404 / 410) fail at once with a clear message instead of retrying.
 /// - Downloads started by a page click (attachment / non-displayable response) are handled by WebKit itself
 ///   (see WebDownloadHandler) so one-time links keep working. WebKit resume data supports pause / recoverable
@@ -348,7 +348,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let item = items[i]
         pendingSuspensions.remove(id)
         webHandler.cancel(id)
-        cancelTasks(for: id, keepResume: false)
+        cancelTasks(for: id)
         items.remove(at: i)
         received[id] = nil
         lastPublish[id] = nil
@@ -771,22 +771,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
     }
 
-    private func cancelTasks(for id: UUID, keepResume: Bool) {
+    private func cancelTasks(for id: UUID) {
         let prefix = id.uuidString + "#"
         session.getAllTasks { tasks in
             for task in tasks {
-                guard let desc = task.taskDescription, desc.hasPrefix(prefix),
-                      let download = task as? URLSessionDownloadTask else { continue }
-                if keepResume, let parsed = DownloadManager.parseKey(desc) {
-                    download.cancel(byProducingResumeData: { data in
-                        guard let data = data else { return }
-                        let dir = DownloadManager.partsDir(parsed.0)
-                        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                        try? data.write(to: DownloadManager.resumeURL(parsed.0, parsed.1), options: .atomic)
-                    })
-                } else {
-                    download.cancel()
-                }
+                guard let description = task.taskDescription,
+                      description.hasPrefix(prefix) else { continue }
+                task.cancel()
             }
         }
     }
