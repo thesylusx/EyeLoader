@@ -1204,6 +1204,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return
         }
 
+        // A full-file request never includes Range. A late callback from a cancelled
+        // multipart task can still arrive after fallback changed the item to single-stream;
+        // never accept that old 206 body as the complete file (especially when size is unknown).
+        if !items[i].ranged && status == 206 {
+            try? fm.removeItem(at: temp)
+            retryPart(id, idx, reason: "Server returned partial content to a full-file request")
+            return
+        }
+
         let statusOK = items[i].ranged ? (status == 206) : (200...299).contains(status)
         guard statusOK, size >= 0 else {
             try? fm.removeItem(at: temp)
