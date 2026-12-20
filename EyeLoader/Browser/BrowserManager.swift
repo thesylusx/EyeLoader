@@ -51,8 +51,17 @@ struct RecentlyClosedTab: Codable, Identifiable {
 
 final class BrowserManager: ObservableObject {
     private static let sessionKey = "eyeloader.tabs.session"
+    private static let sessionBackupKey = "eyeloader.tabs.session.preTabGroupsBackup"
     private static let recentlyClosedKey = "eyeloader.tabs.recentlyClosed"
+    private static let recentlyClosedBackupKey = "eyeloader.tabs.recentlyClosed.preTabGroupsBackup"
     private static let recentlyClosedLimit = 20
+
+    /// Keeps one byte-for-byte safety copy before the first Tab Groups migration write.
+    private static func backupExistingData(for key: String, backupKey: String) {
+        guard UserDefaults.standard.data(forKey: backupKey) == nil,
+              let existing = UserDefaults.standard.data(forKey: key) else { return }
+        UserDefaults.standard.set(existing, forKey: backupKey)
+    }
 
     @Published private(set) var tabs: [BrowserTab] = []
     @Published private(set) var groups: [TabGroup] = []
@@ -68,6 +77,8 @@ final class BrowserManager: ObservableObject {
     init(history: HistoryStore, userScripts: UserScriptStore) {
         self.history = history
         self.userScripts = userScripts
+        Self.backupExistingData(for: Self.sessionKey, backupKey: Self.sessionBackupKey)
+        Self.backupExistingData(for: Self.recentlyClosedKey, backupKey: Self.recentlyClosedBackupKey)
         recentlyClosedTabs = Persistence.load([RecentlyClosedTab].self, key: Self.recentlyClosedKey) ?? []
 
         // Scripts or the master switch changed: refresh every open tab (applies from the next page load).
