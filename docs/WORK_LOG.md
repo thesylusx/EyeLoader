@@ -167,6 +167,7 @@ Commits:
 
 ### Verification
 - [x] Isolated Swift harness passed matching, truncated, replaced, missing, and unknown-length completed-part size cases.
+- [x] Recovery-helper Swift syntax parse passed; cleanup behavior harness confirmed retryable part/resume files are preserved while `.dl`, `merged.tmp`, orphan, and completed-row folders are removed.
 - [ ] Full-project Swift parse against the exact branch head.
 - [ ] XcodeGen / iOS Release build.
 - [ ] Device verification of pause/relaunch, orphan cleanup, and completed-part recovery.
