@@ -426,22 +426,37 @@ struct MediaPlayerView: View {
 
     @State private var controlsVisible = true
     @State private var fillScreen = false
-    @State private var rotatedByUser = false
     @State private var hideTask: DispatchWorkItem?
 
-    // Vertical swipe (left half brightness, right half volume)
+    // Orientation: the player opens in portrait; `isLandscapeUI` mirrors the real screen shape (rotate button state),
+    // `entryWasLandscape` remembers how the app looked when the player opened so closing can put it back.
+    @State private var isLandscapeUI = false
+    @State private var entryWasLandscape: Bool?
+
+    // Vertical swipe: side zones = brightness (left) / volume (right), center = swipe down to close the player.
+    @State private var swipeMode: SwipeMode = .undecided
     @State private var hud: PlayerHUD?
     @State private var hudTask: DispatchWorkItem?
     @State private var dragBase: Float?
     @State private var dragOrigin: CGFloat = 0
     @State private var originalBrightness: CGFloat?
     @State private var brightnessChanged = false
+    @State private var dismissOffset: CGFloat = 0
+    @State private var isDismissing = false
 
     // Subtitle import
     @State private var showSubtitleImporter = false
     @State private var subtitleError: String?
 
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+
+    /// What the current finger drag does. Decided once per drag from where it started, so a drag never changes role.
+    private enum SwipeMode { case undecided, adjust, dismiss, ignored }
+
+    /// Share of the screen width on each side that belongs to brightness (left) / volume (right).
+    private static let sideZoneFraction: CGFloat = 0.30
+    /// A downward swipe in the center closes the player after this distance (or a short fast flick).
+    private static let dismissMinDistance: CGFloat = 120
 
     /// Picker types for subtitle files: the .srt / .vtt extension types plus plain text. If the system cannot
     /// resolve the extension types, any file can be picked (the extension is checked again after picking).
@@ -514,10 +529,22 @@ struct MediaPlayerView: View {
                 .frame(width: 1, height: 1)
                 .allowsHitTesting(false)
         }
+        // Swipe-down to exit moves the whole player; the static black behind it keeps the sides clean while it slides.
+        .offset(y: dismissOffset)
+        .background(Color.black.ignoresSafeArea())
+        // Follows the real screen shape (also when the phone is turned by hand) without touching the layout.
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { isLandscapeUI = proxy.size.width > proxy.size.height }
+                    .onChange(of: proxy.size) { size in isLandscapeUI = size.width > size.height }
+            }
+        )
         .statusBarHidden(true)
         .preferredColorScheme(.dark)
         .onAppear {
             originalBrightness = playerScreen.brightness
+            applyPortraitFirst()
             model.play()
             scheduleHide()
             subtitles.update(time: model.current)
@@ -531,7 +558,7 @@ struct MediaPlayerView: View {
             onClose?(model.failed ? -1 : last, model.isPlaying && !model.failed)
             model.stop()
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
-            if rotatedByUser { requestOrientation(.portrait) }
+            restoreOrientation()
             subtitles.clear()
         }
         .onChange(of: model.isPlaying) { playing in
@@ -541,9 +568,6 @@ struct MediaPlayerView: View {
                 hideTask?.cancel()
                 withAnimation(Motion.standard) { controlsVisible = true }
             }
-        }
-        .onChange(of: model.isLandscapeVideo) { wide in
-            if wide { rotateToLandscapeIfNeeded() }
         }
         .onChange(of: model.current) { time in
             subtitles.update(time: time)
@@ -603,27 +627,28 @@ struct MediaPlayerView: View {
         }
     }
 
-    /// Tap toggles the controls, double-tap the left / right half skips 10 s,
-    /// vertical swipe on the left half = brightness, on the right half = volume.
+    /// Tap toggles the controls, double-tap the left / right half skips 10 s. Vertical swipes depend on where
+    /// they start: left side = brightness, right side = volume, center = swipe down to close the player.
     private var tapLayer: some View {
         GeometryReader { geo in
+            let halfSize = CGSize(width: geo.size.width / 2, height: geo.size.height)
             HStack(spacing: 0) {
-                half(kind: .brightness, height: geo.size.height, skip: -10)
-                half(kind: .volume, height: geo.size.height, skip: 10)
+                half(kind: .brightness, size: halfSize, skip: -10)
+                half(kind: .volume, size: halfSize, skip: 10)
             }
         }
         .ignoresSafeArea()
     }
 
-    private func half(kind: PlayerHUD.Kind, height: CGFloat, skip: Double) -> some View {
+    private func half(kind: PlayerHUD.Kind, size: CGSize, skip: Double) -> some View {
         Color.clear
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { model.skip(by: skip); scheduleHide() }
             .onTapGesture { toggleControls() }
             .gesture(
                 DragGesture(minimumDistance: 12)
-                    .onChanged { value in adjust(kind, drag: value, height: height) }
-                    .onEnded { _ in dragBase = nil }
+                    .onChanged { value in handleDrag(value, kind: kind, size: size) }
+                    .onEnded { value in endDrag(value, size: size) }
             )
     }
 
@@ -812,11 +837,14 @@ struct MediaPlayerView: View {
                 Spacer()
 
                 if model.hasVideo {
-                    Button { rotate() } label: {
-                        PlayerGlassIcon(symbol: "rotate.right", size: 38, iconSize: 16)
+                    // The icon shows the orientation a tap switches to; it turns accent-colored while in landscape.
+                    Button { toggleOrientation() } label: {
+                        PlayerGlassIcon(symbol: orientationSymbol, size: 38, iconSize: 16,
+                                        tint: isLandscapeUI ? Theme.accent : .white)
                     }
                     .buttonStyle(.novaPress)
-                    .accessibilityLabel("Rotate")
+                    .accessibilityLabel(isLandscapeUI ? "Switch to portrait" : "Switch to landscape")
+                    .accessibilityValue(isLandscapeUI ? "Landscape" : "Portrait")
 
                     Button {
                         withAnimation(Motion.standard) { fillScreen.toggle() }
@@ -866,12 +894,67 @@ struct MediaPlayerView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: work)
     }
 
-    // MARK: Brightness / volume swipe
+    // MARK: Swipes (brightness / volume / swipe down to exit)
 
     private var playerScreen: UIScreen {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })?.screen ?? UIScreen.main
+    }
+
+    /// Routes one drag by where it started: side zones adjust brightness / volume, the center zone can close the player.
+    private func handleDrag(_ value: DragGesture.Value, kind: PlayerHUD.Kind, size: CGSize) {
+        guard !isDismissing else { return }
+
+        if swipeMode == .undecided {
+            // `size` is one half of the screen; the start point is turned into a share of the full width.
+            let startX = (kind == .volume ? size.width : 0) + value.startLocation.x
+            let fraction = startX / max(size.width * 2, 1)
+            if fraction < Self.sideZoneFraction || fraction > 1 - Self.sideZoneFraction {
+                swipeMode = .adjust
+            } else {
+                // Center: only a clearly vertical, downward swipe may close the player. Anything else is ignored.
+                let t = value.translation
+                guard abs(t.height) > abs(t.width) else { return }
+                swipeMode = t.height > 0 ? .dismiss : .ignored
+            }
+        }
+
+        switch swipeMode {
+        case .adjust:
+            adjust(kind, drag: value, height: size.height)
+        case .dismiss:
+            dismissOffset = max(0, value.translation.height)
+        case .undecided, .ignored:
+            break
+        }
+    }
+
+    private func endDrag(_ value: DragGesture.Value, size: CGSize) {
+        defer {
+            swipeMode = .undecided
+            dragBase = nil
+        }
+        guard swipeMode == .dismiss, !isDismissing else { return }
+
+        let distance = value.translation.height
+        let threshold = max(Self.dismissMinDistance, size.height * 0.15)
+        // A short but fast flick also counts; slow, short drags spring back.
+        let flick = distance > 60 && value.predictedEndTranslation.height > threshold * 3
+        if distance > threshold || flick {
+            commitDismiss(height: size.height)
+        } else {
+            withAnimation(Motion.spring) { dismissOffset = 0 }
+        }
+    }
+
+    /// Slides the player off the bottom, then closes it through the normal close path (same cleanup as the back button).
+    private func commitDismiss(height: CGFloat) {
+        isDismissing = true
+        hideTask?.cancel()
+        let duration = 0.22
+        withAnimation(.easeIn(duration: duration)) { dismissOffset = height }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { closePlayer() }
     }
 
     private func adjust(_ kind: PlayerHUD.Kind, drag: DragGesture.Value, height: CGFloat) {
@@ -908,32 +991,45 @@ struct MediaPlayerView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
-    private func rotate() {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
-        let toLandscape = scene.interfaceOrientation.isPortrait
-        rotatedByUser = true
-        requestOrientation(toLandscape ? .landscape : .portrait)
+    // MARK: Orientation
+
+    private var activeScene: UIWindowScene? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+    }
+
+    /// Icon of the rotate button: the shape a tap switches to (falls back to the old arrow if a symbol is missing).
+    private var orientationSymbol: String {
+        let preferred = isLandscapeUI ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate"
+        return UIImage(systemName: preferred) != nil ? preferred : "rotate.right"
+    }
+
+    /// Portrait first: remembers how the app looked when the player opened and, if that was landscape, asks for portrait.
+    /// Playback is not touched; the player view and its model stay the same while the screen turns.
+    private func applyPortraitFirst() {
+        guard let scene = activeScene else { return }
+        entryWasLandscape = scene.interfaceOrientation.isLandscape
+        if scene.interfaceOrientation.isLandscape { requestOrientation(.portrait) }
+    }
+
+    /// Rotate button: switches by the real current screen orientation.
+    private func toggleOrientation() {
+        let landscapeNow = activeScene?.interfaceOrientation.isLandscape ?? isLandscapeUI
+        requestOrientation(landscapeNow ? .portrait : .landscape)
         scheduleHide()
     }
 
-    /// A wide video fills the screen in landscape right away, like fullscreen in the page's own player. Closing the
-    /// player returns to portrait (the rotate button still switches by hand).
-    private func rotateToLandscapeIfNeeded() {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-            scene.interfaceOrientation.isPortrait else { return }
-        rotatedByUser = true
-        requestOrientation(.landscape)
+    /// On close: if the player left the screen in a different shape than it had when it opened, put that shape back.
+    /// Nothing stays locked (the request is one-shot; the app still allows every orientation and turns freely again).
+    private func restoreOrientation() {
+        guard let entryLandscape = entryWasLandscape, let scene = activeScene else { return }
+        guard scene.interfaceOrientation.isLandscape != entryLandscape else { return }
+        requestOrientation(entryLandscape ? .landscape : .portrait)
     }
 
     private func requestOrientation(_ mask: UIInterfaceOrientationMask) {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        activeScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
     }
 
     // MARK: Subtitles
