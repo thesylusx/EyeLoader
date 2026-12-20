@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
+Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `9d07e3a`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -47,5 +47,9 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Batch 002: normal URLSession multipart integrity hardening. Source now validates each 206 Content-Range against the requested part and uses a strong ETag or Last-Modified with If-Range when available. A suspicious range falls back to single-stream; when the response supplies a trustworthy identity-encoded size, the expected total is refreshed.
 - Batch 002 and follow-up download hardening are pushed but NOT built or device-tested yet. Direct-link Pause suspends existing background URLSession tasks in place; Resume reactivates them through the normal scheduler. Missing tasks are recreated from their original part ranges. Multipart 206 responses require an unchanged echoed validator when one was captured; fresh HTTP 416 failures fall back to single-stream. Startup now validates persisted part sizes and cleans orphaned URLSession/WebKit temp artifacts while preserving retryable part and resume data.
 
+## Branch / PR state
+- Feature branch `fix/webkit-download-resume` is synchronized with `main` (0 commits behind; 52 ahead) using a two-parent merge commit. `main` was not changed.
+- PR #2 remains Draft/open; GitHub currently reports `mergeable=true`. It is intentionally not merged or marked Ready while the combined build/device gate is pending.
+
 ## Exact next step
-Continue source audit and accumulate related safe commits. Do not trigger GitHub Actions until the owner explicitly approves a meaningful combined device-test gate. At that gate, test direct-link Pause/Resume, WebKit nil-resume fallback, multipart integrity, network interruption, and background/relaunch behavior. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
+Continue the remaining targeted source audit and accumulate related safe commits. Do not trigger GitHub Actions until the owner explicitly approves a meaningful combined device-test gate. At that gate, test direct-link Pause/Resume, WebKit nil-resume fallback, multipart integrity, network interruption, and background/relaunch behavior. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
