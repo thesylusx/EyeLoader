@@ -5,24 +5,26 @@ The release workflow copies the matching section into the GitHub Release notes a
 
 ## Unreleased — development batch (2026-12-20)
 
-### Download engine integrity hardening (pushed to `fix/webkit-download-resume`; build/device verification pending)
+### Download engine integrity and pause hardening (pushed to `fix/webkit-download-resume`; build/device verification pending)
 - Normal URLSession multipart downloads now capture a strong ETag or Last-Modified validator from the probe and send it through If-Range when available.
 - Each HTTP 206 part response is checked against its expected Content-Range start/end/total. A malformed or mismatched range is not merged; the engine falls back to a single-stream request.
 - When falling back, the expected total size is refreshed from a valid Content-Range or an identity-encoded full response when available.
-- The owner reports the prior WKDownload resume build installed successfully: Pause/Resume works; Airplane Mode recovery is partial and varies by site. Final file integrity remains untested.
+- Latest owner test: TestFile.to page-click download entered the list, but WebKit returned no resume data on Pause. Direct-link Pause showed “Paused • 12.3 MB” and “Restarts from the beginning” in the installed build.
+- Direct-link Pause now suspends existing background URLSession tasks in place; Resume reactivates them through the normal max-active scheduler. Missing tasks are recreated from their original byte ranges. This source change is not yet built or device-tested.
+- Earlier owner tests confirmed Pause/Resume on a separate case and partial Airplane Mode recovery. Final downloaded file works correctly in the owner's practical test (functional integrity PASS; no trusted checksum comparison).
 
 
 ### Fixed / Improved (pushed to `fix/webkit-download-resume`; build and device verification pending)
-- Page-triggered WebKit downloads capture optional WKDownload resume data on explicit Pause and recoverable delegate failures, store it separately from items.json, and retry through the originating WKWebView using resumeDownload(fromResumeData:).
+- Page-triggered WebKit downloads capture optional WKDownload resume data on explicit Pause and recoverable delegate failures, store it separately from items.json, and retry through the originating WKWebView using resumeDownload(fromResumeData:). WebKit may return no resume data for a particular response; the fallback is explicit and cannot guarantee continuation of one-time or POST-only requests.
 - Retain at most three originating WebViews for resumable page downloads to bound memory. Remove resume state and temporary files when a row is removed, a transfer completes, or WebKit cannot provide resume data.
 - Preserve the original expected entity size across resumed responses; each attempt receives a unique temporary destination. HLS remains on its existing page/video-list flow, and normal URLSession multipart code is unchanged.
 - If WebKit cannot resume, Retry falls back to a new URLSession request with an explicit limitation for one-time, cookie-bound, or POST-only URLs. WebKit resume is not promised after app process termination/relaunch.
 - Added the master roadmap and chronological work log; synchronized project status, feature checklist, changelog, notes, and source map.
 
 ### Verification status
-- Swift frontend syntax parse: passed for all Swift source files.
-- XcodeGen / Xcode Release build: pending macOS GitHub Actions.
-- iPhone Airplane Mode, Pause/Resume, repeated interruption, Remove, relaunch, and final-file integrity tests: pending.
+- Batch 002 multipart parsing expression passed an isolated Swift frontend syntax check; this was not a full-project parse.
+- Latest background-task suspension changes: source-reviewed, but full-project Swift parse, XcodeGen / Xcode Release build, and iPhone verification are pending.
+- Device tests still needed for direct-link Pause/Resume, WebKit nil-resume fallback, repeated interruptions, Remove, background/relaunch, and temporary-file cleanup. Functional final-file integrity is owner-confirmed PASS; trusted checksum comparison was not performed.
 
 ## v0.3.3 - 2026-12-11
 
