@@ -14,7 +14,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 
 ### Premium Player/UI branch
 - Branch: `feat/ui-ux-premium`
-- Verified HEAD: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2` (checked 2026-12-21); parent `22c4e42da34d4c30b1103e1bb78f035265bfb236`. Recheck the live HEAD before every new task.
+- Latest branch HEAD: `bb169c0a6dabab5ec147c42ba85a57127f7da38a` (documentation-only commit, checked 2026-12-21). Latest Player source commit: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`, parent `22c4e42da34d4c30b1103e1bb78f035265bfb236`. Recheck the live HEAD before every new task.
 - Player work already in this branch:
   - Batch 3: `PlayerSubtitles.swift` — SRT/WebVTT parser, timeline, controller, overlay.
   - Batch 4B: subtitle controls/integration in `MediaPlayerView.swift`.
@@ -24,7 +24,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
   - Existing seek/drag-seek, ±10 s/double-tap, speed and external SRT/WebVTT subtitles remain present in source.
   - `docs/PROJECT_MAP.md` and `docs/WORK_LOG.md` record the current Player files and batches.
 - **Not verified yet:** Xcode/iOS build for the latest branch and real iPhone testing of the Player/UI behavior. Source review or Swift syntax parsing is not a substitute.
-- The exact last interrupted Claude action is not established by this note. Claude must use its existing conversation context first; do not invent what was interrupted.
+- The latest Player source batch (Batch 7) is complete in source. The next action is owner-triggered build and iPhone regression testing, not another implementation batch unless testing finds a confirmed defect.
 
 ### Other active workstreams
 - Download Reliability PR #2 (`fix/webkit-download-resume`): source work exists; full build and iPhone interruption/resume tests remain.
@@ -41,7 +41,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 - Corrected the workflow: no redundant full-repository audit by Claude and Kilo.
 - Reconfirmed the role split: Claude = Player/UI; Kilo = Userscripts.
 - Checked Kilo's recent audit context: it inspected local `main`, not `feat/ui-ux-premium`; therefore its missing-Player-file observations do not describe the active premium branch and must not trigger duplicate work.
-- Checked GitHub: `feat/ui-ux-premium` exists and is 11 commits ahead of `main`, 0 behind.
+- An earlier GitHub check found `feat/ui-ux-premium` 11 commits ahead of `main`, 0 behind; subsequent source/documentation commits were added. This historical count is not current—recheck before planning integration.
 - Confirmed the Player subtitle and premium UI batches are already recorded in the branch work log; build/device verification remains outstanding.
 - Verified Player Batch 7 commit `bc0fb0f` and synchronized all relevant documentation on `feat/ui-ux-premium`; no build, Actions run, PR, merge or release was triggered.
 - Created `docs/AI_WORKFLOW_CHECKLIST.md` and indexed it in `docs/PROJECT_MAP.md` on `feat/ui-ux-premium` (documentation-only commits). No source-code implementation, IPA build, Actions run, PR merge, or release was performed as part of this coordination check.
@@ -54,14 +54,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 - [ ] Install using the owner's normal signing workflow and run the Player regression listed in `MASTER_CHECKLIST.md` / `WORK_LOG.md`.
 - [ ] Fix only confirmed defects in a small, separately approved Claude batch. Long-press 2x and PiP are future tasks, not part of the current verification batch.
 
-### Step 2 — Validate Premium Player/UI branch
-- [ ] Review the exact diff and commit SHA.
-- [ ] Owner manually triggers the unsigned IPA workflow only when ready; AI must not trigger it.
-- [ ] Install using the owner's normal signing workflow.
-- [ ] Test subtitle loading/display/delay/Off, player controls, scrubber seeking, auto-hide, rotation/fullscreen, and Dark/Light settings screens as applicable.
-- [ ] Record each result as PASS / FAIL / NOT TESTED. Fix only confirmed defects in a small batch.
-
-### Step 3 — Download Reliability validation
+### Step 2 — Download Reliability validation
 - [ ] Build and test PR #2 on iPhone: large page-triggered download, Airplane Mode interruption, Retry/Resume, repeated interruption, Pause/Resume, Remove, background/relaunch behavior, final file size/openability, duplicate/temp cleanup.
 - [ ] Do not claim process-death resume if the current design only supports same-process WebKit resume.
 
