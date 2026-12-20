@@ -103,6 +103,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
         items = Self.loadItems()
         sanitizeLoadedItems()
+        cleanupOrphanedDownloadArtifacts()
 
         let config = URLSessionConfiguration.background(withIdentifier: Self.sessionID)
         config.sessionSendsLaunchEvents = true
@@ -175,6 +176,38 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             }
         }
         persist()
+    }
+
+    /// Removes artifacts that cannot belong to a live download after process relaunch.
+    /// Completed part files and resume tokens for retryable rows are preserved.
+    private func cleanupOrphanedDownloadArtifacts() {
+        let fm = FileManager.default
+        guard let directories = try? fm.contentsOfDirectory(
+            at: Self.supportDir,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        for directory in directories {
+            guard let id = UUID(uuidString: directory.lastPathComponent) else { continue }
+            guard let item = items.first(where: { $0.id == id }),
+                  item.isWeb != true,
+                  item.status != .completed else {
+                try? fm.removeItem(at: directory)
+                continue
+            }
+
+            guard let files = try? fm.contentsOfDirectory(
+                at: directory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else { continue }
+            for file in files where file.pathExtension == "dl" || file.lastPathComponent == "merged.tmp" {
+                // A .dl file is an uncommitted URLSession temporary result. A merged.tmp file is
+                // rebuilt from verified parts if the process stopped during a merge.
+                try? fm.removeItem(at: file)
+            }
+        }
     }
 
     /// Matches the tasks iOS still has with our persisted list.
@@ -682,12 +715,21 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
     }
 
-    /// A part marked done must still exist on disk (storage cleanup, interrupted merge, ...).
+    /// A part marked done must still exist on disk and match its recorded byte count.
+    /// This prevents a truncated or replaced part from being treated as complete after relaunch.
     private func validateParts(at i: Int) {
+        let fm = FileManager.default
         var changed = false
         for p in items[i].parts.indices where items[i].parts[p].done {
-            let url = Self.partURL(items[i].id, items[i].parts[p].index)
-            if !FileManager.default.fileExists(atPath: url.path) {
+            let part = items[i].parts[p]
+            let url = Self.partURL(items[i].id, part.index)
+            let attributes = try? fm.attributesOfItem(atPath: url.path)
+            let actual = (attributes?[.size] as? NSNumber)?.int64Value
+            let expected = part.expectedLength
+            let isValid = actual.map { $0 == part.bytes && (expected < 0 || $0 == expected) } ?? false
+            if !isValid {
+                try? fm.removeItem(at: url)
+                try? fm.removeItem(at: Self.resumeURL(items[i].id, part.index))
                 items[i].parts[p].done = false
                 items[i].parts[p].bytes = 0
                 changed = true
