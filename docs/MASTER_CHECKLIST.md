@@ -32,7 +32,7 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [DEVICE PARTIAL] WebKit page-download resume-data handling on `fix/webkit-download-resume`; owner confirms Pause/Resume, Airplane Mode recovery varies by site; same-process only, fallback may restart.
 - [IN CODE - NOT BUILT] Normal URLSession multipart integrity hardening: exact Content-Range validation and If-Range using strong ETag / Last-Modified when available; suspicious range falls back to single stream.
 - [PENDING] Search / filter / rename; device-verify actual multi-range behavior, final file openability, and background relaunch.
-- [NOT TESTED] Owner has not yet verified final file integrity on the latest build.
+- [DONE] Owner confirms final downloaded file works correctly in practical use (functional integrity PASS; trusted checksum not compared).
 
 ## F. Player
 - [DONE] Custom player, background audio, rotate / fullscreen, Now Playing controls, remembered position
