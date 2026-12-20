@@ -824,13 +824,19 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     /// The server ignored the Range header: throw away the split plan and fetch the file as one stream.
-    private func fallBackToSingleStream(_ id: UUID, expectedSize: Int64? = nil) {
+    private func fallBackToSingleStream(_ id: UUID,
+                                        expectedSize: Int64? = nil,
+                                        replaceExpectedSize: Bool = false) {
         guard let i = index(of: id) else { return }
         cancelTasks(for: id)
         let dir = Self.partsDir(id)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let expectedSize, expectedSize > 0 { items[i].totalBytes = expectedSize }
+        if replaceExpectedSize {
+            items[i].totalBytes = (expectedSize ?? -1) > 0 ? expectedSize! : -1
+        } else if let expectedSize, expectedSize > 0 {
+            items[i].totalBytes = expectedSize
+        }
         items[i].rangeValidator = nil
         items[i].rangeValidatorHeader = nil
         let size = items[i].totalBytes
@@ -1085,11 +1091,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if items[i].ranged && status == 206 {
             let expectedPart = items[i].parts[p]
             let parsedRange = response.flatMap(Self.parseContentRange)
+            // If the probe supplied a validator, require the part response to echo the same
+            // validator. If-Range alone is not enough when a server silently ignores it.
             let validatorMismatch: Bool
             if let header = items[i].rangeValidatorHeader,
-               let expected = items[i].rangeValidator,
-               let actual = response?.value(forHTTPHeaderField: header) {
-                validatorMismatch = actual != expected
+               let expected = items[i].rangeValidator {
+                validatorMismatch = response?.value(forHTTPHeaderField: header) != expected
             } else {
                 validatorMismatch = false
             }
@@ -1109,10 +1116,27 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 if wasResumed {
                     restartWithoutResume(id, idx)
                 } else {
-                    fallBackToSingleStream(id, expectedSize: parsedRange?.total)
+                    fallBackToSingleStream(id, expectedSize: parsedRange?.total, replaceExpectedSize: true)
                 }
                 return
             }
+        }
+
+        // A 416 means the requested byte range is no longer satisfiable. A resumed task may
+        // simply have stale resume state; a fresh 416 means the server's range behavior or
+        // representation changed, so abandon the split plan and fetch one fresh full response.
+        if items[i].ranged && status == 416 {
+            try? fm.removeItem(at: temp)
+            if wasResumed {
+                restartWithoutResume(id, idx)
+            } else {
+                fallBackToSingleStream(
+                    id,
+                    expectedSize: response.flatMap(Self.parseUnsatisfiedContentRange),
+                    replaceExpectedSize: true
+                )
+            }
+            return
         }
 
         // Range ignored by the server: no split download possible.
@@ -1121,7 +1145,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             let encoding = (response?.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased()
             let responseSize = response?.expectedContentLength ?? -1
             let newSize = (encoding.isEmpty || encoding == "identity") && responseSize > 0 ? responseSize : nil
-            fallBackToSingleStream(id, expectedSize: newSize)
+            fallBackToSingleStream(id, expectedSize: newSize, replaceExpectedSize: true)
             return
         }
 
@@ -1213,6 +1237,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
               let end = Int64(bounds[1]),
               start >= 0, end >= start, end < total else { return nil }
         return (start, end, total)
+    }
+
+    /// Parses an unsatisfied range such as "bytes */12345" from HTTP 416.
+    private static func parseUnsatisfiedContentRange(_ response: HTTPURLResponse) -> Int64? {
+        guard let raw = response.value(forHTTPHeaderField: "Content-Range")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.lowercased().hasPrefix("bytes */") else { return nil }
+        let total = String(raw.dropFirst(8))
+        guard let value = Int64(total), value > 0 else { return nil }
+        return value
     }
 
     private static func parseKey(_ key: String) -> (UUID, Int)? {
