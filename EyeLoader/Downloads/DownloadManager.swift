@@ -183,10 +183,17 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             if let key = task.taskDescription,
                let parsed = Self.parseKey(key),
                let i = index(of: parsed.0),
-               items[i].status == .downloading,
+               (items[i].status == .downloading || items[i].status == .paused),
                let p = items[i].parts.firstIndex(where: { $0.index == parsed.1 }),
                !items[i].parts[p].done,
                !alive.contains(key) {
+                // A user-paused background task remains owned by URLSession. Keep it across
+                // app relaunch and make sure it stays suspended; active items are resumed.
+                if items[i].status == .paused && task.state == .running {
+                    task.suspend()
+                } else if items[i].status == .downloading && task.state == .suspended {
+                    task.resume()
+                }
                 alive.insert(key)
                 liveBytes[key] = liveBytes[key] ?? 0
                 keep = true
@@ -271,9 +278,18 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return
         }
         items[i].status = .paused
-        persist()
-        // Resume data of every running part is written to disk by cancelTasks.
-        cancelTasks(for: id, keepResume: true)
+        if !items[i].parts.isEmpty {
+            // Background URLSession owns the partial download state. Suspend its tasks instead
+            // of cancelling them: cancel(byProducingResumeData:) is not reliable for every
+            // ranged/background transfer and may return nil.
+            items[i].note = "Paused transfer retained by iOS; Resume will continue existing tasks"
+            persist()
+            suspendTasks(for: id)
+        } else {
+            // A probe has no file task yet; retry the lightweight probe on Resume.
+            items[i].note = nil
+            persist()
+        }
         pump()
     }
 
@@ -301,6 +317,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             // No usable WebKit resume state: retry the stored URL through the normal engine.
             // This fallback may not work for one-time URLs or POST-only downloads.
             items[i].isWeb = nil
+        }
+        if items[i].status == .paused && !items[i].parts.isEmpty {
+            // Reattach to the still-existing background URLSession tasks. Missing tasks are
+            // recreated below from their original part boundaries.
+            items[i].status = .downloading
+            items[i].errorMessage = nil
+            items[i].note = nil
+            persist()
+            resumeSuspendedTasks(for: id)
+            return
         }
         items[i].status = .queued
         items[i].errorMessage = nil
@@ -365,6 +391,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return webHandler.canResume(item.id)
                 ? "Page download: Retry resumes from the interrupted point"
                 : "Page download: Retry starts again from the beginning"
+        }
+        if item.note == "Paused transfer retained by iOS; Resume will continue existing tasks" {
+            return "Resume continues the paused transfer; unavailable parts may restart"
         }
         let unfinished = item.parts.filter { !$0.done }
         guard !unfinished.isEmpty else { return nil }
@@ -687,6 +716,47 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         live.insert(key)
         liveBytes[key] = 0
         task.resume()
+    }
+
+    /// Temporarily suspends the background tasks without discarding their daemon-managed partial files.
+    private func suspendTasks(for id: UUID) {
+        let prefix = id.uuidString + "#"
+        session.getAllTasks { tasks in
+            for task in tasks {
+                guard let description = task.taskDescription,
+                      description.hasPrefix(prefix),
+                      task.state == .running else { continue }
+                task.suspend()
+            }
+        }
+    }
+
+    /// Resumes the existing suspended tasks. If iOS no longer has a task for an unfinished part,
+    /// remove its stale live marker so launchPendingParts can safely recreate that part.
+    private func resumeSuspendedTasks(for id: UUID) {
+        let prefix = id.uuidString + "#"
+        session.getAllTasks { [weak self] tasks in
+            guard let self = self else { return }
+            var foundKeys = Set<String>()
+            for task in tasks {
+                guard let key = task.taskDescription,
+                      key.hasPrefix(prefix),
+                      Self.parseKey(key)?.0 == id else { continue }
+                foundKeys.insert(key)
+                if task.state == .suspended { task.resume() }
+            }
+            DispatchQueue.main.async {
+                guard let i = self.index(of: id), self.items[i].status == .downloading else { return }
+                for part in self.items[i].parts where !part.done {
+                    let key = "\(id.uuidString)#\(part.index)"
+                    if !foundKeys.contains(key) {
+                        self.live.remove(key)
+                        self.liveBytes[key] = nil
+                    }
+                }
+                self.launchPendingParts(id)
+            }
+        }
     }
 
     private func cancelTasks(for id: UUID, keepResume: Bool) {
