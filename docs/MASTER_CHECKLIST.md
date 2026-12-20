@@ -29,8 +29,10 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 ## E. Downloads
 - [DONE] Multi-part background URLSession engine, pause / resume, speed / ETA, page-click downloads, multi-select, notifications and live progress.
 - [IN CODE - NOT BUILT] NetworkAutoResume for normal URLSession download rows (connectivity-only failures; max 5 attempts; WebKit/HLS excluded).
-- [IN CODE - NOT BUILT / DEVICE TEST PENDING] WebKit page-download resume-data handling on `fix/webkit-download-resume`; same-process only, fallback may restart.
-- [PENDING] Search / filter / rename; verify actual multi-range behavior and background relaunch on device.
+- [DEVICE PARTIAL] WebKit page-download resume-data handling on `fix/webkit-download-resume`; owner confirms Pause/Resume, Airplane Mode recovery varies by site; same-process only, fallback may restart.
+- [IN CODE - NOT BUILT] Normal URLSession multipart integrity hardening: exact Content-Range validation and If-Range using strong ETag / Last-Modified when available; suspicious range falls back to single stream.
+- [PENDING] Search / filter / rename; device-verify actual multi-range behavior, final file openability, and background relaunch.
+- [NOT TESTED] Owner has not yet verified final file integrity on the latest build.
 
 ## F. Player
 - [DONE] Custom player, background audio, rotate / fullscreen, Now Playing controls, remembered position
