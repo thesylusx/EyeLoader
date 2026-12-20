@@ -46,7 +46,7 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Finish the remaining download-engine source audit as one complete task: background/relaunch reconciliation, retry and fallback races (including late callbacks from replaced URLSession tasks), temporary-file cleanup, and WebKit nil-resume behavior. Keep build/device verification pending until the owner approves a combined test gate.
+1. [SOURCE AUDIT COMPLETE] Download lifecycle review covers background/relaunch reconciliation, retry/fallback races (including late callbacks and replacement-task cancellation), temporary-file cleanup, and WebKit nil-resume behavior. Batch 007 race harness + changed-method syntax parse passed. Full-project parse, iOS build, and device verification remain pending until the owner approves the combined test gate.
 2. At that gate, verify the download changes together with tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume.
 3. Only after the download reliability gate is clear, move to the next backlog feature.
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
