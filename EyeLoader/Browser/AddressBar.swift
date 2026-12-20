@@ -43,6 +43,13 @@ struct AddressBar: View {
                     onOpen: { url in open(url) },
                     onFill: { url in text = url.absoluteString }
                 )
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
+                            .stroke(Theme.surfaceStroke, lineWidth: 1))
+                .novaShadow(.card)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
             HStack(spacing: 10) {
@@ -50,20 +57,24 @@ struct AddressBar: View {
 
                 if focused {
                     Button("Cancel") { focused = false }
-                        .font(.system(size: 16))
+                        .font(.system(size: 16, weight: .medium))
                         .foregroundColor(Theme.accent)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
                     if tab.mediaCount > 0 {
                         mediaButton
                     }
                     ThemeSwitcherButton(onLongPress: onThemeLongPress)
+                        .transition(.opacity)
                 }
             }
             .padding(.horizontal, 14)
             .padding(.top, 6)
             .padding(.bottom, isEditing ? 8 : 2)
+            .animation(Motion.standard, value: focused)
         }
         .animation(Motion.standard, value: tab.mediaCount > 0)
+        .animation(Motion.standard, value: suggestions.isEmpty)
         .onAppear { syncText() }
         .onDisappear { isEditing = false }
         .onChange(of: tab.url) { _ in if !focused { syncText() } }
@@ -96,19 +107,21 @@ struct AddressBar: View {
             Image(systemName: "film")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Theme.accent))
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Theme.accentGradient))
+                .shadow(color: Theme.accent.opacity(0.35), radius: 8, x: 0, y: 3)
                 .overlay(alignment: .topTrailing) {
                     Text("\(tab.mediaCount)")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.white)
                         .padding(.horizontal, 5)
                         .frame(minWidth: 16, minHeight: 16)
-                        .background(Capsule().fill(Color.red))
+                        .background(Capsule().fill(Theme.danger))
                         .offset(x: 4, y: -4)
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.novaPress)
+        .accessibilityLabel("Videos on this page")
         .transition(.scale.combined(with: .opacity))
     }
 
@@ -116,7 +129,7 @@ struct AddressBar: View {
         HStack(spacing: 8) {
             Image(systemName: leadingIcon)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Theme.textSecondary)
+                .foregroundColor(leadingTint)
 
             TextField("Search or enter address", text: $text)
                 .focused($focused)
@@ -146,20 +159,26 @@ struct AddressBar: View {
                             .foregroundColor(Theme.textSecondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
                 }
             } else if !tab.isHome && tab.url != nil {
                 Button { tab.reloadOrStop() } label: {
                     Image(systemName: tab.isLoading ? "xmark" : "arrow.clockwise")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(Theme.textSecondary)
+                        .frame(width: 30, height: 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tab.isLoading ? "Stop loading" : "Reload")
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 40)
+        .padding(.horizontal, 14)
+        .frame(height: 44)
         .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+        .overlay(Capsule().stroke(focused ? Theme.accent : Theme.surfaceStroke, lineWidth: focused ? 1.5 : 1))
+        .novaShadow(.low)
+        .animation(Motion.spring, value: focused)
         .simultaneousGesture(
             DragGesture(minimumDistance: 28)
                 .onEnded { value in handleSwipe(value.translation) }
@@ -187,9 +206,22 @@ struct AddressBar: View {
         }
     }
 
+    /// https = lock, plain http = warning triangle, everything else = magnifier.
     private var leadingIcon: String {
-        if !tab.isHome, tab.url?.scheme == "https" { return "lock.fill" }
+        if tab.isHome { return "magnifyingglass" }
+        let scheme = tab.url?.scheme
+        if scheme == "https" { return "lock.fill" }
+        if scheme == "http" { return "exclamationmark.triangle.fill" }
         return "magnifyingglass"
+    }
+
+    private var leadingTint: Color {
+        if focused { return Theme.accent }
+        if tab.isHome { return Theme.textSecondary }
+        let scheme = tab.url?.scheme
+        if scheme == "https" { return Theme.success }
+        if scheme == "http" { return Theme.warning }
+        return Theme.textSecondary
     }
 
     private func syncText() {

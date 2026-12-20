@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// New-tab / home page: calm minimal layout — small wordmark, one soft search bar, quiet quick links, favicon shortcut grid.
+/// New-tab / home page: greeting hero, one large search bar, three live library cards and a shortcut grid.
 /// While typing in the search bar, matching bookmarks and history pages are listed under it (same engine as the
 /// address bar, see `AddressSuggestions.swift`).
+/// On a custom wallpaper every panel switches to a dark material, so text keeps its contrast on any photo.
 struct StartPageView: View {
     @ObservedObject var tab: BrowserTab
     var onThemeLongPress: () -> Void
@@ -14,18 +15,31 @@ struct StartPageView: View {
     @EnvironmentObject private var wallpaper: WallpaperStore
     @EnvironmentObject private var history: HistoryStore
     @EnvironmentObject private var bookmarks: BookmarkStore
+    @EnvironmentObject private var downloads: DownloadManager
 
     @State private var query = ""
     @State private var showAdd = false
     @State private var newTitle = ""
     @State private var newURL = ""
+    @State private var appeared = false
     @FocusState private var focused: Bool
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
     private var onImage: Bool { wallpaper.image != nil }
-    private var primary: Color { onImage ? Color.white : Theme.textPrimary }
-    private var secondary: Color { onImage ? Color.white.opacity(0.75) : Theme.textSecondary }
+    /// Text drawn straight on the hero (not inside a panel).
+    private var heroPrimary: Color { onImage ? Color.white : Theme.textPrimary }
+    private var heroSecondary: Color { onImage ? Color.white.opacity(0.75) : Theme.textSecondary }
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default: return "Good night"
+        }
+    }
 
     /// Bookmarks + history matching the typed text (empty when nothing is typed).
     private var suggestions: [AddressSuggestion] {
@@ -41,27 +55,34 @@ struct StartPageView: View {
     var body: some View {
         GeometryReader { geo in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 28) {
+                VStack(spacing: Theme.Space.xl) {
                     topRow
-                    Color.clear.frame(height: max(0, geo.size.height * 0.10))
+                        .modifier(StartReveal(shown: appeared, order: 0))
+                    hero
+                        .padding(.top, max(0, geo.size.height * 0.03))
+                        .modifier(StartReveal(shown: appeared, order: 1))
                     VStack(spacing: 10) {
                         searchField
                         if !suggestions.isEmpty {
                             suggestionCard
                         }
                     }
+                    .modifier(StartReveal(shown: appeared, order: 2))
                     quickLinks
-                    shortcutGrid
-                        .padding(.top, 8)
+                        .modifier(StartReveal(shown: appeared, order: 3))
+                    shortcutSection
+                        .modifier(StartReveal(shown: appeared, order: 4))
                 }
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 20)
                 .padding(.top, 8)
-                .padding(.bottom, 32)
+                .padding(.bottom, 40)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .background(HeroBackground())
+        .animation(Motion.standard, value: suggestions.isEmpty)
+        .onAppear { appeared = true }
         .alert("Add Shortcut", isPresented: $showAdd) {
             TextField("Title (optional)", text: $newTitle)
             TextField("Address", text: $newURL)
@@ -74,9 +95,7 @@ struct StartPageView: View {
 
     private var topRow: some View {
         HStack(spacing: 10) {
-            Text("EyeLoader")
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundColor(secondary)
+            NovaWordmark(size: 28, color: heroPrimary)
             Spacer()
             ThemeSwitcherButton(onLongPress: onThemeLongPress)
             Button(action: onSettings) {
@@ -87,16 +106,29 @@ struct StartPageView: View {
                     .background(Circle().fill(Theme.surface.opacity(0.85)))
                     .overlay(Circle().stroke(Theme.surfaceStroke, lineWidth: 1))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.novaPress)
             .accessibilityLabel("Settings")
         }
+    }
+
+    private var hero: some View {
+        VStack(spacing: 6) {
+            Text(greeting)
+                .font(Theme.Typo.largeTitle)
+                .foregroundColor(heroPrimary)
+            Text("Where to next?")
+                .font(Theme.Typo.subheadline)
+                .foregroundColor(heroSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .multilineTextAlignment(.center)
     }
 
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(Theme.textSecondary)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(focused ? Theme.accent : Theme.textSecondary)
 
             TextField("Search or enter an address", text: $query)
                 .focused($focused)
@@ -115,13 +147,29 @@ struct StartPageView: View {
                         .foregroundColor(Theme.textSecondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+
+                Button(action: go) {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(Theme.accentGradient)
+                }
+                .buttonStyle(.novaPress)
+                .accessibilityLabel("Go")
             }
         }
-        .padding(.horizontal, 18)
-        .frame(height: 52)
-        .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().stroke(focused ? Theme.accent : Theme.surfaceStroke, lineWidth: focused ? 1.5 : 1))
-        .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
+        .padding(.leading, 18)
+        .padding(.trailing, query.isEmpty ? 18 : 10)
+        .frame(height: 56)
+        .modifier(StartPanel(onImage: onImage, radius: 28))
+        .overlay(
+            Capsule()
+                .stroke(Theme.accent, lineWidth: focused ? 1.6 : 0)
+        )
+        .shadow(color: focused ? Theme.accent.opacity(0.28) : Color.black.opacity(0.06),
+                radius: focused ? 16 : 10, x: 0, y: 4)
+        .animation(Motion.spring, value: focused)
+        .animation(Motion.standard, value: query.isEmpty)
     }
 
     /// Rounded card with the suggestion rows under the search bar.
@@ -131,62 +179,105 @@ struct StartPageView: View {
             onOpen: { url in open(url) },
             onFill: { url in query = url.absoluteString }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
-        .transition(.opacity)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+        .novaShadow(.card)
+        .transition(.opacity.combined(with: .move(edge: .top)))
     }
+
+    // Library cards -----------------------------------------------------------------------------------
 
     private var quickLinks: some View {
         HStack(spacing: 10) {
-            quickChip("Downloads", icon: "arrow.down.circle") { onLibrary(.downloads) }
-            quickChip("History", icon: "clock.arrow.circlepath") { onLibrary(.history) }
-            quickChip("Bookmarks", icon: "star") { onLibrary(.bookmarks) }
+            quickCard("Downloads", downloadsSubtitle, icon: "arrow.down.circle.fill", tint: Theme.success) {
+                onLibrary(.downloads)
+            }
+            quickCard("History", history.entries.isEmpty ? "Empty" : "\(history.entries.count) pages",
+                      icon: "clock.fill", tint: Color.blue) {
+                onLibrary(.history)
+            }
+            quickCard("Bookmarks", bookmarks.items.isEmpty ? "None yet" : "\(bookmarks.items.count) saved",
+                      icon: "star.fill", tint: Color.orange) {
+                onLibrary(.bookmarks)
+            }
         }
     }
 
-    private func quickChip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Theme.accent)
-                Text(title)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundColor(Theme.textPrimary)
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .background(Capsule().fill(Theme.surface.opacity(0.85)))
-            .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
+    private var downloadsSubtitle: String {
+        if downloads.activeCount > 0 { return "\(downloads.activeCount) active" }
+        return downloads.items.isEmpty ? "None yet" : "\(downloads.items.count) files"
     }
 
-    private var shortcutGrid: some View {
-        LazyVGrid(columns: columns, spacing: 20) {
-            ForEach(shortcuts.items) { item in
-                tile(item)
+    private func quickCard(_ title: String,
+                           _ subtitle: String,
+                           icon: String,
+                           tint: Color,
+                           action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                NovaIconTile(symbol: icon, tint: tint, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(Theme.Typo.subheadlineStrong)
+                        .foregroundColor(Theme.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(subtitle)
+                        .font(Theme.Typo.caption)
+                        .foregroundColor(Theme.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
-            addTile
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Space.m)
+            .modifier(StartPanel(onImage: onImage, radius: Theme.Radius.l))
+        }
+        .buttonStyle(.novaPress)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(subtitle)")
+    }
+
+    // Shortcuts ---------------------------------------------------------------------------------------
+
+    private var shortcutSection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            Text("SHORTCUTS")
+                .font(Theme.Typo.micro)
+                .tracking(0.8)
+                .foregroundColor(heroSecondary)
+                .padding(.leading, 6)
+
+            LazyVGrid(columns: columns, spacing: Theme.Space.l) {
+                ForEach(shortcuts.items) { item in
+                    tile(item)
+                }
+                addTile
+            }
+            .padding(.horizontal, Theme.Space.s)
+            .padding(.vertical, Theme.Space.l)
+            .modifier(StartPanel(onImage: onImage, radius: Theme.Radius.xl))
         }
     }
 
     private func tile(_ item: Shortcut) -> some View {
         Button {
+            Haptics.tap()
             tab.load(item.url)
         } label: {
             VStack(spacing: 8) {
-                FaviconTile(shortcut: item)
-                    .frame(width: 58, height: 58)
+                SiteIcon(url: item.url, title: item.title, size: 58)
                 Text(item.title)
                     .font(.system(size: 12, weight: .regular))
-                    .foregroundColor(primary)
+                    .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.novaPress)
         .contextMenu {
             Button {
                 browser.newTab(url: item.url)
@@ -208,17 +299,21 @@ struct StartPageView: View {
             VStack(spacing: 8) {
                 Image(systemName: "plus")
                     .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(secondary)
+                    .foregroundColor(Theme.textSecondary)
                     .frame(width: 58, height: 58)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.surface.opacity(0.5)))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 17, style: .continuous)
+                            .strokeBorder(Theme.textSecondary.opacity(0.5),
+                                          style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+                    )
                 Text("Add")
                     .font(.system(size: 12, weight: .regular))
-                    .foregroundColor(primary)
+                    .foregroundColor(Theme.textPrimary)
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.novaPress)
+        .accessibilityLabel("Add shortcut")
     }
 
     // MARK: Actions
@@ -250,52 +345,38 @@ struct StartPageView: View {
     }
 }
 
-/// Site icon from the favicon service, with a colored letter tile as fallback.
-private struct FaviconTile: View {
-    let shortcut: Shortcut
+// MARK: - Panels and entrance animation
 
-    private static let palette: [Color] = [
-        Color(red: 0.20, green: 0.52, blue: 0.96),
-        Color(red: 0.90, green: 0.30, blue: 0.35),
-        Color(red: 0.20, green: 0.70, blue: 0.50),
-        Color(red: 0.95, green: 0.60, blue: 0.15),
-        Color(red: 0.58, green: 0.38, blue: 0.90),
-        Color(red: 0.15, green: 0.65, blue: 0.80)
-    ]
+/// Card / field background of the start page. With a wallpaper it is a dark material (the content inside
+/// is switched to the dark palette, so contrast holds on bright photos); otherwise a plain surface.
+private struct StartPanel: ViewModifier {
+    let onImage: Bool
+    let radius: CGFloat
 
-    private var faviconURL: URL? {
-        guard let host = shortcut.url.host else { return nil }
-        return URL(string: "https://www.google.com/s2/favicons?sz=128&domain=\(host)")
-    }
-
-    private var letter: String {
-        String(shortcut.title.prefix(1)).uppercased()
-    }
-
-    private var tint: Color {
-        let sum = shortcut.title.unicodeScalars.reduce(0) { $0 + Int($1.value) }
-        return Self.palette[sum % Self.palette.count]
-    }
-
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Theme.surface)
-
-            AsyncImage(url: faviconURL) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFit()
-                        .padding(14)
-                default:
-                    Text(letter)
-                        .font(.system(size: 24, weight: .bold, design: .rounded))
-                        .foregroundColor(tint)
-                }
-            }
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if onImage {
+            content
+                .background(.ultraThinMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                .environment(\.colorScheme, .dark)
+        } else {
+            content
+                .background(shape.fill(Theme.surface))
+                .overlay(shape.strokeBorder(Theme.surfaceStroke, lineWidth: 1))
         }
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+    }
+}
+
+/// Staggered fade + rise when the page appears.
+private struct StartReveal: ViewModifier {
+    let shown: Bool
+    let order: Int
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown ? 0 : 16)
+            .animation(Motion.slow.delay(Double(order) * 0.05), value: shown)
     }
 }
