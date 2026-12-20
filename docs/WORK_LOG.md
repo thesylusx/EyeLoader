@@ -38,3 +38,24 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 1. Build the feature branch through the manual unsigned IPA workflow and test the matrix above.
 2. If successful, audit normal URLSession multipart Range/206 behavior, merge, and background relaunch.
 3. If unsuccessful, fix the failing WKDownload lifecycle case before moving to another feature.
+
+## 2026-12-20 — Premium UI Batch 6: settings row consistency
+
+Branch: feat/ui-ux-premium
+Code commit: 76f9ad11bc9bcc44b7a8c0010c8a53eafc9e0f16
+Documentation follow-up: PROJECT_MAP update (separate commit).
+
+### Changes
+- [x] Applied the shared `.novaRows()` surface style to all six Ad Blocking sections and all three Toolbox sections.
+- [x] Aligned filter-list subtitle typography and secondary text color with existing Theme tokens.
+- [x] Preserved settings keys, defaults, actions, bindings, dialogs, and section copy.
+
+### Verification
+- [x] Reviewed the complete GitHub commit diff; only AdBlockSettingsPage.swift and ToolboxSettingsPage.swift changed.
+- [x] Confirmed `Theme.Typo.footnote` is declared as SwiftUI `Font` and `Theme.textSecondary` as SwiftUI `Color`.
+- [ ] Xcode build and Dark/Light mode iPhone visual checks remain pending.
+
+### Documentation
+- [x] Added the Player directory and the AdBlock/Toolbox settings pages to PROJECT_MAP.md.
+- [ ] Full UI branch regression and build remain pending.
+
