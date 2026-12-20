@@ -54,9 +54,10 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 
 ### 1C. File integrity and storage
 - [DONE] Validate known part lengths, merged total byte count, HTTP status, and missing part files.
-- [DEVICE PARTIAL] Owner has not yet tested final downloaded-file integrity on the new build.
+- [DONE] Owner confirms final downloaded file works correctly in practical use (functional integrity PASS; no trusted SHA-256 comparison).
 - [IN CODE] Exact Content-Range validation and remote-object validator checks are pushed; build/device verification pending.
-- [AUDIT] Test that final media opens/plays from beginning to end and compare a trusted source checksum when one is available.
+- [DONE] Owner confirms final file works correctly in practical use.
+- [PENDING] Optional trusted source checksum comparison when one is available; not required to claim functional integrity PASS.
 - [PENDING] Consider displaying/exporting SHA-256 for diagnostics. A locally calculated hash alone does not prove correctness without a trusted source hash.
 - [DONE] Store completed files in Documents/Downloads and expose them through Files.
 - [AUDIT] Verify cleanup of stale part, resume, and temporary files.
