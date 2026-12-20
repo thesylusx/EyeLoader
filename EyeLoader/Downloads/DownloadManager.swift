@@ -813,7 +813,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         items[i].status = .failed
         items[i].errorMessage = message
         persist()
-        cancelTasks(for: id, keepResume: false)
+        cancelTasks(for: id)
         showToast("Download failed: \(items[i].fileName)")
         pump()
     }
@@ -821,7 +821,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     /// The server ignored the Range header: throw away the split plan and fetch the file as one stream.
     private func fallBackToSingleStream(_ id: UUID, expectedSize: Int64? = nil) {
         guard let i = index(of: id) else { return }
-        cancelTasks(for: id, keepResume: false)
+        cancelTasks(for: id)
         let dir = Self.partsDir(id)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
