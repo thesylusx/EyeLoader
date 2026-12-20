@@ -38,7 +38,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Owner reports the feature-branch GitHub Actions IPA workflow completed successfully and the IPA was installed on the iPhone. Exact workflow run, IPA version, and build number were not supplied.
 - PASS: manual Pause → Resume works in the installed build.
 - PARTIAL PASS: Airplane Mode interruption recovery works on some sites, but not others. Treat as server/site-dependent, not a universal pass.
-- NOT TESTED: final file integrity (full-file verification / trusted checksum / complete playback). No conclusion is recorded.
+- PASS (owner-confirmed): final downloaded file works correctly in the owner's practical test. Formal trusted-checksum comparison was not performed; this is recorded as a functional integrity PASS, not cryptographic verification.
 - Still not reported: repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
 
 ## Current implementation batches
