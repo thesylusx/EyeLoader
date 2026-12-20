@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// Settings hub (Aloha-style): one row per section, each opens its own page (see SettingsPages.swift).
+/// Settings hub: brand card on top, then one row per section; each opens its own page (see SettingsPages.swift).
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    brandCard
+                }
+                .novaRows()
+
                 Section {
                     NavigationLink {
                         GeneralSettingsPage()
@@ -27,6 +32,7 @@ struct SettingsView: View {
                                        title: "Player & Media", subtitle: "Autoplay, Picture in Picture, AirPlay")
                     }
                 }
+                .novaRows()
 
                 Section {
                     NavigationLink {
@@ -60,6 +66,7 @@ struct SettingsView: View {
                                        title: "Toolbox", subtitle: "Quick switches and clean-up")
                     }
                 }
+                .novaRows()
 
                 Section {
                     NavigationLink {
@@ -69,6 +76,7 @@ struct SettingsView: View {
                                        title: "About", subtitle: "Version and reset")
                     }
                 }
+                .novaRows()
             }
             .settingsPage("Settings")
             .toolbar {
@@ -77,6 +85,22 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var brandCard: some View {
+        HStack(spacing: 14) {
+            NovaLogoMark(size: 56)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("NovaSurf")
+                    .font(Theme.Typo.title)
+                    .foregroundColor(Theme.textPrimary)
+                Text("Version \(AppInfo.versionText)")
+                    .font(Theme.Typo.footnote)
+                    .foregroundColor(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
     }
 }
 
@@ -89,14 +113,10 @@ struct SettingsHubRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 32, height: 32)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(color))
+            NovaIconTile(symbol: icon, tint: color, size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body)
-                Text(subtitle).font(.footnote).foregroundColor(.secondary)
+                Text(title).font(Theme.Typo.body)
+                Text(subtitle).font(Theme.Typo.footnote).foregroundColor(.secondary)
             }
         }
         .padding(.vertical, 4)
@@ -109,6 +129,7 @@ extension View {
         self
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
+            .tint(Theme.accent)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
     }

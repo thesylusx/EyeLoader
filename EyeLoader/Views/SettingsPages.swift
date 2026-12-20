@@ -28,6 +28,7 @@ struct GeneralSettingsPage: View {
             } footer: {
                 Text("Desktop mode can also be switched per tab from the browser menu. The default applies to tabs opened afterwards.")
             }
+            .novaRows()
         }
         .settingsPage("General")
     }
@@ -56,6 +57,7 @@ struct StartPageSettingsPage: View {
             } footer: {
                 Text("The photo is shown behind the search bar on the start page.")
             }
+            .novaRows()
 
             Section {
                 Button("Reset Shortcuts") {
@@ -67,6 +69,7 @@ struct StartPageSettingsPage: View {
             } footer: {
                 Text("Add a shortcut with the + tile on the start page.")
             }
+            .novaRows()
         }
         .settingsPage("Start Page")
         .onChange(of: pickedItem) { item in
@@ -100,6 +103,7 @@ struct MediaSettingsPage: View {
             } footer: {
                 Text("Shows a download button next to the address bar when the page plays a video or audio file or an HLS (.m3u8) stream. Takes effect on the next page load. Streams hidden behind blob: players, DRM or DASH (.mpd) cannot be saved.")
             }
+            .novaRows()
 
             Section {
                 Toggle("Allow autoplay", isOn: $autoplay)
@@ -108,8 +112,9 @@ struct MediaSettingsPage: View {
             } header: {
                 Text("Web videos")
             } footer: {
-                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play. The NovaSurf video player (background audio, rotate button) is a later milestone.")
+                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play. Videos you open in the NovaSurf player use its own controls: speed, subtitles, brightness / volume swipes and a remembered position.")
             }
+            .novaRows()
         }
         .settingsPage("Player & Media")
     }
@@ -161,6 +166,7 @@ struct PrivacySettingsPage: View {
             } footer: {
                 Text("With history off, visited pages are no longer added to the History list.")
             }
+            .novaRows()
 
             Section {
                 Button("Clear Cookies", role: .destructive) { confirm = .cookies }
@@ -171,10 +177,12 @@ struct PrivacySettingsPage: View {
             } footer: {
                 Text("Site data covers cookies, cache and local storage. Bookmarks and downloaded files are kept.")
             }
+            .novaRows()
 
             Section {
                 Button("Clear History and Site Data", role: .destructive) { confirm = .everything }
             }
+            .novaRows()
         }
         .settingsPage("Privacy & Data")
         .confirmationDialog(
@@ -225,6 +233,7 @@ struct DownloadsSettingsPage: View {
             } footer: {
                 Text("Block automatic downloads: a page may only start a download shortly after you tap or load an address, so ads and popups cannot download files on their own.")
             }
+            .novaRows()
 
             DownloadNotificationsSection()
 
@@ -243,6 +252,7 @@ struct DownloadsSettingsPage: View {
             } footer: {
                 Text("Files are saved in the Files app under On My iPhone > NovaSurf > Downloads.")
             }
+            .novaRows()
         }
         .settingsPage("Downloads")
         .onAppear { refreshSize() }
@@ -302,6 +312,7 @@ struct UserscriptsSettingsPage: View {
             } footer: {
                 Text("Master switch. Scripts apply from the next page load.")
             }
+            .novaRows()
 
             Section {
                 NavigationLink {
@@ -312,6 +323,7 @@ struct UserscriptsSettingsPage: View {
             } footer: {
                 Text("Add scripts by pasting code, from a link, or by tapping a .user.js link in the browser (an install prompt appears).")
             }
+            .novaRows()
         }
         .settingsPage("Userscripts")
     }
@@ -323,24 +335,34 @@ struct AboutSettingsPage: View {
     @State private var confirmReset = false
     @State private var info: String?
 
-    private var versionText: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(version) (\(build))"
-    }
-
     var body: some View {
         Form {
             Section {
-                LabeledContent("Version", value: versionText)
+                VStack(spacing: 10) {
+                    NovaLogoMark(size: 72)
+                    Text("NovaSurf")
+                        .font(Theme.Typo.title)
+                        .foregroundColor(Theme.textPrimary)
+                    Text("A personal power browser for iPhone")
+                        .font(Theme.Typo.footnote)
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+                .listRowBackground(Color.clear)
             }
+
+            Section {
+                LabeledContent("Version", value: AppInfo.versionText)
+            }
+            .novaRows()
 
             Section {
                 Button("Reset Settings", role: .destructive) { confirmReset = true }
             } footer: {
                 Text("Puts every switch and the search engine back to the defaults. Bookmarks, history, userscripts, shortcuts and downloads are not touched.")
             }
+            .novaRows()
         }
         .settingsPage("About")
         .confirmationDialog("Reset all settings to the defaults?",
