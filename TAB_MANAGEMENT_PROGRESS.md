@@ -248,9 +248,26 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 - Swift concurrency diagnostics in HLSDownloader, MediaPlayerView, and UserScripts remain warnings in this run, not the reported build-stopping error. They need a separate Swift-concurrency review before any future Swift 6 language-mode migration; they were not mixed into this narrow API-overload fix.
 - A new full build is required to validate the correction. No real-device validation has occurred.
 
+## Batch 009 — Successful full iOS build and IPA packaging
+
+- Owner-triggered GitHub Actions run #41 (run ID 50592976007) used branch `feat/advanced-tab-management` at commit `1806786048118a8ae5ddf3251afe29695aaaa5d3`.
+- All workflow steps completed successfully: XcodeGen project generation, unsigned iOS Release build, IPA packaging, release-note preparation, artifact upload, and GitHub Release publication.
+- Confirmed artifact: `NovaSurf-unsigned-ipa` (artifact ID 17352104384; 5662380 bytes; SHA-256 `sha256:99759133baeece12eb4d8739cbb00f0f26af7b8d0727fc4cff4ad56059928188`; expires 2027-03-20T06:47:42Z).
+- Owner reports the IPA was installed on the iPhone. This confirms build/package/install, not yet feature-level device verification.
+- Batch 008's full-build gate is now passed. Remaining work is the real-device regression checklist below; PR #3 remains Draft and unmerged until the owner confirms testing and reviews the result.
+
+### Real-device checklist (owner testing pending)
+- [ ] Confirm existing tabs, active tab, and Recently Closed entries survived install-over-existing-app.
+- [ ] Create, rename, collapse, expand, and reorder groups; force-quit/relaunch and verify persistence.
+- [ ] Move tabs between groups and Ungrouped; verify pages remain loaded and order is correct.
+- [ ] Open a new tab from a grouped active tab, open a popup/child tab, and duplicate a tab; verify group inheritance.
+- [ ] Close a grouped tab and restore it from Recently Closed; verify its group is restored.
+- [ ] Delete a group; verify its tabs remain open under Ungrouped.
+- [ ] Test drag reorder within a group, swipe-to-close, scrolling, context menus, active-tab reveal, and VoiceOver.
+
 ## Current next task
 
-Run one clean owner-triggered GitHub Actions build on `feat/advanced-tab-management` after the Run #40 fix. If compilation succeeds, inspect the IPA artifact and then proceed to the documented real-device checklist; do not call the feature complete before device verification.
+Complete the Batch 009 real-device regression checklist. Record any failures with exact steps and screenshots/logs before changing source. Do not merge PR #3 or mark it Ready until device verification and owner approval.
 
 ## Known validation boundaries
 
