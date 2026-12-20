@@ -139,6 +139,7 @@ Status: source changes committed; isolated Codable compatibility checks passed; 
   - Old SavedSession JSON without group fields decodes; all legacy tabs become Ungrouped.
   - Old RecentlyClosedTab JSON without groupID decodes.
   - New SavedSession round-trip preserves group metadata and tab membership.
+- Verified the one-time UserDefaults safety-copy behavior with an isolated Swift executable: the original payload remains byte-for-byte preserved and is not overwritten by a later save.
 - This was a focused model-level compatibility test, not a full-project build or full BrowserManager type-check.
 - Full Xcode/iOS build: not run.
 - Real-device migration test: pending.
@@ -154,6 +155,7 @@ Status: implemented in source; isolated group-operation logic check passed; full
 - Added group deletion that moves its tabs to Ungrouped without closing tabs or changing their relative order.
 - Added tab movement between groups and Ungrouped; existing BrowserTab/WKWebView objects are retained.
 - New popup/child tabs inherit the opener's group.
+- A manually opened new tab inherits the currently active tab's group; startup/Close All fallback tabs remain Ungrouped.
 - Duplicated tabs, including a duplicated start page, inherit the source tab's group.
 - Recently Closed group restoration and missing-group fallback were added in Batch 004.
 - All group and membership mutations are observed by the existing session save pipeline.
@@ -182,6 +184,7 @@ Status: implemented in source; visual/device interaction testing pending.
 ### Validation
 - Source review confirms all grouped sections use the existing canonical `BrowserManager.tabs` array; no second tab collection was introduced.
 - Source review confirms group collapse, membership, and group order feed the existing session persistence observer.
+- When the active tab belongs to a collapsed group, opening the Tab Switcher expands that group before scrolling to the active tab.
 - Full SwiftUI type-check / Xcode build: not run.
 - Real iPhone UI, drag/drop, scrolling, context menu, sheet, confirmation dialog, VoiceOver, and relaunch tests: pending.
 - No GitHub Actions workflow or IPA build was triggered.
