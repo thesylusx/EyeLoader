@@ -138,6 +138,8 @@ final class BrowserManager: ObservableObject {
     private func makeTab(parent: BrowserTab?) -> BrowserTab {
         let tab = BrowserTab()
         tab.parentID = parent?.id
+        // New windows/popups opened from a grouped tab stay in the same group.
+        tab.groupID = parent?.groupID
         UserScriptBridge.shared.attach(to: tab.webView)
         tab.setUserScripts(userScripts.compiled)
         applyAdRules(AdBlocker.shared.ruleList, to: tab)
@@ -179,6 +181,67 @@ final class BrowserManager: ObservableObject {
         if changed { tab.resumeRestoredIfNeeded() }
     }
 
+    // MARK: Tab Groups
+
+    /// Creates an empty persistent group. Empty groups are intentionally retained.
+    @discardableResult
+    func createGroup(name: String) -> TabGroup? {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else { return nil }
+        let group = TabGroup(name: cleanName, sortOrder: groups.count)
+        groups.append(group)
+        return group
+    }
+
+    func renameGroup(_ groupID: UUID, to name: String) {
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty,
+              let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[index].name = cleanName
+    }
+
+    func reorderGroup(_ groupID: UUID, to destination: Int) {
+        var ordered = groups.sorted { $0.sortOrder < $1.sortOrder }
+        guard let source = ordered.firstIndex(where: { $0.id == groupID }),
+              !ordered.isEmpty else { return }
+        let target = min(max(destination, 0), ordered.count - 1)
+        guard source != target else { return }
+        let moved = ordered.remove(at: source)
+        ordered.insert(moved, at: target)
+        groups = ordered.enumerated().map { index, group in
+            var updated = group
+            updated.sortOrder = index
+            return updated
+        }
+    }
+
+    /// Deleting a group never closes its tabs; membership is cleared and tab order is retained.
+    func deleteGroup(_ groupID: UUID) {
+        guard groups.contains(where: { $0.id == groupID }) else { return }
+        tabs.filter { $0.groupID == groupID }.forEach { $0.groupID = nil }
+        groups.removeAll { $0.id == groupID }
+        groups = groups.sorted { $0.sortOrder < $1.sortOrder }.enumerated().map { index, group in
+            var updated = group
+            updated.sortOrder = index
+            return updated
+        }
+    }
+
+    /// Moves a tab to a group (or Ungrouped) and places it after the target section's current last tab.
+    /// The BrowserTab and WKWebView objects are retained.
+    func moveTab(_ tabID: UUID, toGroup requestedGroupID: UUID?) {
+        guard let source = tabs.firstIndex(where: { $0.id == tabID }) else { return }
+        let targetGroupID = requestedGroupID.flatMap { id in
+            groups.contains(where: { $0.id == id }) ? id : nil
+        }
+        guard tabs[source].groupID != targetGroupID else { return }
+
+        let tab = tabs.remove(at: source)
+        tab.groupID = targetGroupID
+        let insertionIndex = tabs.lastIndex(where: { $0.groupID == targetGroupID }).map { $0 + 1 } ?? tabs.count
+        tabs.insert(tab, at: insertionIndex)
+    }
+
     /// Moves an existing tab to a final array index without recreating its WKWebView.
     /// Assigning the reordered array back to the @Published property triggers observeSession().
     func reorderTab(_ tabID: UUID, to destination: Int) {
@@ -198,11 +261,13 @@ final class BrowserManager: ObservableObject {
     func duplicateTab(_ tab: BrowserTab) {
         guard tabs.contains(where: { $0.id == tab.id }) else { return }
         guard !tab.isHome, let url = tab.url else {
-            newTab()
+            let duplicate = newTab()
+            duplicate.groupID = tab.groupID
             return
         }
 
         let duplicate = makeTab(parent: nil)
+        duplicate.groupID = tab.groupID
         duplicate.restore(url: url, title: tab.title, startOnHome: false)
         activeTabID = duplicate.id
         duplicate.resumeRestoredIfNeeded()
