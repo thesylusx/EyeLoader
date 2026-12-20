@@ -230,7 +230,7 @@ Commits:
 
 ### Verification and boundaries
 - [x] Source-level control-flow review of the three asynchronous task lifecycle methods.
-- [x] Isolated Swift race harness passed replacement-task cancellation isolation, cancelling-task exclusion, stale-row guard, and current-task retention.
+- [x] Isolated Swift race harness passed replacement-task cancellation isolation, cancelling-task exclusion, stale-row guard, and current-task retention.\n- [x] The three changed lifecycle methods passed an isolated `swiftc -frontend -parse` syntax check (not a full-project parse).
 - [ ] Full-project Swift parse against the exact branch head.
 - [ ] XcodeGen / iOS Release build and owner iPhone verification.
 - This batch is source-only. No GitHub Actions workflow was run; no PR merge or Ready-for-review transition was made.
