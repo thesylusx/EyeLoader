@@ -117,8 +117,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         }
 
         // Keep the list on disk current whenever the app leaves the screen. The background session keeps the
-        // transfers going; the resume data of a part is produced by iOS only when a task stops (pause / error /
-        // force-quit), and that file is stored as soon as it arrives.
+        // transfers going; explicit Pause suspends existing tasks in place. Recoverable transfer failures may
+        // still produce resume data, which is stored as soon as it arrives.
         let center = NotificationCenter.default
         center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.persist()
@@ -1256,7 +1256,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         // Paused / failed / removed items ignore late callbacks.
         guard items[i].status == .downloading else { return }
         if cancelled {
-            // We cancelled it (orphan, fallback, quick pause + resume): make sure unfinished parts are running.
+            // It was cancelled by cleanup or fallback: make sure unfinished parts are running.
             launchPendingParts(id)
         } else if wasResumed && !transient {
             // The resumed transfer died without new resume data and not because of the connection: the saved
