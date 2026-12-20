@@ -141,9 +141,30 @@ Status: source changes committed; isolated Codable compatibility checks passed; 
 - Real-device migration test: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
+## Batch 005 — Group operations and tab lifecycle integration
+
+Status: implemented in source; isolated group-operation logic check passed; full project build and device validation pending.
+
+### Changes
+- Added create and rename group operations (empty names rejected).
+- Added group reordering with normalized persistent sort order.
+- Added group deletion that moves its tabs to Ungrouped without closing tabs or changing their relative order.
+- Added tab movement between groups and Ungrouped; existing BrowserTab/WKWebView objects are retained.
+- New popup/child tabs inherit the opener's group.
+- Duplicated tabs, including a duplicated start page, inherit the source tab's group.
+- Recently Closed group restoration and missing-group fallback were added in Batch 004.
+- All group and membership mutations are observed by the existing session save pipeline.
+
+### Validation
+- Isolated Swift logic check passed for creating groups, moving a tab between groups, deleting a group, preserving the tab as Ungrouped, and retaining tab identity.
+- This is a focused logic check, not a full BrowserManager compile or iOS build.
+- Full Xcode/iOS build: not run.
+- Real-device tests: pending.
+- No GitHub Actions workflow or IPA build was triggered.
+
 ## Current next task
 
-Batch 005: implement group management operations and tab lifecycle integration (create/rename/delete/reorder groups; move tabs; popup/new tab and duplicate inheritance). Keep grouped UI for Batch 006.
+Batch 006: implement grouped Tab Switcher presentation and user interactions. Preserve existing tab selection, close, duplicate, Recently Closed, and reorder behaviors.
 
 ## Known validation boundaries
 
