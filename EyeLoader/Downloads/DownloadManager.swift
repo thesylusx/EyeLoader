@@ -749,8 +749,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     private func startPart(_ item: DownloadItem, _ part: DownloadPart) {
-        let key = "\(item.id.uuidString)#\(part.index)"
-        guard !live.contains(key) else { return }
+        // Each task gets a unique identity. A cancelled task's late callback must never
+        // clear the live marker belonging to its replacement for the same part.
+        let key = "\(item.id.uuidString)#\(part.index)#\(UUID().uuidString)"
 
         let task: URLSessionDownloadTask
         let resume = Self.resumeURL(item.id, part.index)
@@ -797,24 +798,26 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         let prefix = id.uuidString + "#"
         session.getAllTasks { [weak self] tasks in
             guard let self = self else { return }
-            var foundKeys = Set<String>()
+            var foundParts = Set<Int>()
             for task in tasks {
                 guard let key = task.taskDescription,
                       key.hasPrefix(prefix),
-                      Self.parseKey(key)?.0 == id else { continue }
-                foundKeys.insert(key)
+                      let parsed = Self.parseKey(key), parsed.0 == id else { continue }
+                foundParts.insert(parsed.1)
                 if task.state == .suspended { task.resume() }
             }
             DispatchQueue.main.async {
                 guard let i = self.index(of: id), self.items[i].status == .downloading else { return }
-                for part in self.items[i].parts where !part.done {
-                    let key = "\(id.uuidString)#\(part.index)"
-                    if !foundKeys.contains(key) {
-                        self.live.remove(key)
-                        self.liveBytes[key] = nil
-                    }
+                let item = self.items[i]
+                for part in item.parts where !part.done && !foundParts.contains(part.index) {
+                    let partPrefix = "\(id.uuidString)#\(part.index)#"
+                    self.live = Set(self.live.filter { !$0.hasPrefix(partPrefix) })
+                    self.liveBytes = self.liveBytes.filter { !$0.key.hasPrefix(partPrefix) }
+                    self.startPart(item, part)
                 }
-                self.launchPendingParts(id)
+                if item.parts.allSatisfy({ $0.done }) {
+                    self.startMerge(id)
+                }
             }
         }
     }
@@ -1297,8 +1300,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     private static func parseKey(_ key: String) -> (UUID, Int)? {
-        let comps = key.split(separator: "#")
-        guard comps.count == 2,
+        let comps = key.split(separator: "#", maxSplits: 2)
+        guard comps.count >= 2,
               let id = UUID(uuidString: String(comps[0])),
               let idx = Int(comps[1]) else { return nil }
         return (id, idx)
