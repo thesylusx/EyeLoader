@@ -28,7 +28,7 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 - [x] Owner reports GitHub Actions IPA workflow succeeded and the resulting IPA was installed. Exact run ID and installed version/build were not provided.
 - [x] Owner device test: Pause → Resume works.
 - [~] Owner device test: Airplane Mode interruption recovery works on some sites, not others (PARTIAL PASS; server/site dependent).
-- [ ] Final file integrity: not tested / no owner conclusion yet.
+- [x] Owner later confirmed the downloaded file works correctly in practical use (functional integrity PASS; trusted SHA-256 comparison not performed).
 - [ ] Repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
 
 ### Updated next step
@@ -43,9 +43,9 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 - Syntax parsing is not an iOS build; actual transfer continuity requires device tests.
 
 ### Next batch
-1. Build the feature branch through the manual unsigned IPA workflow and test the matrix above.
-2. If successful, audit normal URLSession multipart Range/206 behavior, merge, and background relaunch.
-3. If unsuccessful, fix the failing WKDownload lifecycle case before moving to another feature.
+1. Continue source audit of normal URLSession multipart Range/206 behavior, merge, and background relaunch.
+2. Accumulate related safe source changes and update the master status documents.
+3. Run the manual unsigned IPA workflow only at a meaningful combined device-test gate explicitly approved by the owner.
 
 
 ## 2026-12-20 — Batch 002: Multipart range integrity hardening
@@ -84,9 +84,9 @@ Commits:
 - If a server rejects range requests or its validator changes, the engine may fall back to a slower single-stream download for correctness.
 
 ### Next batch
-1. Build the latest feature-branch head and test multipart behavior on device.
-2. Record the exact server behavior, part count, final byte size, and full-file playback result.
-3. Then address background recovery / remaining Download UX only after the integrity gate is clear.
+1. Complete source audit of task suspension, retry/recovery, stale range handling, and multipart fallback.
+2. Keep source-level and isolated parser verification separate from build/device verification.
+3. Reserve the next IPA workflow for the combined direct-link Pause/Resume + multipart integrity + recovery test gate, with owner approval.
 
 
 ## 2026-12-20 — Owner clarification: final file integrity test
