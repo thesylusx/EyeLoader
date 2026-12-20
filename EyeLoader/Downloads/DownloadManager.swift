@@ -31,6 +31,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private static let minPartedSize: Int64 = 2 * 1024 * 1024
     private static let bigFileSize: Int64 = 16 * 1024 * 1024
     private static let maxRetries = 3
+    private static let pausedTaskNote = "Paused transfer retained by iOS; Resume will continue existing tasks"
     private static let fallbackUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 
     /// Link types worth offering from the clipboard (m3u8 is intentionally absent, see M4).
@@ -185,13 +186,17 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             if let key = task.taskDescription,
                let parsed = Self.parseKey(key),
                let i = index(of: parsed.0),
-               (items[i].status == .downloading || items[i].status == .paused),
+               (items[i].status == .downloading
+                || items[i].status == .paused
+                || (items[i].status == .queued && items[i].note == Self.pausedTaskNote)),
                let p = items[i].parts.firstIndex(where: { $0.index == parsed.1 }),
                !items[i].parts[p].done,
                !alive.contains(key) {
                 // A user-paused background task remains owned by URLSession. Keep it across
                 // app relaunch and make sure it stays suspended; active items are resumed.
-                if items[i].status == .paused && task.state == .running {
+                let shouldRemainSuspended = items[i].status == .paused
+                    || (items[i].status == .queued && items[i].note == Self.pausedTaskNote)
+                if shouldRemainSuspended && task.state == .running {
                     task.suspend()
                 } else if items[i].status == .downloading && task.state == .suspended {
                     task.resume()
@@ -284,7 +289,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             // Background URLSession owns the partial download state. Suspend its tasks instead
             // of cancelling them: cancel(byProducingResumeData:) is not reliable for every
             // ranged/background transfer and may return nil.
-            items[i].note = "Paused transfer retained by iOS; Resume will continue existing tasks"
+            items[i].note = Self.pausedTaskNote
             pendingSuspensions.insert(id)
             persist()
             suspendTasks(for: id)
@@ -326,13 +331,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             items[i].isWeb = nil
         }
         if items[i].status == .paused && !items[i].parts.isEmpty {
-            // Reattach to the still-existing background URLSession tasks. Missing tasks are
-            // recreated below from their original part boundaries.
-            items[i].status = .downloading
+            // Queue the resume so the normal max-active scheduler remains authoritative.
+            // Keep the note marker until startItem reattaches to the suspended tasks.
+            items[i].status = .queued
             items[i].errorMessage = nil
-            items[i].note = nil
             persist()
-            resumeSuspendedTasks(for: id)
+            pump()
             return
         }
         items[i].status = .queued
@@ -400,7 +404,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 ? "Page download: Retry resumes from the interrupted point"
                 : "Page download: Retry starts again from the beginning"
         }
-        if item.note == "Paused transfer retained by iOS; Resume will continue existing tasks" {
+        if item.note == Self.pausedTaskNote {
             return "Resume continues the paused transfer; unavailable parts may restart"
         }
         let unfinished = item.parts.filter { !$0.done }
@@ -575,8 +579,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if !items[i].parts.isEmpty {
             items[i].status = .downloading
             items[i].errorMessage = nil
+            items[i].note = nil
             persist()
-            launchPendingParts(id)
+            resumeSuspendedTasks(for: id)
             return
         }
 
