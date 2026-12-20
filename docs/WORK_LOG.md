@@ -148,3 +148,26 @@ Commits:
 - [ ] XcodeGen / iOS Release build.
 - [ ] Owner iPhone test: direct-link Pause → Resume, 416/stale-range fallback, and multipart final-file integrity.
 - No GitHub Actions workflow was run. These changes remain source-only and require the combined device-test gate approved by the owner.
+
+## 2026-12-20 — Batch 005: Startup recovery and artifact integrity
+
+### Source audit findings
+- A persisted part marked done was previously trusted if its path existed; a truncated or replaced file could survive startup until merge, and same-size corruption would remain undetectable by size alone.
+- A process interruption between URLSession's temporary-file callback and the main-thread part commit could leave an untracked `.dl` file in the part directory.
+- A process interruption during merge could leave `merged.tmp`; it is safe to rebuild from verified part files.
+- Process-local WKDownload cannot resume after relaunch, so its dedicated temporary download root may contain abandoned partial files.
+- UUID part directories with no corresponding retryable normal-download row are orphaned and can be removed.
+
+### Changes pushed to fix/webkit-download-resume
+- [x] On recovery, verify every persisted completed part exists and matches both its recorded byte count and its planned expected length when known.
+- [x] Reset invalid completed-part metadata and remove the bad part/resume files so the scheduler fetches that part again.
+- [x] Remove orphaned UUID part directories, uncommitted `.dl` files, and interrupted `merged.tmp` files while preserving retryable part files and valid resume data.
+- [x] Clear the dedicated `EyeLoaderWeb` temporary root on process relaunch because the originating process-local WKDownload cannot be resumed.
+- [x] Update project status, feature inventory, checklist, and roadmap.
+
+### Verification
+- [x] Isolated Swift harness passed matching, truncated, replaced, missing, and unknown-length completed-part size cases.
+- [ ] Full-project Swift parse against the exact branch head.
+- [ ] XcodeGen / iOS Release build.
+- [ ] Device verification of pause/relaunch, orphan cleanup, and completed-part recovery.
+- No GitHub Actions workflow was run. All latest changes remain source-only.
