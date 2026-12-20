@@ -21,7 +21,32 @@ private enum DisplayName {
     }
 }
 
-/// Downloads tab of the Library sheet: add-link field, progress rows, offline file list, multi-select (bulk share / delete).
+/// Tint of a file-type tile (presentation only).
+private enum FileTint {
+    static func color(for fileName: String) -> Color {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        switch ext {
+        case "mp4", "mkv", "mov", "webm", "avi", "m4v", "ts", "mpg", "mpeg", "3gp":
+            return Theme.accent
+        case "mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma":
+            return Color(red: 0.93, green: 0.30, blue: 0.55)
+        case "zip", "rar", "7z", "tar", "gz":
+            return Color.orange
+        case "jpg", "jpeg", "png", "gif", "webp", "heic":
+            return Color.green
+        case "pdf", "doc", "docx", "txt", "epub", "xls", "xlsx", "ppt", "pptx":
+            return Color.blue
+        case "ipa", "apk", "deb", "dmg":
+            return Color.teal
+        default:
+            return Color.gray
+        }
+    }
+}
+
+/// Downloads tab of the Library sheet: add-link field, grouped progress rows (In progress / Failed / Completed),
+/// swipe actions, multi-select (bulk share / delete). Presentation only: every action goes through the unchanged
+/// `DownloadManager` API.
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
 
@@ -32,11 +57,28 @@ struct DownloadsListView: View {
     @State private var selected = Set<UUID>()
     @State private var confirmDelete = false
 
+    private var activeItems: [DownloadItem] {
+        downloads.items.filter {
+            $0.status == .queued || $0.status == .probing || $0.status == .downloading
+                || $0.status == .paused || $0.status == .merging
+        }
+    }
+
+    private var failedItems: [DownloadItem] {
+        downloads.items.filter { $0.status == .failed }
+    }
+
+    private var completedItems: [DownloadItem] {
+        downloads.items.filter { $0.status == .completed }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             addRow
             if downloads.items.isEmpty {
-                emptyState
+                NovaEmptyState(icon: "arrow.down.circle",
+                               title: "No downloads yet",
+                               message: "Open a file link in the browser or paste one above.")
             } else {
                 selectHeader
                 list
@@ -69,63 +111,65 @@ struct DownloadsListView: View {
 
     private var addRow: some View {
         HStack(spacing: 10) {
-            TextField("Paste a direct file link", text: $linkText)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .submitLabel(.go)
-                .onSubmit { addLink() }
-                .font(.system(size: 15))
-                .foregroundColor(Theme.textPrimary)
-                .tint(Theme.accent)
-                .padding(.horizontal, 14)
-                .frame(height: 42)
-                .background(Capsule().fill(Theme.surface))
-                .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+            HStack(spacing: 8) {
+                Image(systemName: "link")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                TextField("Paste a direct file link", text: $linkText)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .submitLabel(.go)
+                    .onSubmit { addLink() }
+                    .font(.system(size: 15))
+                    .foregroundColor(Theme.textPrimary)
+                    .tint(Theme.accent)
+                if linkText.isEmpty {
+                    Button {
+                        if let pasted = UIPasteboard.general.string { linkText = pasted }
+                    } label: {
+                        Image(systemName: "doc.on.clipboard")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundColor(Theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Paste")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .novaSurface(Capsule())
 
             Button(action: addLink) {
                 Image(systemName: "arrow.down.circle.fill")
-                    .font(.system(size: 32))
-                    .foregroundColor(Theme.accent)
+                    .font(.system(size: 34))
+                    .foregroundStyle(Theme.accentGradient)
+                    .frame(width: 44, height: 44)
             }
             .buttonStyle(.borderless)
             .disabled(linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .opacity(linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
             .accessibilityLabel("Download link")
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Image(systemName: "arrow.down.circle")
-                .font(.system(size: 40, weight: .light))
-                .foregroundColor(Theme.textSecondary)
-            Text("No downloads yet.\nOpen a file link in the browser or paste one above.")
-                .font(.system(size: 15))
-                .multilineTextAlignment(.center)
-                .foregroundColor(Theme.textSecondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    /// "N items" + Select, or "N selected" + Select All / Done.
+    /// "2 active \u{2022} 5 completed" + Select, or "N selected" + Select All / Done.
     private var selectHeader: some View {
         HStack(spacing: 14) {
-            Text(selecting ? "\(selected.count) selected" : (downloads.items.count == 1 ? "1 item" : "\(downloads.items.count) items"))
-                .font(.system(size: 13, weight: .semibold))
+            Text(selecting ? "\(selected.count) selected" : summaryText)
+                .font(Theme.Typo.captionStrong)
                 .foregroundColor(Theme.textSecondary)
             Spacer()
             if selecting {
                 Button(allSelected ? "Select None" : "Select All") { toggleAll() }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
                 Button("Done") { endSelecting() }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
             } else {
                 Button("Select") { selecting = true }
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
             }
         }
         .tint(Theme.accent)
@@ -133,29 +177,74 @@ struct DownloadsListView: View {
         .padding(.bottom, 4)
     }
 
+    private var summaryText: String {
+        var parts: [String] = []
+        if !activeItems.isEmpty { parts.append("\(activeItems.count) in progress") }
+        if !failedItems.isEmpty { parts.append("\(failedItems.count) failed") }
+        if !completedItems.isEmpty { parts.append("\(completedItems.count) completed") }
+        return parts.joined(separator: " \u{2022} ")
+    }
+
     private var list: some View {
         List {
-            ForEach(downloads.items) { item in
-                DownloadRow(
-                    item: item,
-                    selecting: selecting,
-                    isSelected: selected.contains(item.id),
-                    onToggle: { toggle(item.id) },
-                    onBeginSelect: {
-                        selecting = true
-                        selected.insert(item.id)
-                    },
-                    onOpen: { url in openFile(url) }
-                )
-                .listRowBackground(Theme.surface)
-            }
-            .onDelete { offsets in
-                let ids = offsets.map { downloads.items[$0].id }
-                for id in ids { downloads.remove(id, deleteFile: false) }
-            }
+            section("In progress", items: activeItems)
+            section("Failed", items: failedItems)
+            section("Completed", items: completedItems)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, items: [DownloadItem]) -> some View {
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { item in
+                    DownloadRow(
+                        item: item,
+                        selecting: selecting,
+                        isSelected: selected.contains(item.id),
+                        onToggle: { toggle(item.id) },
+                        onBeginSelect: {
+                            selecting = true
+                            selected.insert(item.id)
+                        },
+                        onOpen: { url in openFile(url) }
+                    )
+                    .novaRows()
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            downloads.remove(item.id, deleteFile: false)
+                        } label: {
+                            Label("Remove", systemImage: "minus.circle")
+                        }
+                    }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                        if item.status.canPause {
+                            Button {
+                                downloads.pause(item.id)
+                            } label: {
+                                Label("Pause", systemImage: "pause.fill")
+                            }
+                            .tint(Theme.warning)
+                        } else if item.status.canResume && !item.isHLS {
+                            Button {
+                                downloads.resume(item.id)
+                            } label: {
+                                Label(item.status == .failed ? "Retry" : "Resume",
+                                      systemImage: item.status == .failed ? "arrow.clockwise" : "play.fill")
+                            }
+                            .tint(Theme.accent)
+                        }
+                    }
+                }
+            } header: {
+                Text(title)
+                    .font(Theme.Typo.captionStrong)
+                    .foregroundColor(Theme.textSecondary)
+                    .textCase(nil)
+            }
+        }
     }
 
     /// Bottom action bar (thumb zone): Share files of the selection, Delete the selection.
@@ -175,7 +264,7 @@ struct DownloadsListView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundColor(selected.isEmpty ? Theme.textSecondary.opacity(0.5) : Color.red)
+                    .foregroundColor(selected.isEmpty ? Theme.textSecondary.opacity(0.5) : Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -184,8 +273,8 @@ struct DownloadsListView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1))
+        .novaGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .novaShadow(.floating)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -268,6 +357,34 @@ struct DownloadsListView: View {
     }
 }
 
+// MARK: - Progress bar
+
+/// Slim capsule progress with the accent gradient (grey while paused).
+private struct NovaProgressBar: View {
+    let fraction: Double
+    let paused: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.fill)
+                fill.frame(width: max(6, geo.size.width * CGFloat(min(max(fraction, 0), 1))))
+            }
+        }
+        .frame(height: 6)
+        .animation(Motion.standard, value: fraction)
+    }
+
+    @ViewBuilder
+    private var fill: some View {
+        if paused {
+            Capsule().fill(Theme.textSecondary.opacity(0.55))
+        } else {
+            Capsule().fill(Theme.accentGradient)
+        }
+    }
+}
+
 // MARK: - Row
 
 private struct DownloadRow: View {
@@ -322,7 +439,11 @@ private struct DownloadRow: View {
     }
 
     private var statusColor: Color {
-        item.status == .failed ? Color.red : Theme.textSecondary
+        item.status == .failed ? Theme.danger : Theme.textSecondary
+    }
+
+    private var showsProgress: Bool {
+        item.status == .downloading || item.status == .paused || item.status == .merging
     }
 
     var body: some View {
@@ -334,23 +455,18 @@ private struct DownloadRow: View {
                     .transition(.opacity)
             }
 
-            Image(systemName: DownloadFormat.icon(for: item.fileName))
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(Theme.accent)
-                .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.background))
+            fileTile
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 5) {
                 Text(DisplayName.clean(item.fileName))
-                    .font(.system(size: 15, weight: .medium))
+                    .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
 
-                if item.status == .downloading || item.status == .paused || item.status == .merging {
+                if showsProgress {
                     if let fraction = downloads.fraction(item) {
-                        ProgressView(value: fraction)
-                            .tint(Theme.accent)
+                        NovaProgressBar(fraction: fraction, paused: item.status == .paused)
                     } else if item.status == .downloading {
                         ProgressView()
                             .progressViewStyle(.linear)
@@ -359,13 +475,13 @@ private struct DownloadRow: View {
                 }
 
                 Text(statusText)
-                    .font(.system(size: 12))
+                    .font(Theme.Typo.caption)
                     .foregroundColor(statusColor)
                     .lineLimit(3)
 
                 if let hint = hintText {
                     Text(hint)
-                        .font(.system(size: 11))
+                        .font(Theme.Typo.micro)
                         .foregroundColor(Theme.textSecondary)
                         .lineLimit(2)
                 }
@@ -389,25 +505,42 @@ private struct DownloadRow: View {
         .contextMenu { menu }
     }
 
+    /// File-type icon on a tinted tile.
+    private var fileTile: some View {
+        let tint = FileTint.color(for: item.fileName)
+        return Image(systemName: DownloadFormat.icon(for: item.fileName))
+            .font(.system(size: 19, weight: .semibold))
+            .foregroundColor(tint)
+            .frame(width: 42, height: 42)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.14)))
+    }
+
     @ViewBuilder
     private var actionButton: some View {
         if item.status.canPause {
-            circleButton("pause.circle.fill") { downloads.pause(item.id) }
+            circleButton("pause.circle.fill", label: "Pause") { downloads.pause(item.id) }
         } else if item.status.canResume && !item.isHLS {
             // HLS rows have no Retry: the video list on the page has to start them again.
-            circleButton(item.status == .failed ? "arrow.clockwise.circle.fill" : "play.circle.fill") {
+            circleButton(item.status == .failed ? "arrow.clockwise.circle.fill" : "play.circle.fill",
+                         label: item.status == .failed ? "Retry" : "Resume") {
                 downloads.resume(item.id)
             }
         }
     }
 
-    private func circleButton(_ icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    private func circleButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
             Image(systemName: icon)
                 .font(.system(size: 28))
                 .foregroundColor(Theme.accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+        .accessibilityLabel(label)
     }
 
     @ViewBuilder
