@@ -80,10 +80,10 @@ struct TabSwitcherView: View {
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .bottom)
         .animation(Motion.standard, value: browser.tabs.map { $0.id })
         .animation(Motion.standard, value: browser.groups)
-        .onDrop(of: ["public.text"]) { _ in
+        .onDrop(of: ["public.text"], isTargeted: nil, perform: { _ in
             resetReorderState()
             return true
-        }
+        })
     }
 
     var body: some View {
