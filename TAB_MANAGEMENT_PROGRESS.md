@@ -239,9 +239,18 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 - Refactored the view into separate `ungroupedSection`, `groupSections`, `groupSection(_:)`, and `tabSections(minHeight:)` helpers to reduce the compiler's expression complexity.
 - A further clean build is required. Run #39 did not package or upload an IPA.
 
+## Batch 008 follow-up — Third compile attempt
+
+- Owner-triggered workflow run #40 used the updated `feat/advanced-tab-management` branch; XcodeGen project generation succeeded.
+- Swift compilation passed the earlier publisher/type-check/initializer issues but failed at `TabSwitcherView.swift:83:38`: the parent container's `.onDrop(of:)` trailing-closure call was resolved to the `DropDelegate` overload, which does not accept a closure.
+- Corrected the call to use the explicit `isTargeted: nil, perform:` overload while preserving its reset-on-drop behavior. Per-card `.onDrop(of:delegate:)` remains unchanged because it intentionally uses `TabCardDropDelegate`.
+- The fix is committed on the feature branch. Run #40 did not produce an IPA; packaging and release steps were skipped.
+- Swift concurrency diagnostics in HLSDownloader, MediaPlayerView, and UserScripts remain warnings in this run, not the reported build-stopping error. They need a separate Swift-concurrency review before any future Swift 6 language-mode migration; they were not mixed into this narrow API-overload fix.
+- A new full build is required to validate the correction. No real-device validation has occurred.
+
 ## Current next task
 
-Re-run the owner-approved workflow on `feat/advanced-tab-management` to verify the decomposed SwiftUI view compiles, then complete real-device verification only after a successful IPA build.
+Run one clean owner-triggered GitHub Actions build on `feat/advanced-tab-management` after the Run #40 fix. If compilation succeeds, inspect the IPA artifact and then proceed to the documented real-device checklist; do not call the feature complete before device verification.
 
 ## Known validation boundaries
 
