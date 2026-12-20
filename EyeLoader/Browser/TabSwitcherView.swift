@@ -9,6 +9,11 @@ struct TabSwitcherView: View {
 
     @State private var draggedTabID: UUID?
     @State private var dropTargetTabID: UUID?
+    @State private var showGroupEditor = false
+    @State private var editingGroupID: UUID?
+    @State private var groupNameDraft = ""
+    @State private var groupPendingDeletion: UUID?
+    @State private var showDeleteGroupConfirmation = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -19,32 +24,41 @@ struct TabSwitcherView: View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(browser.tabs) { tab in
-                            TabCard(
-                                tab: tab,
-                                isActive: tab.id == browser.activeTabID,
-                                draggedTabID: $draggedTabID,
-                                dropTargetTabID: $dropTargetTabID,
-                                onSelect: {
-                                    browser.select(tab)
-                                    dismiss()
-                                },
-                                onClose: { browser.closeTab(tab) }
-                            )
-                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    VStack(alignment: .leading, spacing: 20) {
+                        let ungrouped = browser.tabs.filter { $0.groupID == nil }
+                        if !ungrouped.isEmpty {
+                            sectionHeading("Ungrouped", count: ungrouped.count)
+                            tabGrid(ungrouped)
                         }
-                    }
-                    .onDrop(of: ["public.text"]) { _ in
-                        resetReorderState()
-                        return true
+
+                        ForEach(browser.groups.sorted { $0.sortOrder < $1.sortOrder }) { group in
+                            let groupTabs = browser.tabs.filter { $0.groupID == group.id }
+                            VStack(alignment: .leading, spacing: 10) {
+                                groupHeader(group, count: groupTabs.count)
+                                if !group.isCollapsed {
+                                    if groupTabs.isEmpty {
+                                        Text("No tabs in this group")
+                                            .font(.system(size: 13))
+                                            .foregroundColor(Theme.textSecondary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.vertical, 12)
+                                    } else {
+                                        tabGrid(groupTabs)
+                                    }
+                                }
+                            }
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
                     .padding(.bottom, 12)
-                    // Few tabs: the grid is pinned to the bottom (thumb side). Many tabs: it scrolls normally.
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
                     .animation(Motion.standard, value: browser.tabs.map { $0.id })
+                    .animation(Motion.standard, value: browser.groups)
+                    .onDrop(of: ["public.text"]) { _ in
+                        resetReorderState()
+                        return true
+                    }
                 }
                 .onAppear {
                     DispatchQueue.main.async { scrollToActive(proxy) }
@@ -53,6 +67,45 @@ struct TabSwitcherView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .sheet(isPresented: $showGroupEditor) {
+            NavigationStack {
+                Form {
+                    TextField("Group name", text: $groupNameDraft)
+                        .textInputAutocapitalization(.words)
+                }
+                .navigationTitle(editingGroupID == nil ? "New Tab Group" : "Rename Group")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showGroupEditor = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            if let id = editingGroupID {
+                                browser.renameGroup(id, to: groupNameDraft)
+                            } else {
+                                browser.createGroup(name: groupNameDraft)
+                            }
+                            showGroupEditor = false
+                        }
+                        .disabled(groupNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.height(220)])
+        }
+        .confirmationDialog(
+            "Delete this tab group?",
+            isPresented: $showDeleteGroupConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Group", role: .destructive) {
+                if let id = groupPendingDeletion { browser.deleteGroup(id) }
+                groupPendingDeletion = nil
+            }
+            Button("Cancel", role: .cancel) { groupPendingDeletion = nil }
+        } message: {
+            Text("Its tabs will stay open and move to Ungrouped.")
+        }
         .onChange(of: scenePhase) { phase in
             if phase != .active { resetReorderState() }
         }
@@ -65,8 +118,104 @@ struct TabSwitcherView: View {
     }
 
     private func scrollToActive(_ proxy: ScrollViewProxy) {
-        let target = browser.tabs.last(where: { $0.id == browser.activeTabID })?.id ?? browser.tabs.last?.id
-        if let target { proxy.scrollTo(target, anchor: .center) }
+        if let active = browser.activeTabID {
+            proxy.scrollTo(active, anchor: .center)
+        }
+    }
+
+    private func sectionHeading(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Theme.textPrimary)
+            Spacer()
+            Text("\(count)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(Theme.textSecondary)
+        }
+    }
+
+    private func tabGrid(_ tabs: [BrowserTab]) -> some View {
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(tabs) { tab in
+                TabCard(
+                    tab: tab,
+                    isActive: tab.id == browser.activeTabID,
+                    draggedTabID: $draggedTabID,
+                    dropTargetTabID: $dropTargetTabID,
+                    onSelect: {
+                        browser.select(tab)
+                        dismiss()
+                    },
+                    onClose: { browser.closeTab(tab) }
+                )
+                .id(tab.id)
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+    }
+
+    private func groupHeader(_ group: TabGroup, count: Int) -> some View {
+        let orderedGroups = browser.groups.sorted { $0.sortOrder < $1.sortOrder }
+        let index = orderedGroups.firstIndex(where: { $0.id == group.id }) ?? 0
+
+        return HStack(spacing: 10) {
+            Button {
+                browser.toggleGroupCollapsed(group.id)
+            } label: {
+                Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 24, height: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(group.isCollapsed ? "Expand \(group.name)" : "Collapse \(group.name)")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(group.name)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(Theme.textPrimary)
+                Text(count == 1 ? "1 tab" : "\(count) tabs")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.textSecondary)
+            }
+
+            Spacer()
+
+            Menu {
+                Button("Rename Group") {
+                    editingGroupID = group.id
+                    groupNameDraft = group.name
+                    showGroupEditor = true
+                }
+
+                Button("Move Group Up") {
+                    browser.reorderGroup(group.id, to: index - 1)
+                }
+                .disabled(index == 0)
+
+                Button("Move Group Down") {
+                    browser.reorderGroup(group.id, to: index + 1)
+                }
+                .disabled(index == orderedGroups.count - 1)
+
+                Divider()
+
+                Button(role: .destructive) {
+                    groupPendingDeletion = group.id
+                    showDeleteGroupConfirmation = true
+                } label: {
+                    Label("Delete Group", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     /// Floating bottom bar: menu (left), tab count (middle), new tab + Done (right). All 44 pt tap targets.
@@ -87,6 +236,14 @@ struct TabSwitcherView: View {
                     Label("Undo Close Tab", systemImage: "arrow.uturn.backward")
                 }
                 .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                Button {
+                    editingGroupID = nil
+                    groupNameDraft = ""
+                    showGroupEditor = true
+                } label: {
+                    Label("Create Tab Group", systemImage: "folder.badge.plus")
+                }
 
                 Menu {
                     ForEach(browser.recentlyClosedTabs) { item in
@@ -255,6 +412,27 @@ private struct TabCard: View {
                 dropTargetTabID: $dropTargetTabID
             )
         )
+        .contextMenu {
+            Menu {
+                Button {
+                    browser.moveTab(tab.id, toGroup: nil)
+                } label: {
+                    Label("Ungrouped", systemImage: "tray")
+                }
+                .disabled(tab.groupID == nil)
+
+                ForEach(browser.groups.sorted { $0.sortOrder < $1.sortOrder }) { group in
+                    Button {
+                        browser.moveTab(tab.id, toGroup: group.id)
+                    } label: {
+                        Label(group.name, systemImage: "folder")
+                    }
+                    .disabled(tab.groupID == group.id)
+                }
+            } label: {
+                Label("Move to Group", systemImage: "folder")
+            }
+        }
         .accessibilityAction(named: Text("Move to Beginning")) {
             browser.reorderTab(tab.id, to: 0)
         }
@@ -298,14 +476,17 @@ private struct TabCardDropDelegate: DropDelegate {
 
     func validateDrop(info: DropInfo) -> Bool {
         guard let draggedTabID = draggedTabID else { return false }
-        return draggedTabID != targetTabID
-            && browser.tabs.contains(where: { $0.id == draggedTabID })
-            && browser.tabs.contains(where: { $0.id == targetTabID })
+        guard let sourceTab = browser.tabs.first(where: { $0.id == draggedTabID }),
+              let targetTab = browser.tabs.first(where: { $0.id == targetTabID }) else { return false }
+        return draggedTabID != targetTabID && sourceTab.groupID == targetTab.groupID
     }
 
     func dropEntered(info: DropInfo) {
         guard let draggedID = draggedTabID,
               draggedID != targetTabID,
+              let sourceTab = browser.tabs.first(where: { $0.id == draggedID }),
+              let targetTab = browser.tabs.first(where: { $0.id == targetTabID }),
+              sourceTab.groupID == targetTab.groupID,
               let source = browser.tabs.firstIndex(where: { $0.id == draggedID }),
               let target = browser.tabs.firstIndex(where: { $0.id == targetTabID }) else { return }
 
