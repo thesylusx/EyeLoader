@@ -751,7 +751,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     private func startPart(_ item: DownloadItem, _ part: DownloadPart) {
         // Each task gets a unique identity. A cancelled task's late callback must never
         // clear the live marker belonging to its replacement for the same part.
-        let key = "\(item.id.uuidString)#\(part.index)#\(UUID().uuidString)"
+        let partPrefix = "\(item.id.uuidString)#\(part.index)"
+        guard !live.contains(where: { $0 == partPrefix || $0.hasPrefix(partPrefix + "#") }) else { return }
+        let key = partPrefix + "#" + UUID().uuidString
 
         let task: URLSessionDownloadTask
         let resume = Self.resumeURL(item.id, part.index)
