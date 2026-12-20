@@ -44,6 +44,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     @Published private(set) var title: String = "New Tab"
     @Published private(set) var url: URL?
+    /// Persistent tab-group membership; nil means Ungrouped.
+    @Published var groupID: UUID?
     @Published private(set) var isLoading = false
     @Published private(set) var progress: Double = 0
     @Published private(set) var canGoBack = false
