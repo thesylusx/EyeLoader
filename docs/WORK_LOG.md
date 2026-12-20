@@ -189,3 +189,29 @@ Commits:
 - [ ] Full-project Swift parse, XcodeGen / iOS Release build, and real-device validation remain outstanding.
 - [ ] Continue targeted audit of cancellation/fallback race behavior and exact URLSession task lifecycle before the combined IPA test gate.
 - Workflow was not run; PR was not marked Ready and was not merged.
+
+
+## 2026-12-20 — Batch 006: URLSession task identity and late-callback isolation
+
+### Audit finding
+- Download tasks were identified only by `downloadUUID#partIndex`. During retry or a multipart-to-single-stream fallback, an old task can still deliver a delegate callback after its replacement has started for the same part.
+- Because both tasks shared the same key, a late callback from the old task could remove the replacement's live/progress marker. This could make the scheduler start duplicate work or misreport progress.
+- The old fallback path also depended on callback ordering to clear a part's live marker before replacement work could proceed.
+
+### Changes pushed to `fix/webkit-download-resume`
+- [x] Give every URLSession part task a unique task identity: download UUID + part index + per-task UUID.
+- [x] Keep parsing backward compatible with already-running tasks using the previous two-component task description.
+- [x] Prevent a new task from starting when any live task already exists for that same part.
+- [x] During Resume, match retained URLSession tasks by part index, resume existing tasks, and create only genuinely missing part tasks.
+- [x] Aggregate progress across unique task identities belonging to the same part.
+- [x] Late callbacks now remove only their own task identity, not a replacement task's marker.
+
+### Verification
+- [x] Isolated Swift harness passed unique identity generation, legacy task-key parsing, same-part replacement isolation, and progress aggregation.
+- [x] Isolated harness passed `swiftc -frontend -parse`.
+- [ ] Full-project Swift parse against the exact branch head.
+- [ ] XcodeGen / iOS Release build and owner iPhone verification.
+- No GitHub Actions workflow was run; no PR merge or Ready-for-review transition was made.
+
+### Remaining boundary
+- This is a source-level race hardening, not proof of correct behavior on iOS. Background URLSession callback ordering, task restoration, and transfer continuity still require the combined device-test gate.
