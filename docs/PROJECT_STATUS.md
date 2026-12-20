@@ -9,7 +9,7 @@ Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: 
 - Link long-press menu: Open in New Tab, Download Link, Copy Link, Download Image (`LinkMenu.swift`)
 - Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset (`SiteSettings.swift`, `SiteSettingsSheet.swift`)
 
-## Done in code, NOT built / device-tested yet (one combined build pending)
+## Built in the owner's installed IPA; individual device tests still pending
 - Tab gestures: address bar (not typing) swipe right-to-left = previous tab, left-to-right = new tab; long-press on the address text = Copy Link / Share / Paste & Go; long-press on the tab-count button = new tab. Files: `Browser/TabGestures.swift`, `AddressBar.swift`, `BrowserBottomBar.swift`. Swipe needs > 60 pt, mostly horizontal; on the first tab right-to-left does nothing.
 - Page tools (110dc14): menu tiles "PDF" (whole page, one continuous PDF page) and "Screenshot" (visible area, PNG). New `Browser/PageTools.swift`; tiles in `BrowserMenuSheet.swift`. Output goes through `DownloadManager.webBegin / webNamed / webFinished` (Downloads list + Files app), name = "<page title> yyyyMMdd-HHmmss.pdf|png". Limits: screenshot = visible part only; video / DRM areas can be black.
 - Start page search suggestions (ea8a059): typing in the start page search bar lists matching bookmarks + history under it (same `AddressSuggestionEngine` as the address bar, up to 6; tap = open, arrow = copy into field). Only `Browser/StartPageView.swift` changed; local data only, no network.
@@ -35,13 +35,16 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Auto-resume works only while the app process is alive (foreground or short background time); the background URLSession itself keeps waiting for the network on its own.
 
 ## Current owner-confirmed device result
-- Installed build: NovaSurf `0.3.3 (36)`.
-- FAIL: page-triggered 900.36 MB `.m4v` from Bunkr interrupted by Airplane Mode. WebKit reported `The network connection was lost`; Retry restarted from the beginning.
-- This is the critical Phase 1 defect. The source fix is pushed to `fix/webkit-download-resume`; CI build and device verification are pending.
+- Owner reports the feature-branch GitHub Actions IPA workflow completed successfully and the IPA was installed on the iPhone. Exact workflow run, IPA version, and build number were not supplied.
+- PASS: manual Pause → Resume works in the installed build.
+- PARTIAL PASS: Airplane Mode interruption recovery works on some sites, but not others. Treat as server/site-dependent, not a universal pass.
+- NOT TESTED: final file integrity (full-file verification / trusted checksum / complete playback). No conclusion is recorded.
+- Still not reported: repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
 
 ## Current implementation batch
 - WKDownload resume/pause integration: capture WebKit resume data, resume on the originating WKWebView, bounded retained WebViews, cleanup, and explicit fallback. See `WORK_LOG.md`.
-- Swift frontend syntax parsing passed for all Swift source files. This does not replace Xcode build or iPhone tests.
+- Owner-confirmed Pause/Resume works; Airplane Mode recovery is partial. The feature is not claimed to work on every server.
+- Swift frontend syntax parsing passed before the owner-reported successful GitHub Actions build. Device evidence is recorded separately from CI.
 
 ## Exact next step
-Run the manual unsigned IPA workflow for the feature-branch commit, then test: (1) large page download + Airplane Mode interruption + Retry, (2) Pause/Resume, (3) repeated interruption, (4) Remove during pause/resume, (5) app background, (6) app termination/relaunch, (7) final file size/openability and duplicate/temp-file cleanup. Only after Phase 1 device tests pass should the next download-engine audit begin. Full plan: `DEVELOPMENT_ROADMAP.md`.
+Continue Phase 1 with a source audit of the normal URLSession multipart engine: verify exact HTTP 206 / Content-Range boundaries, remote-object validators, part merge integrity, and background recovery. Then add targeted iPhone tests. Do not move to UI polish before the download engine's integrity rules are trustworthy. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
