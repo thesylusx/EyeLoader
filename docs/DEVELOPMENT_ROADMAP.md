@@ -19,8 +19,10 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 - Installed/tested app reported by owner: NovaSurf 0.3.3 (36).
 - Earlier owner test on NovaSurf 0.3.3 (36): page-triggered 900.36 MB .m4v from Bunkr failed to resume after Airplane Mode; Retry restarted from the beginning.
 - Batch 001 fix was built and installed by the owner. Pause/Resume is confirmed working. Airplane Mode recovery is PARTIAL PASS: works on some sites, not others.
-- Final file integrity has not yet been tested by the owner.
+- Owner confirms the final downloaded file works in practical use (functional integrity PASS; no trusted SHA-256 comparison).
 - Batch 002 adds multipart Content-Range validation and If-Range validators; it is pushed but not yet built or device-tested.
+- Latest owner test: TestFile.to page-click download entered the list, but WebKit returned no resume data on Pause. Direct-link Pause showed “Paused • 12.3 MB” and “Restarts from the beginning” in the installed build.
+- Source follow-up now suspends existing background URLSession tasks in place instead of cancelling them for manual resumeData; this code is not yet built or device-tested.
 
 ## Phase 0 — Baseline and project control
 - [x] Confirm repository, bundle ID, deployment target, XcodeGen source, and manual unsigned IPA workflow.
@@ -29,9 +31,9 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 
 ## Phase 1 — Download engine reliability (highest priority)
 Goal: predictable behavior through network changes, retries, and app lifecycle events.
-1. WKDownload: preserve resumeData outside items.json; capture from cancel(completionHandler:) and didFailWithError; resume on the originating WKWebView; bound retained WebViews; clean state on removal/completion.
+1. WKDownload: preserve resumeData outside items.json; capture from cancel(completionHandler:) and didFailWithError; resume on the originating WKWebView; bound retained WebViews; clean state on removal/completion. Some servers may return no resume data; keep the fallback explicit and do not promise universal page-download resume.
 2. Device matrix: large page download + Airplane Mode; Wi-Fi/cellular transition; Pause/Resume; repeated interruptions; Remove; background; terminate/relaunch; nil/invalid resume data; one-time/cookie/POST cases; final size/openability; no duplicate rows or temp leaks.
-3. Normal URLSession audit: verify Accept-Ranges, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, and background relaunch recovery.
+3. Normal URLSession audit: verify Accept-Ranges, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, and background relaunch recovery. Verify in-place Pause/Resume on the 1 GB direct-link case, including task reconciliation after app relaunch.
    - [x] Source hardening: validate exact Content-Range start/end/total for each 206 part.
    - [x] Source hardening: capture strong ETag or Last-Modified and send If-Range when available.
    - [ ] Build and owner-device test the new multipart validation; source code alone is not a pass.
@@ -85,4 +87,4 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
 ## Current batch
-fix/webkit-download-resume — Batch 001 WKDownload resume (owner confirms Pause/Resume; Airplane Mode is partial by site) plus Batch 002 multipart integrity hardening (Content-Range validation, If-Range validators, safe single-stream fallback). Batch 002 is pushed; build and iPhone verification remain pending.
+fix/webkit-download-resume — Batch 001 WKDownload resume; Batch 002 multipart integrity hardening; follow-up in-place background URLSession task suspension for direct-link Pause/Resume. The latest source changes are pushed but not built or device-tested. Build only at a meaningful combined test gate with owner approval.
