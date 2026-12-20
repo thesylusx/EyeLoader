@@ -200,6 +200,11 @@ final class BrowserManager: ObservableObject {
         groups[index].name = cleanName
     }
 
+    func toggleGroupCollapsed(_ groupID: UUID) {
+        guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[index].isCollapsed.toggle()
+    }
+
     func reorderGroup(_ groupID: UUID, to destination: Int) {
         var ordered = groups.sorted { $0.sortOrder < $1.sortOrder }
         guard let source = ordered.firstIndex(where: { $0.id == groupID }),
