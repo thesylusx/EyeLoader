@@ -126,3 +126,25 @@ Commits:
 - [ ] Device test: pause, close/reopen app without force-quit, then Resume; test force-quit separately because iOS may cancel background transfers after a force-quit.
 - [ ] Device test: page-click TestFile.to nil-resume fallback; confirm retry behavior and no orphan temp files.
 - No GitHub Actions workflow was run. Build/device verification remains pending and requires the owner's explicit approval at a combined test milestone.
+
+## 2026-12-20 — Batch 004: Multipart stale-range and validator hardening
+
+### Source audit findings
+- A fresh HTTP 416 response was previously treated as a generic retryable part failure. Repeating the same stale byte range cannot reliably recover when the remote representation has changed or the range is no longer satisfiable.
+- The previous validator comparison only detected a changed ETag / Last-Modified when the response included that header; a missing validator echo was silently accepted even though the probe had supplied a validator.
+- When a range plan fell back but the fallback response did not provide a trustworthy new total size, the previous known size could remain stale and incorrectly reject a complete single-stream response.
+
+### Changes pushed to fix/webkit-download-resume
+- [x] When the probe captured a strong ETag or Last-Modified, require each multipart 206 response to echo the same value. Missing or changed validator triggers safe single-stream fallback.
+- [x] Handle a fresh HTTP 416 by abandoning the split-range plan and starting a new single-stream request.
+- [x] Parse a valid unsatisfied Content-Range (bytes */N) from HTTP 416 and use N as the new expected size.
+- [x] Clear stale expected-size metadata when fallback cannot obtain a trustworthy new total.
+- [x] Keep a resumed 416 separate: discard its stale resume token and retry that part from its original range before considering full fallback.
+- [x] Update master feature inventory, checklist, roadmap, project status, and changelog.
+
+### Verification
+- [x] Isolated Swift harness tested valid 206 ranges, malformed/out-of-bounds ranges, and valid/invalid 416 Content-Range values; all cases passed.
+- [ ] Full-project Swift parse against the exact branch head.
+- [ ] XcodeGen / iOS Release build.
+- [ ] Owner iPhone test: direct-link Pause → Resume, 416/stale-range fallback, and multipart final-file integrity.
+- No GitHub Actions workflow was run. These changes remain source-only and require the combined device-test gate approved by the owner.
