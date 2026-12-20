@@ -833,7 +833,11 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         if replaceExpectedSize {
-            items[i].totalBytes = (expectedSize ?? -1) > 0 ? expectedSize! : -1
+            if let expectedSize, expectedSize > 0 {
+                items[i].totalBytes = expectedSize
+            } else {
+                items[i].totalBytes = -1
+            }
         } else if let expectedSize, expectedSize > 0 {
             items[i].totalBytes = expectedSize
         }
