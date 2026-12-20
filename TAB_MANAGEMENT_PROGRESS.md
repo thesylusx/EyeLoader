@@ -231,9 +231,17 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 - IPA packaging, artifact upload, and GitHub Release steps were skipped because compilation failed.
 - No PR merge or Ready-for-review change was made.
 
+## Batch 008 follow-up — Second compile attempt
+
+- Owner-triggered workflow run #39 used the updated branch after the first three targeted fixes.
+- XcodeGen generation succeeded. Swift compilation passed the earlier BrowserManager publisher mismatch and TabCard argument-order errors.
+- One remaining SwiftUI type-check timeout was reported in `TabSwitcherView.swift:50`, on the nested tab-section view expression.
+- Refactored the view into separate `ungroupedSection`, `groupSections`, `groupSection(_:)`, and `tabSections(minHeight:)` helpers to reduce the compiler's expression complexity.
+- A further clean build is required. Run #39 did not package or upload an IPA.
+
 ## Current next task
 
-Re-run the owner-approved workflow on `feat/advanced-tab-management` to verify the three compile fixes, then complete real-device verification only after a successful IPA build.
+Re-run the owner-approved workflow on `feat/advanced-tab-management` to verify the decomposed SwiftUI view compiles, then complete real-device verification only after a successful IPA build.
 
 ## Known validation boundaries
 
