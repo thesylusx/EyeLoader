@@ -570,6 +570,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             } else if r.statusCode == 200, plain, r.expectedContentLength > 0 {
                 size = r.expectedContentLength
             }
+            items[i].rangeValidator = nil
+            items[i].rangeValidatorHeader = nil
+            if let etag = r.value(forHTTPHeaderField: "ETag"), !etag.lowercased().hasPrefix("w/") {
+                items[i].rangeValidator = etag
+                items[i].rangeValidatorHeader = "ETag"
+            } else if let lastModified = r.value(forHTTPHeaderField: "Last-Modified") {
+                items[i].rangeValidator = lastModified
+                items[i].rangeValidatorHeader = "Last-Modified"
+            }
             if let mime = r.mimeType { items[i].mimeType = mime }
             if !items[i].nameFromServer, let suggested = r.suggestedFilename,
                !suggested.isEmpty, suggested != "Unknown" {
@@ -668,7 +677,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         } else {
             try? FileManager.default.removeItem(at: resume)
             let range: String? = item.ranged ? "bytes=\(part.start)-\(part.end)" : nil
-            let request = makeRequest(url: item.url, headers: item.headers, range: range, timeout: 60)
+            var request = makeRequest(url: item.url, headers: item.headers, range: range, timeout: 60)
+            if item.ranged, let validator = item.rangeValidator {
+                request.setValue(validator, forHTTPHeaderField: "If-Range")
+            }
             task = session.downloadTask(with: request)
         }
         task.taskDescription = key
@@ -893,7 +905,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard let key = downloadTask.taskDescription, let parsed = Self.parseKey(key) else { return }
         let id = parsed.0
         let idx = parsed.1
-        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        let response = downloadTask.response as? HTTPURLResponse
 
         let fm = FileManager.default
         let dir = Self.partsDir(id)
@@ -909,7 +921,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             size = -1
         }
         DispatchQueue.main.async {
-            self.partFinished(key: key, id: id, idx: idx, status: status, size: size, temp: temp)
+            self.partFinished(key: key, id: id, idx: idx, response: response, size: size, temp: temp)
         }
     }
 
@@ -965,7 +977,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         received[id] = total
     }
 
-    private func partFinished(key: String, id: UUID, idx: Int, status: Int, size: Int64, temp: URL) {
+    private func partFinished(key: String, id: UUID, idx: Int, response: HTTPURLResponse?, size: Int64, temp: URL) {
+        let status = response?.statusCode ?? 0
         let fm = FileManager.default
         live.remove(key)
         liveBytes[key] = nil
@@ -984,6 +997,41 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             // Duplicate delivery of a part we already have.
             try? fm.removeItem(at: temp)
             return
+        }
+
+        // A 206 response must describe the exact requested part. A matching byte count alone
+        // is insufficient: a wrong range can produce a same-sized but corrupted merged file.
+        if items[i].ranged && status == 206 {
+            let expectedPart = items[i].parts[p]
+            let parsedRange = response.flatMap(Self.parseContentRange)
+            let validatorMismatch: Bool
+            if let header = items[i].rangeValidatorHeader,
+               let expected = items[i].rangeValidator,
+               let actual = response?.value(forHTTPHeaderField: header) {
+                validatorMismatch = actual != expected
+            } else {
+                validatorMismatch = false
+            }
+            let rangeMatches: Bool
+            if let actual = parsedRange {
+                let startMatches = wasResumed
+                    ? actual.start >= expectedPart.start && actual.start <= expectedPart.end
+                    : actual.start == expectedPart.start
+                rangeMatches = startMatches
+                    && actual.end == expectedPart.end
+                    && actual.total == items[i].totalBytes
+            } else {
+                rangeMatches = false
+            }
+            if !rangeMatches || validatorMismatch {
+                try? fm.removeItem(at: temp)
+                if wasResumed {
+                    restartWithoutResume(id, idx)
+                } else {
+                    fallBackToSingleStream(id)
+                }
+                return
+            }
         }
 
         // Range ignored by the server: no split download possible.
@@ -1065,6 +1113,23 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     // MARK: Helpers
+
+    /// Parses a concrete byte Content-Range such as "bytes 0-1048575/9000000".
+    private static func parseContentRange(_ response: HTTPURLResponse) -> (start: Int64, end: Int64, total: Int64)? {
+        guard let raw = response.value(forHTTPHeaderField: "Content-Range")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              raw.lowercased().hasPrefix("bytes ") else { return nil }
+        let value = String(raw.dropFirst(6))
+        let halves = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        guard halves.count == 2,
+              let total = Int64(halves[1]), total > 0 else { return nil }
+        let bounds = halves[0].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        guard bounds.count == 2,
+              let start = Int64(bounds[0]),
+              let end = Int64(bounds[1]),
+              start >= 0, end >= start, end < total else { return nil }
+        return (start, end, total)
+    }
 
     private static func parseKey(_ key: String) -> (UUID, Int)? {
         let comps = key.split(separator: "#")
