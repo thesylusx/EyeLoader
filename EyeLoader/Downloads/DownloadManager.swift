@@ -838,10 +838,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     private func cancelTasks(for id: UUID) {
         let prefix = id.uuidString + "#"
+        // Capture the exact task identities before the asynchronous URLSession snapshot.
+        // A fallback/retry can create a replacement task while getAllTasks is pending;
+        // matching only the download UUID would then cancel that new task as well.
+        let identitiesToCancel = Set(live.filter { $0.hasPrefix(prefix) })
+        guard !identitiesToCancel.isEmpty else { return }
         session.getAllTasks { tasks in
             for task in tasks {
                 guard let description = task.taskDescription,
-                      description.hasPrefix(prefix) else { continue }
+                      identitiesToCancel.contains(description) else { continue }
                 task.cancel()
             }
         }
