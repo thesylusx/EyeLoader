@@ -214,7 +214,6 @@ final class BrowserManager: ObservableObject {
         let wasActive = tab.id == activeTabID
         let parentID = tab.parentID
         rememberClosedTab(tab)
-        let parentID = tab.parentID
         if !tab.handedOffDownload {
             tab.webView.stopLoading()
         }
