@@ -562,17 +562,44 @@ struct MediaPlayerView: View {
 
     // MARK: Pieces
 
+    /// Audio-only: soft accent glow, a glass disc with the waveform, title and play state.
     private var audioArtwork: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "waveform")
-                .font(.system(size: 64, weight: .light))
-                .foregroundColor(Theme.accent)
-            Text(displayTitle)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.white.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
+        ZStack {
+            RadialGradient(colors: [Theme.accent.opacity(0.35), Color.black],
+                           center: .center, startRadius: 20, endRadius: 420)
+                .ignoresSafeArea()
+
+            VStack(spacing: 26) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.accentGradient)
+                        .opacity(0.22)
+                        .frame(width: 196, height: 196)
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .frame(width: 196, height: 196)
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .frame(width: 142, height: 142)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 54, weight: .light))
+                        .foregroundStyle(Theme.accentGradient)
+                }
+                .shadow(color: Theme.accent.opacity(0.35), radius: 30, x: 0, y: 10)
+
+                VStack(spacing: 6) {
+                    Text(displayTitle)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    Text(model.isPlaying ? "Playing" : "Paused")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
+                }
                 .padding(.horizontal, 32)
+            }
         }
     }
 
@@ -629,11 +656,11 @@ struct MediaPlayerView: View {
     private var controls: some View {
         ZStack {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 110)
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 120)
                 Spacer()
-                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 170)
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 190)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -651,17 +678,15 @@ struct MediaPlayerView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button { closePlayer() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.14)))
+                PlayerGlassIcon(symbol: "chevron.left", size: 42, iconSize: 17)
             }
+            .buttonStyle(.novaPress)
             .accessibilityLabel("Close player")
 
             Text(displayTitle)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.5), radius: 3, x: 0, y: 1)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
@@ -674,9 +699,9 @@ struct MediaPlayerView: View {
                                        tint: .white,
                                        onOpenPicker: { hideTask?.cancel() },
                                        onDone: { scheduleHide() })
-                    .padding(.horizontal, 10)
-                    .frame(height: 40)
-                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                    .padding(.horizontal, 12)
+                    .frame(height: 42)
+                    .playerPill()
             }
         }
         .padding(.horizontal, 16)
@@ -684,33 +709,42 @@ struct MediaPlayerView: View {
     }
 
     private func skipButton(_ symbol: String, label: String, delta: Double) -> some View {
-        Button { model.skip(by: delta); scheduleHide() } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 24))
-                .foregroundColor(.white)
-                .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.white.opacity(0.14)))
+        Button {
+            Haptics.tap()
+            model.skip(by: delta)
+            scheduleHide()
+        } label: {
+            PlayerGlassIcon(symbol: symbol, size: 56, iconSize: 24)
         }
+        .buttonStyle(.novaPress)
         .accessibilityLabel(label)
     }
 
     private var centerButtons: some View {
-        HStack(spacing: 36) {
+        HStack(spacing: 34) {
             skipButton("gobackward.10", label: "Back 10 seconds", delta: -10)
 
-            Button { model.toggle() } label: {
+            Button {
+                Haptics.tap()
+                model.toggle()
+            } label: {
                 ZStack {
-                    Circle().fill(Theme.accent.opacity(0.9))
+                    Circle().fill(Theme.accentGradient)
+                    Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
                     if model.isBuffering {
                         ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(1.3)
                     } else {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.system(size: 32, weight: .semibold))
                             .foregroundColor(.white)
+                            // The play triangle looks centered a little to the right of the circle's middle.
+                            .offset(x: model.isPlaying ? 0 : 2)
                     }
                 }
-                .frame(width: 74, height: 74)
+                .frame(width: 78, height: 78)
+                .shadow(color: Theme.accent.opacity(0.45), radius: 20, x: 0, y: 6)
             }
+            .buttonStyle(.novaPress)
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
 
             skipButton("goforward.10", label: "Forward 10 seconds", delta: 10)
@@ -723,19 +757,23 @@ struct MediaPlayerView: View {
                 Text(Self.clock(model.current))
                     .frame(minWidth: 44, alignment: .leading)
 
-                Slider(
+                PlayerScrubber(
                     value: Binding(get: { model.current }, set: { model.current = $0 }),
-                    in: 0...max(model.duration, 1)
-                ) { editing in
-                    if editing {
+                    range: max(model.duration, 1),
+                    format: Self.clock,
+                    onBegin: {
                         model.beginScrub()
                         hideTask?.cancel()
-                    } else {
+                    },
+                    onEnd: {
                         model.endScrub()
                         scheduleHide()
+                    },
+                    onAdjust: { delta in
+                        model.skip(by: delta)
+                        scheduleHide()
                     }
-                }
-                .tint(Theme.accent)
+                )
 
                 Text(Self.clock(model.duration))
                     .frame(minWidth: 44, alignment: .trailing)
@@ -743,7 +781,7 @@ struct MediaPlayerView: View {
             .font(.system(size: 12, weight: .medium).monospacedDigit())
             .foregroundColor(.white)
 
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 Menu {
                     ForEach(Self.speeds, id: \.self) { value in
                         Button {
@@ -759,11 +797,11 @@ struct MediaPlayerView: View {
                     }
                 } label: {
                     Text(Self.rateLabel(model.rate))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .playerPill()
                 }
                 .accessibilityLabel("Playback speed")
 
@@ -775,19 +813,21 @@ struct MediaPlayerView: View {
 
                 if model.hasVideo {
                     Button { rotate() } label: {
-                        Image(systemName: "rotate.right").font(.system(size: 19))
+                        PlayerGlassIcon(symbol: "rotate.right", size: 38, iconSize: 16)
                     }
+                    .buttonStyle(.novaPress)
                     .accessibilityLabel("Rotate")
 
                     Button {
                         withAnimation(Motion.standard) { fillScreen.toggle() }
                         scheduleHide()
                     } label: {
-                        Image(systemName: fillScreen
-                              ? "arrow.down.right.and.arrow.up.left"
-                              : "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 19))
+                        PlayerGlassIcon(symbol: fillScreen
+                                        ? "arrow.down.right.and.arrow.up.left"
+                                        : "arrow.up.left.and.arrow.down.right",
+                                        size: 38, iconSize: 16)
                     }
+                    .buttonStyle(.novaPress)
                     .accessibilityLabel("Fullscreen")
                 }
             }
@@ -961,10 +1001,9 @@ struct MediaPlayerView: View {
                 }
             }
         } label: {
-            Image(systemName: subtitlesActive ? "captions.bubble.fill" : "captions.bubble")
-                .font(.system(size: 19))
-                .foregroundColor(.white)
-                .frame(minWidth: 30, minHeight: 30)
+            PlayerGlassIcon(symbol: subtitlesActive ? "captions.bubble.fill" : "captions.bubble",
+                            size: 38, iconSize: 16,
+                            tint: subtitlesActive ? Theme.accent : .white)
         }
         .accessibilityLabel("Subtitles")
     }
@@ -1037,5 +1076,115 @@ struct MediaPlayerView: View {
 
     private static func rateLabel(_ value: Float) -> String {
         String(format: "%gx", Double(value))
+    }
+}
+
+// MARK: - Player chrome (glass buttons, pill, scrubber)
+
+/// Round frosted-glass icon button face (the tap action stays on the surrounding Button / Menu).
+private struct PlayerGlassIcon: View {
+    let symbol: String
+    var size: CGFloat = 44
+    var iconSize: CGFloat = 18
+    var tint: Color = .white
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: iconSize, weight: .semibold))
+            .foregroundColor(tint)
+            .frame(width: size, height: size)
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            .contentShape(Circle())
+    }
+}
+
+private extension View {
+    /// Frosted-glass capsule behind a label (speed, quality download).
+    func playerPill() -> some View {
+        background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+    }
+}
+
+/// Seek bar: slim accent track, round thumb that grows while dragging, a time bubble above the thumb, and
+/// VoiceOver adjust support (+/- 10 s). Same hooks as the old Slider: `onBegin` before the first change,
+/// `value` updated while dragging, `onEnd` once on release.
+private struct PlayerScrubber: View {
+    @Binding var value: Double
+    /// Length of the track in seconds (the player passes `max(duration, 1)`).
+    let range: Double
+    let format: (Double) -> String
+    let onBegin: () -> Void
+    let onEnd: () -> Void
+    let onAdjust: (Double) -> Void
+
+    @State private var dragging = false
+
+    private var fraction: CGFloat {
+        range > 0 ? CGFloat(min(max(value / range, 0), 1)) : 0
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width, 1)
+            let trackHeight: CGFloat = dragging ? 8 : 4
+            let thumb: CGFloat = dragging ? 22 : 14
+            let bubbleWidth: CGFloat = 58
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(height: trackHeight)
+                Capsule()
+                    .fill(Theme.accentGradient)
+                    .frame(width: max(trackHeight, width * fraction), height: trackHeight)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumb, height: thumb)
+                    .shadow(color: Color.black.opacity(0.35), radius: 4, x: 0, y: 1)
+                    .offset(x: width * fraction - thumb / 2)
+                if dragging {
+                    Text(format(value))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundColor(.white)
+                        .frame(width: bubbleWidth, height: 26)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        .offset(x: min(max(width * fraction - bubbleWidth / 2, 0), max(width - bubbleWidth, 0)),
+                                y: -34)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: width, height: geo.size.height, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        if !dragging {
+                            dragging = true
+                            onBegin()
+                        }
+                        let position = min(max(drag.location.x / width, 0), 1)
+                        value = Double(position) * range
+                    }
+                    .onEnded { _ in
+                        dragging = false
+                        onEnd()
+                    }
+            )
+            .animation(Motion.spring, value: dragging)
+        }
+        .frame(height: 36)
+        .accessibilityElement()
+        .accessibilityLabel("Seek")
+        .accessibilityValue("\(format(value)) of \(format(range))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onAdjust(10)
+            case .decrement: onAdjust(-10)
+            @unknown default: break
+            }
+        }
     }
 }
