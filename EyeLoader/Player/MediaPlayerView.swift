@@ -421,6 +421,8 @@ struct MediaPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
     @StateObject private var volume = SystemVolume()
+    /// External subtitle file (.srt / .vtt) loaded by the user (see PlayerSubtitles.swift).
+    @StateObject private var subtitles = NovaSubtitleController()
 
     @State private var controlsVisible = true
     @State private var fillScreen = false
@@ -435,7 +437,19 @@ struct MediaPlayerView: View {
     @State private var originalBrightness: CGFloat?
     @State private var brightnessChanged = false
 
+    // Subtitle import
+    @State private var showSubtitleImporter = false
+    @State private var subtitleError: String?
+
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+
+    /// Picker types for subtitle files: the .srt / .vtt extension types plus plain text. If the system cannot
+    /// resolve the extension types, any file can be picked (the extension is checked again after picking).
+    private static let subtitleTypes: [UTType] = {
+        let known = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) }
+        return known.count == 2 ? known + [.plainText] : [.data]
+    }()
+    private static let subtitleExtensions: Set<String> = ["srt", "vtt"]
 
     init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
          downloadSource: PlayerDownloadSource? = nil,
@@ -464,6 +478,12 @@ struct MediaPlayerView: View {
             }
 
             tapLayer
+
+            // External subtitles: above the picture, below the controls, never takes touches. Video only.
+            if model.hasVideo, !model.failed {
+                NovaSubtitleOverlay(controller: subtitles,
+                                    bottomPadding: controlsVisible ? 108 : 24)
+            }
 
             // With the controls shown the spinner sits inside the play button instead.
             if model.isBuffering, !controlsVisible, !model.failed {
@@ -500,6 +520,7 @@ struct MediaPlayerView: View {
             originalBrightness = playerScreen.brightness
             model.play()
             scheduleHide()
+            subtitles.update(time: model.current)
         }
         .onDisappear {
             hideTask?.cancel()
@@ -511,6 +532,7 @@ struct MediaPlayerView: View {
             model.stop()
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
             if rotatedByUser { requestOrientation(.portrait) }
+            subtitles.clear()
         }
         .onChange(of: model.isPlaying) { playing in
             if playing {
@@ -522,6 +544,19 @@ struct MediaPlayerView: View {
         }
         .onChange(of: model.isLandscapeVideo) { wide in
             if wide { rotateToLandscapeIfNeeded() }
+        }
+        .onChange(of: model.current) { time in
+            subtitles.update(time: time)
+        }
+        .fileImporter(isPresented: $showSubtitleImporter,
+                      allowedContentTypes: Self.subtitleTypes,
+                      allowsMultipleSelection: false) { result in
+            handleSubtitleImport(result)
+        }
+        .alert("Subtitles can't be loaded", isPresented: subtitleAlertBinding) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(subtitleError ?? "")
         }
     }
 
@@ -732,6 +767,10 @@ struct MediaPlayerView: View {
                 }
                 .accessibilityLabel("Playback speed")
 
+                if model.hasVideo {
+                    subtitleMenu
+                }
+
                 Spacer()
 
                 if model.hasVideo {
@@ -855,6 +894,132 @@ struct MediaPlayerView: View {
             .compactMap({ $0 as? UIWindowScene })
             .first(where: { $0.activationState == .foregroundActive }) else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
+    // MARK: Subtitles
+
+    private var subtitleAlertBinding: Binding<Bool> {
+        Binding(
+            get: { subtitleError != nil },
+            set: { shown in
+                if !shown { subtitleError = nil }
+            }
+        )
+    }
+
+    private var subtitlesActive: Bool {
+        subtitles.hasSubtitles && subtitles.isEnabled
+    }
+
+    /// CC menu: Off / loaded file / Load file / delay controls (delay only while a file is loaded).
+    private var subtitleMenu: some View {
+        Menu {
+            Button {
+                subtitles.setEnabled(false)
+                scheduleHide()
+            } label: {
+                menuLabel("Off", checked: !subtitlesActive)
+            }
+
+            if subtitles.hasSubtitles {
+                Button {
+                    subtitles.setEnabled(true)
+                    scheduleHide()
+                } label: {
+                    menuLabel(subtitles.sourceName ?? "Subtitles", checked: subtitles.isEnabled)
+                }
+            }
+
+            Button {
+                hideTask?.cancel()
+                showSubtitleImporter = true
+            } label: {
+                Label("Load subtitle file\u{2026}", systemImage: "doc.badge.plus")
+            }
+
+            if subtitles.hasSubtitles {
+                Section("Delay: \(subtitles.delayText)") {
+                    Button {
+                        subtitles.adjustDelay(by: -0.5)
+                        scheduleHide()
+                    } label: {
+                        Label("Delay \u{2212}0.5 s", systemImage: "minus")
+                    }
+                    Button {
+                        subtitles.adjustDelay(by: 0.5)
+                        scheduleHide()
+                    } label: {
+                        Label("Delay +0.5 s", systemImage: "plus")
+                    }
+                    Button {
+                        subtitles.resetDelay()
+                        scheduleHide()
+                    } label: {
+                        Label("Reset delay", systemImage: "arrow.counterclockwise")
+                    }
+                    .disabled(subtitles.delay == 0)
+                }
+            }
+        } label: {
+            Image(systemName: subtitlesActive ? "captions.bubble.fill" : "captions.bubble")
+                .font(.system(size: 19))
+                .foregroundColor(.white)
+                .frame(minWidth: 30, minHeight: 30)
+        }
+        .accessibilityLabel("Subtitles")
+    }
+
+    @ViewBuilder
+    private func menuLabel(_ title: String, checked: Bool) -> some View {
+        if checked {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
+    /// fileImporter result: a cancelled picker is silent, everything else that goes wrong shows the alert.
+    private func handleSubtitleImport(_ result: Result<[URL], Error>) {
+        defer { scheduleHide() }
+        switch result {
+        case .failure(let error):
+            if (error as? CocoaError)?.code == .userCancelled { return }
+            subtitleError = "The file couldn't be opened."
+        case .success(let urls):
+            guard let picked = urls.first else { return }
+            importSubtitle(from: picked)
+        }
+    }
+
+    /// Only a successful parse replaces the loaded subtitles; any failure leaves them (and the delay) untouched.
+    private func importSubtitle(from url: URL) {
+        guard Self.subtitleExtensions.contains(url.pathExtension.lowercased()) else {
+            subtitleError = "Choose a .srt or .vtt subtitle file."
+            return
+        }
+        switch readSubtitleData(from: url) {
+        case .failure(let error):
+            subtitleError = error.message
+        case .success(let data):
+            switch subtitles.load(data: data, name: url.deletingPathExtension().lastPathComponent) {
+            case .success:
+                subtitles.update(time: model.current)
+            case .failure(let error):
+                subtitleError = error.message
+            }
+        }
+    }
+
+    /// Reads the picked file inside its security scope. The scope ends here, before the data is parsed.
+    private func readSubtitleData(from url: URL) -> Result<Data, NovaSubtitleLoadError> {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > NovaSubtitleParser.maxInputBytes {
+            return .failure(.tooLarge)
+        }
+        guard let data = try? Data(contentsOf: url) else { return .failure(.unreadableEncoding) }
+        return .success(data)
     }
 
     // MARK: Formatting
