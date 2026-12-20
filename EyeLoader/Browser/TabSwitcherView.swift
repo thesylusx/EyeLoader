@@ -306,8 +306,16 @@ private struct TabCardDropDelegate: DropDelegate {
     func dropEntered(info: DropInfo) {
         guard let draggedID = draggedTabID,
               draggedID != targetTabID,
-              let destination = browser.tabs.firstIndex(where: { $0.id == targetTabID }),
-              browser.tabs.contains(where: { $0.id == draggedID }) else { return }
+              let source = browser.tabs.firstIndex(where: { $0.id == draggedID }),
+              let target = browser.tabs.firstIndex(where: { $0.id == targetTabID }) else { return }
+
+        // Drop onto a card means "place before this card". Removing an earlier
+        // source shifts the target one index left, so adjust the final insertion index.
+        let destination = source < target ? target - 1 : target
+        guard source != destination else {
+            dropTargetTabID = targetTabID
+            return
+        }
 
         dropTargetTabID = targetTabID
         withAnimation(Motion.spring) {
