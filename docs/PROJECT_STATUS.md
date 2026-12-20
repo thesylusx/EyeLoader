@@ -41,10 +41,10 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - NOT TESTED: final file integrity (full-file verification / trusted checksum / complete playback). No conclusion is recorded.
 - Still not reported: repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
 
-## Current implementation batch
-- WKDownload resume/pause integration: capture WebKit resume data, resume on the originating WKWebView, bounded retained WebViews, cleanup, and explicit fallback. See `WORK_LOG.md`.
-- Owner-confirmed Pause/Resume works; Airplane Mode recovery is partial. The feature is not claimed to work on every server.
-- Swift frontend syntax parsing passed before the owner-reported successful GitHub Actions build. Device evidence is recorded separately from CI.
+## Current implementation batches
+- Batch 001: WKDownload resume/pause integration. Owner confirms Pause/Resume works; Airplane Mode recovery is partial and varies by site. See `WORK_LOG.md`.
+- Batch 002: normal URLSession multipart integrity hardening. Source now validates each 206 Content-Range against the requested part and uses a strong ETag or Last-Modified with If-Range when available. A suspicious range falls back to single-stream; when the response supplies a trustworthy identity-encoded size, the expected total is refreshed.
+- Batch 002 is pushed but NOT built or device-tested yet. A small isolated Swift syntax check for the new parsing expression passed; this is not a full-project parse or Xcode build.
 
 ## Exact next step
-Continue Phase 1 with a source audit of the normal URLSession multipart engine: verify exact HTTP 206 / Content-Range boundaries, remote-object validators, part merge integrity, and background recovery. Then add targeted iPhone tests. Do not move to UI polish before the download engine's integrity rules are trustworthy. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
+Run the manual unsigned IPA workflow for the latest `fix/webkit-download-resume` head. On iPhone, test ordinary direct-link downloads that use multiple parts, verify the downloaded file opens/plays fully, test a server that ignores Range, and test Pause/Resume + network interruption + app background/relaunch. Compare a trusted source checksum only when the source provides one. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
