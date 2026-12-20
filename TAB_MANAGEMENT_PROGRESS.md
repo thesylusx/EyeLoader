@@ -189,6 +189,29 @@ Status: implemented in source; visual/device interaction testing pending.
 - Real iPhone UI, drag/drop, scrolling, context menu, sheet, confirmation dialog, VoiceOver, and relaunch tests: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
+## Batch 007 — Static review and validation
+
+Status: source-level review completed; focused isolated checks passed; full-project validation and device checklist remain.
+
+### Review notes
+- Confirmed `BrowserManager.tabs` remains the only canonical tab array.
+- Confirmed group membership is stored only on `BrowserTab.groupID`; group metadata does not duplicate tab-ID membership lists.
+- Confirmed legacy session and Recently Closed payloads remain decodable with missing optional group fields.
+- Confirmed pre-migration session and Recently Closed payloads are backed up once under separate keys before migration writes.
+- Confirmed active tabs inside collapsed groups are revealed when the Tab Switcher opens.
+- Confirmed cross-group drag/drop is blocked; explicit Move to Group action changes membership.
+- No full-project SwiftUI type-check or Xcode build is available in the current environment.
+
+### Real-device checklist (pending)
+- [ ] Install the new IPA over the existing app without deleting the app or its data; verify all previously open tabs and active-tab selection.
+- [ ] Verify pre-existing Recently Closed entries remain available.
+- [ ] Create, rename, collapse, expand, and reorder groups; force-quit/relaunch and verify persistence.
+- [ ] Move tabs between groups and Ungrouped; verify tab pages remain loaded and order is correct.
+- [ ] Open a new tab from a grouped active tab, open a popup/child tab, and duplicate a tab; verify group inheritance.
+- [ ] Close a grouped tab and restore it from Recently Closed; verify its group is restored.
+- [ ] Delete a group; verify its tabs remain open under Ungrouped.
+- [ ] Test drag reorder within a group, swipe-to-close, scrolling, context menus, active-tab reveal, and VoiceOver.
+
 ## Current next task
 
 Batch 007: finish focused static review and validation of all Tab Groups changes, correct any source-level defects, and finalize the concise real-device test checklist. Do not trigger a build workflow or IPA until explicitly approved.
