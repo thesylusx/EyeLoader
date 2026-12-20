@@ -45,9 +45,9 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Finish source audit of WebKit nil-resume fallback and background URLSession task suspension; do not run the IPA workflow until the owner approves a meaningful combined test gate.
-2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
-3. Audit actual multipart Range/206 behavior and background recovery.
+1. Finish the remaining download-engine source audit as one complete task: background/relaunch reconciliation, retry and fallback races, temporary-file cleanup, and WebKit nil-resume behavior. Keep build/device verification pending until the owner approves a combined test gate.
+2. At that gate, verify the download changes together with tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume.
+3. Only after the download reliability gate is clear, move to the next backlog feature.
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
 5. Media player extras and HLS merge feasibility audit; codec-library work last.
 6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
