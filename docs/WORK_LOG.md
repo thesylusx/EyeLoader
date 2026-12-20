@@ -205,6 +205,7 @@ Commits:
 - [x] During Resume, match retained URLSession tasks by part index, resume existing tasks, and create only genuinely missing part tasks.
 - [x] Aggregate progress across unique task identities belonging to the same part.
 - [x] Late callbacks now remove only their own task identity, not a replacement task's marker.
+- [x] Reject HTTP 206 from a full-file (non-Range) request so a late multipart response cannot be mistaken for a complete file when the expected size is unknown.
 
 ### Verification
 - [x] Isolated Swift harness passed unique identity generation, legacy task-key parsing, same-part replacement isolation, and progress aggregation.
