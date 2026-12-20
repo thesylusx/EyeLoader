@@ -162,9 +162,30 @@ Status: implemented in source; isolated group-operation logic check passed; full
 - Real-device tests: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
+## Batch 006 — Grouped Tab Switcher UI
+
+Status: implemented in source; visual/device interaction testing pending.
+
+### Changes
+- Tab Switcher now renders an Ungrouped section and ordered group sections.
+- Group sections show tab counts and support collapse/expand; collapsed state is persisted.
+- Added create-group and rename-group editor.
+- Added group reordering and confirmed group deletion; deletion moves tabs to Ungrouped.
+- Added per-tab context-menu actions to move tabs to any group or Ungrouped.
+- Drag/drop reordering is restricted to tabs within the same group; cross-group moves use the explicit Move to Group action.
+- Preserved existing tab selection, close, duplicate, Recently Closed, swipe-to-close, VoiceOver reorder actions, and bottom-bar controls.
+- Empty groups remain visible and can be managed.
+
+### Validation
+- Source review confirms all grouped sections use the existing canonical `BrowserManager.tabs` array; no second tab collection was introduced.
+- Source review confirms group collapse, membership, and group order feed the existing session persistence observer.
+- Full SwiftUI type-check / Xcode build: not run.
+- Real iPhone UI, drag/drop, scrolling, context menu, sheet, confirmation dialog, VoiceOver, and relaunch tests: pending.
+- No GitHub Actions workflow or IPA build was triggered.
+
 ## Current next task
 
-Batch 006: implement grouped Tab Switcher presentation and user interactions. Preserve existing tab selection, close, duplicate, Recently Closed, and reorder behaviors.
+Batch 007: perform focused static review and validation of all Tab Groups changes, fix any source-level defects, then prepare a concise real-device test checklist. Do not trigger a build workflow or IPA until explicitly approved.
 
 ## Known validation boundaries
 
