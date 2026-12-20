@@ -25,8 +25,16 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 
 ### Verification
 - [x] Swift frontend syntax parse passed for all Swift source files.
-- [ ] XcodeGen + iOS Release build (requires macOS GitHub Actions).
-- [ ] iPhone Airplane Mode interruption, Pause/Resume, repeated interruption, Remove, background, relaunch, final file size/openability.
+- [x] Owner reports GitHub Actions IPA workflow succeeded and the resulting IPA was installed. Exact run ID and installed version/build were not provided.
+- [x] Owner device test: Pause → Resume works.
+- [~] Owner device test: Airplane Mode interruption recovery works on some sites, not others (PARTIAL PASS; server/site dependent).
+- [ ] Final file integrity: not tested / no owner conclusion yet.
+- [ ] Repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
+
+### Updated next step
+- Audit the ordinary URLSession multipart engine before expanding browser features.
+- Verify that each part's HTTP 206 response has the exact expected Content-Range, and that parallel parts belong to the same remote object (strong ETag / Last-Modified validation where available).
+- Verify merge integrity and background recovery, then define a small owner iPhone test matrix.
 
 ### Boundaries and risks
 - Apple documents WKWebView.resumeDownload(fromResumeData:) for failed or canceled downloads. The original WebView is retained while a resume token is available; retention is bounded to three records.
