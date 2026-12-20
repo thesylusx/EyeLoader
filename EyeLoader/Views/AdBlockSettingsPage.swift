@@ -31,6 +31,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Requests from pages to well-known ad and tracker servers are cancelled before they load. Pages you open, downloads, sign-ins and videos are not blocked. Applies from the next page load.")
             }
+            .novaRows()
 
             Section {
                 ForEach(AdFilterStore.builtInLists) { listRow($0) }
@@ -55,6 +56,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Ready-made lists are downloaded once and checked again every week. Only requests from other sites are blocked, so a site's own files keep loading. The first rebuild of a big list can take a minute; it applies from the next page load.")
             }
+            .novaRows()
             .disabled(!enabled)
 
             Section {
@@ -64,6 +66,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("An https link to an EasyList-style file, a hosts file or a plain domain list. Swipe left on a custom list above to remove it.")
             }
+            .novaRows()
             .disabled(!enabled)
 
             Section {
@@ -74,6 +77,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Pop-ups: a page may open a new tab only right after you tap, one per tap; sign-in, payment and share pop-ups are always allowed, and ad frames cannot redirect the tab on their own. Banners: well-known cookie / consent bars and ad slots are hidden; nothing is clicked and no cookies are changed. Applies from the next page load.")
             }
+            .novaRows()
 
             Section {
                 ForEach(blocked, id: \.self) { Text($0) }
@@ -88,6 +92,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Add a domain to block it and all its subdomains. Swipe left on a row to remove it.")
             }
+            .novaRows()
             .disabled(!enabled)
 
             Section {
@@ -103,6 +108,7 @@ struct AdBlockSettingsPage: View {
             } footer: {
                 Text("Blocking is switched off on these sites and their subdomains. Use it when a site breaks.")
             }
+            .novaRows()
             .disabled(!enabled)
         }
         .settingsPage("Ad Blocking")
@@ -118,8 +124,8 @@ struct AdBlockSettingsPage: View {
                 set: { lists.setEnabled(list, $0) }
             ))
             Text(subtitle(for: list))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(Theme.Typo.footnote)
+                .foregroundColor(Theme.textSecondary)
         }
     }
 

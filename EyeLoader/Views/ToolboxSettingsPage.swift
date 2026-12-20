@@ -47,6 +47,7 @@ struct ToolboxSettingsPage: View {
             } footer: {
                 Text("Applies to tabs opened after the change. Reset covers detection, autoplay, Picture in Picture and AirPlay.")
             }
+            .novaRows()
 
             Section {
                 Toggle("Request desktop sites by default", isOn: $desktopDefault)
@@ -58,6 +59,7 @@ struct ToolboxSettingsPage: View {
             } footer: {
                 Text("Pop-up, banner and userscript changes apply from the next page load.")
             }
+            .novaRows()
 
             Section {
                 Button("Clear Cache", role: .destructive) { confirm = .cache }
@@ -67,6 +69,7 @@ struct ToolboxSettingsPage: View {
             } footer: {
                 Text("Bookmarks, history and downloaded files are kept.")
             }
+            .novaRows()
         }
         .settingsPage("Toolbox")
         .confirmationDialog(
