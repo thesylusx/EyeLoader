@@ -25,7 +25,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; player swipe volume / brightness, long-press 2x, `.srt` / `.vtt` subtitles, Picture in Picture; HLS video + audio merge (feasibility check first); mkv / webm via a library (last, build-risk check first). (auto-resume on network drop: done in code)
 
 ## Known limits (short)
-- Page-click downloads (WebKit) cannot pause and die when the app is killed.
+- Page-click downloads (WebKit) can pause only when WebKit returns resume data; TestFile.to returned none in the latest owner test. WebKit resume remains same-process only in this design.
 - HLS downloads are foreground-only; output .ts (or .mp4 for fMP4); separate audio saved as a second file; DASH / blob / DRM not supported.
 - Userscripts: no `GM_setClipboard` / `GM_notification` (warn only), no `@resource`.
 - Player opens only AVFoundation formats; others fall back to Quick Look.
@@ -36,15 +36,16 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 
 ## Current owner-confirmed device result
 - Owner reports the feature-branch GitHub Actions IPA workflow completed successfully and the IPA was installed on the iPhone. Exact workflow run, IPA version, and build number were not supplied.
-- PASS: manual Pause → Resume works in the installed build.
+- PARTIAL: an earlier manual Pause → Resume test worked, but latest TestFile.to page-click download returned no WebKit resume data on Pause.
+- FAIL (observed in installed build): direct-link Pause showed “Paused • 12.3 MB” and “Restarts from the beginning”. The exact installed build SHA and response validator headers were not recorded.
 - PARTIAL PASS: Airplane Mode interruption recovery works on some sites, but not others. Treat as server/site-dependent, not a universal pass.
 - PASS (owner-confirmed): final downloaded file works correctly in the owner's practical test. Formal trusted-checksum comparison was not performed; this is recorded as a functional integrity PASS, not cryptographic verification.
-- Still not reported: repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup.
+- Still not reported: repeated interruptions, Remove during pause/resume, background behavior, app termination/relaunch, and temporary-file cleanup. The new in-place task-suspension source change has not yet been built or tested.
 
 ## Current implementation batches
 - Batch 001: WKDownload resume/pause integration. Owner confirms Pause/Resume works; Airplane Mode recovery is partial and varies by site. See `WORK_LOG.md`.
 - Batch 002: normal URLSession multipart integrity hardening. Source now validates each 206 Content-Range against the requested part and uses a strong ETag or Last-Modified with If-Range when available. A suspicious range falls back to single-stream; when the response supplies a trustworthy identity-encoded size, the expected total is refreshed.
-- Batch 002 is pushed but NOT built or device-tested yet. A small isolated Swift syntax check for the new parsing expression passed; this is not a full-project parse or Xcode build.
+- Batch 002 and the pause/resume follow-up are pushed but NOT built or device-tested yet. The new direct-link pause implementation suspends existing background URLSession tasks in place and resumes them later; missing tasks are recreated from their original part ranges.
 
 ## Exact next step
-Run the manual unsigned IPA workflow for the latest `fix/webkit-download-resume` head. On iPhone, test ordinary direct-link downloads that use multiple parts, verify the downloaded file opens/plays fully, test a server that ignores Range, and test Pause/Resume + network interruption + app background/relaunch. Compare a trusted source checksum only when the source provides one. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
+Continue source audit and accumulate related safe commits. Do not trigger GitHub Actions until the owner explicitly approves a meaningful combined device-test gate. At that gate, test direct-link Pause/Resume, WebKit nil-resume fallback, multipart integrity, network interruption, and background/relaunch behavior. Full plan: `DEVELOPMENT_ROADMAP.md` and `MASTER_FEATURE_LIST.md`.
