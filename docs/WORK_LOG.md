@@ -234,3 +234,33 @@ Commits:
 - [ ] Full-project Swift parse against the exact branch head.
 - [ ] XcodeGen / iOS Release build and owner iPhone verification.
 - This batch is source-only. No GitHub Actions workflow was run; no PR merge or Ready-for-review transition was made.
+
+## 2026-12-20 — Batch 008: Final download lifecycle audit
+
+### Scope reviewed on the current feature branch
+- Downloads/NetworkAutoResume.swift: NWPathMonitor transitions, eligibility filtering, retry cap, and dispatch back to the normal DownloadManager resume path.
+- Downloads/DownloadFlight.swift: published aggregate progress and animation-only coordination; no download-state mutation.
+- Downloads/DownloadManager.swift: startup reconciliation, pause/resume/remove, queue scheduling, task identity, retry/fallback, merge, URLSession delegate completion, and legacy task-description parsing.
+- Downloads/WebDownloadHandler.swift: WKDownload adoption, pause/resume token ownership, bounded retained WKWebViews, removal, destination cleanup, and failure/completion callbacks.
+- Downloads/DownloadModels.swift and Downloads/HLSDownloader.swift: persisted state compatibility and separation of HLS from the normal file engine.
+
+### Audit outcome
+- [x] Confirmed page-click WKDownload, HLS, and direct-link background URLSession remain separate paths; no competing download manager was found in the reviewed scope.
+- [x] Confirmed task-description parsing accepts both legacy two-component and current unique-identity keys.
+- [x] Traced late callback behavior for removed, failed, paused, fallback, and replacement tasks.
+- [x] Traced process-relaunch handling: persisted normal-download rows are reconciled against background URLSession tasks; process-local WebKit resume state is intentionally discarded.
+- [x] Traced HLS cancellation separately; it remains foreground-oriented and does not enter the normal file engine.
+- [x] No additional source change was justified by this pass. Remaining uncertainties are iOS runtime / background URLSession behavior and require a built IPA; speculative state-machine edits without device evidence would add risk.
+
+### Known boundaries retained
+- NetworkAutoResume's five-attempt counter is in-memory and therefore resets after process relaunch; this is a per-process cap, not a durable lifetime cap.
+- Same-size corruption is not detected by persisted-part byte-count checks; a trusted checksum is needed for cryptographic integrity.
+- WKDownload resume depends on WebKit returning resume data and retaining the originating WKWebView in the current process.
+- HLS remains foreground-oriented and is not covered by background URLSession multipart recovery.
+
+### Verification status
+- [x] Source review completed for the remaining download lifecycle scope on the current branch.
+- [ ] Full-project Swift parse against the exact branch head.
+- [ ] XcodeGen / iOS Release build.
+- [ ] Owner iPhone combined test gate.
+- No GitHub Actions workflow was triggered. PR #2 remains Draft/open; no merge or Ready-for-review transition was made.
