@@ -48,7 +48,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Batch 002 and follow-up download hardening are pushed but NOT built or device-tested yet. Direct-link Pause suspends existing background URLSession tasks in place; Resume reactivates them through the normal scheduler. Unique per-task identifiers isolate retry/fallback callbacks. Missing tasks are recreated from their original part ranges. Multipart 206 responses require an unchanged echoed validator when one was captured; fresh HTTP 416 failures fall back to single-stream. Startup now validates persisted part sizes and cleans orphaned URLSession/WebKit temp artifacts while preserving retryable part and resume data. Each URLSession task now has a unique identity so late callbacks cannot clear a replacement task's state; progress is aggregated by part. A stale HTTP 206 from a replaced multipart task is rejected after fallback to a full-file request.
 
 ## Branch / PR state
-- Feature branch `fix/webkit-download-resume` is synchronized with `main` (0 commits behind; 60 ahead) using a two-parent merge commit. `main` was not changed.
+- Feature branch `fix/webkit-download-resume` is synchronized with `main` (0 commits behind; 63 ahead) using a two-parent merge commit. `main` was not changed.
 - PR #2 remains Draft/open; GitHub currently reports `mergeable=true`. It is intentionally not merged or marked Ready while the combined build/device gate is pending.
 
 ## Exact next step
