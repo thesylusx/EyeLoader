@@ -17,9 +17,10 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 
 ## Current baseline and failure
 - Installed/tested app reported by owner: NovaSurf 0.3.3 (36).
-- Owner's real-device test: page-triggered 900.36 MB .m4v from Bunkr was interrupted by Airplane Mode. WebKit showed 'The network connection was lost'; Retry restarted from the beginning. FAIL.
-- Source cause: WebDownloadHandler previously discarded optional WKDownload resume data; DownloadManager converted the WebKit row to normal URLSession, potentially losing cookies, referer, POST body, and one-time URL context.
-- The source fix is pushed to fix/webkit-download-resume. Xcode build and device verification are still pending.
+- Earlier owner test on NovaSurf 0.3.3 (36): page-triggered 900.36 MB .m4v from Bunkr failed to resume after Airplane Mode; Retry restarted from the beginning.
+- Batch 001 fix was built and installed by the owner. Pause/Resume is confirmed working. Airplane Mode recovery is PARTIAL PASS: works on some sites, not others.
+- Final file integrity has not yet been tested by the owner.
+- Batch 002 adds multipart Content-Range validation and If-Range validators; it is pushed but not yet built or device-tested.
 
 ## Phase 0 — Baseline and project control
 - [x] Confirm repository, bundle ID, deployment target, XcodeGen source, and manual unsigned IPA workflow.
@@ -30,7 +31,10 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 Goal: predictable behavior through network changes, retries, and app lifecycle events.
 1. WKDownload: preserve resumeData outside items.json; capture from cancel(completionHandler:) and didFailWithError; resume on the originating WKWebView; bound retained WebViews; clean state on removal/completion.
 2. Device matrix: large page download + Airplane Mode; Wi-Fi/cellular transition; Pause/Resume; repeated interruptions; Remove; background; terminate/relaunch; nil/invalid resume data; one-time/cookie/POST cases; final size/openability; no duplicate rows or temp leaks.
-3. Normal URLSession audit: verify Accept-Ranges, Content-Range, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, background relaunch recovery.
+3. Normal URLSession audit: verify Accept-Ranges, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, and background relaunch recovery.
+   - [x] Source hardening: validate exact Content-Range start/end/total for each 206 part.
+   - [x] Source hardening: capture strong ETag or Last-Modified and send If-Range when available.
+   - [ ] Build and owner-device test the new multipart validation; source code alone is not a pass.
 4. Download UX: search/filter/rename only after file identity/state rules are stable; verify queue, speed/ETA, notifications, storage cleanup.
 5. HLS: feasibility audit first for muxing, codecs/containers, device memory, storage, and unsigned build impact. No implementation before that audit.
 Exit gate: Xcode build passes and owner confirms the interruption/regression matrix on iPhone.
@@ -81,4 +85,4 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
 ## Current batch
-fix/webkit-download-resume — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration, and synchronized project records. Swift syntax parsing passed; Xcode build and iPhone test remain pending.
+fix/webkit-download-resume — Batch 001 WKDownload resume (owner confirms Pause/Resume; Airplane Mode is partial by site) plus Batch 002 multipart integrity hardening (Content-Range validation, If-Range validators, safe single-stream fallback). Batch 002 is pushed; build and iPhone verification remain pending.
