@@ -159,6 +159,21 @@ final class BrowserManager: ObservableObject {
         if changed { tab.resumeRestoredIfNeeded() }
     }
 
+    /// Moves an existing tab to a final array index without recreating its WKWebView.
+    /// Assigning the reordered array back to the @Published property triggers observeSession().
+    func reorderTab(_ tabID: UUID, to destination: Int) {
+        guard let source = tabs.firstIndex(where: { $0.id == tabID }),
+              !tabs.isEmpty else { return }
+
+        let target = min(max(destination, 0), tabs.count - 1)
+        guard source != target else { return }
+
+        var reordered = tabs
+        let movedTab = reordered.remove(at: source)
+        reordered.insert(movedTab, at: target)
+        tabs = reordered
+    }
+
     /// Opens a second tab at the same page URL. Web history and in-page state are intentionally not cloned.
     func duplicateTab(_ tab: BrowserTab) {
         guard tabs.contains(where: { $0.id == tab.id }) else { return }

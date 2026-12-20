@@ -5,6 +5,10 @@ import SwiftUI
 struct TabSwitcherView: View {
     @EnvironmentObject private var browser: BrowserManager
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+
+    @State private var draggedTabID: UUID?
+    @State private var dropTargetTabID: UUID?
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -20,6 +24,8 @@ struct TabSwitcherView: View {
                             TabCard(
                                 tab: tab,
                                 isActive: tab.id == browser.activeTabID,
+                                draggedTabID: $draggedTabID,
+                                dropTargetTabID: $dropTargetTabID,
                                 onSelect: {
                                     browser.select(tab)
                                     dismiss()
@@ -28,6 +34,10 @@ struct TabSwitcherView: View {
                             )
                             .transition(.opacity.combined(with: .scale(scale: 0.92)))
                         }
+                    }
+                    .onDrop(of: ["public.text"]) { _ in
+                        resetReorderState()
+                        return true
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 16)
@@ -43,6 +53,15 @@ struct TabSwitcherView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .onChange(of: scenePhase) { phase in
+            if phase != .active { resetReorderState() }
+        }
+        .onDisappear { resetReorderState() }
+    }
+
+    private func resetReorderState() {
+        draggedTabID = nil
+        dropTargetTabID = nil
     }
 
     private func scrollToActive(_ proxy: ScrollViewProxy) {
@@ -81,6 +100,22 @@ struct TabSwitcherView: View {
                     Label("Recently Closed", systemImage: "clock")
                 }
                 .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                if let active = browser.activeTab {
+                    Button {
+                        browser.reorderTab(active.id, to: 0)
+                    } label: {
+                        Label("Move Active Tab to Beginning", systemImage: "arrow.up.to.line")
+                    }
+                    .disabled(browser.tabs.first?.id == active.id)
+
+                    Button {
+                        browser.reorderTab(active.id, to: browser.tabs.count - 1)
+                    } label: {
+                        Label("Move Active Tab to End", systemImage: "arrow.down.to.line")
+                    }
+                    .disabled(browser.tabs.last?.id == active.id)
+                }
 
                 Divider()
 
@@ -145,6 +180,9 @@ struct TabSwitcherView: View {
 
 private struct TabCard: View {
     @ObservedObject var tab: BrowserTab
+    @EnvironmentObject private var browser: BrowserManager
+    @Binding var draggedTabID: UUID?
+    @Binding var dropTargetTabID: UUID?
     let isActive: Bool
     let onSelect: () -> Void
     let onClose: () -> Void
@@ -157,6 +195,19 @@ private struct TabCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 28, height: 30)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Reorder tab")
+                    .accessibilityHint("Drag this handle onto another tab to change its position")
+                    .onDrag {
+                        draggedTabID = tab.id
+                        dropTargetTabID = tab.id
+                        return NSItemProvider(object: tab.id.uuidString as NSString)
+                    }
+
                 Text(tab.isHome ? "New Tab" : tab.title)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(Theme.textPrimary)
@@ -185,13 +236,31 @@ private struct TabCard: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isActive ? Theme.accent : Theme.surfaceStroke, lineWidth: isActive ? 2 : 1)
+                .stroke(
+                    dropTargetTabID == tab.id ? Theme.accent : (isActive ? Theme.accent : Theme.surfaceStroke),
+                    lineWidth: dropTargetTabID == tab.id ? 3 : (isActive ? 2 : 1)
+                )
         )
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture(perform: onSelect)
         .offset(x: dragX)
         .opacity(1 - min(0.6, Double(abs(dragX)) / 260))
         .simultaneousGesture(swipeToClose)
+        .onDrop(
+            of: ["public.text"],
+            delegate: TabCardDropDelegate(
+                targetTabID: tab.id,
+                browser: browser,
+                draggedTabID: $draggedTabID,
+                dropTargetTabID: $dropTargetTabID
+            )
+        )
+        .accessibilityAction(named: Text("Move to Beginning")) {
+            browser.reorderTab(tab.id, to: 0)
+        }
+        .accessibilityAction(named: Text("Move to End")) {
+            browser.reorderTab(tab.id, to: browser.tabs.count - 1)
+        }
     }
 
     private var swipeToClose: some Gesture {
@@ -218,3 +287,48 @@ private struct TabCard: View {
         return tab.url?.host ?? ""
     }
 }
+
+/// Handles native iOS drag-and-drop reordering. The dragged tab is identified by UUID;
+/// each hovered card becomes the insertion target. BrowserManager keeps the sole tab order.
+private struct TabCardDropDelegate: DropDelegate {
+    let targetTabID: UUID
+    let browser: BrowserManager
+    @Binding var draggedTabID: UUID?
+    @Binding var dropTargetTabID: UUID?
+
+    func validateDrop(info: DropInfo) -> Bool {
+        guard let draggedTabID = draggedTabID else { return false }
+        return draggedTabID != targetTabID
+            && browser.tabs.contains(where: { $0.id == draggedTabID })
+            && browser.tabs.contains(where: { $0.id == targetTabID })
+    }
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedID = draggedTabID,
+              draggedID != targetTabID,
+              let destination = browser.tabs.firstIndex(where: { $0.id == targetTabID }),
+              browser.tabs.contains(where: { $0.id == draggedID }) else { return }
+
+        dropTargetTabID = targetTabID
+        withAnimation(Motion.spring) {
+            browser.reorderTab(draggedID, to: destination)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTargetTabID == targetTabID {
+            dropTargetTabID = nil
+        }
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggedTabID = nil
+        dropTargetTabID = nil
+        return true
+    }
+}
+
