@@ -45,8 +45,8 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 - [DONE] Queue with a maximum of three active download items.
 - [DONE] Progress, speed, ETA, pause, resume, retry, and download notifications.
 - [IN CODE] Automatic network recovery for connectivity-only failures, limited to five attempts per item; WebKit and HLS rows are excluded.
-- [AUDIT] Verify actual HTTP 206 and exact Content-Range for every part, not just response status and byte count.
-- [AUDIT] Verify validators (strong ETag / Last-Modified) so parallel parts cannot silently mix different versions of a changing remote file.
+- [IN CODE] Exact Content-Range validation for each HTTP 206 part; build/device verification pending.
+- [IN CODE] Strong ETag or Last-Modified captured from the probe and sent with If-Range when available; suspicious responses fall back to single-stream; build/device verification pending.
 - [AUDIT] Test 200/206/416 responses, servers that ignore Range, expired links, authorization failures, and compressed responses.
 - [AUDIT] Test background recovery after suspension and app termination/relaunch on the target iPhone.
 - [PENDING] Download search, filter, and rename.
@@ -55,7 +55,7 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 ### 1C. File integrity and storage
 - [DONE] Validate known part lengths, merged total byte count, HTTP status, and missing part files.
 - [DEVICE PARTIAL] Owner has not yet tested final downloaded-file integrity on the new build.
-- [AUDIT] Add exact Content-Range validation and remote-object validator checks to the multipart path.
+- [IN CODE] Exact Content-Range validation and remote-object validator checks are pushed; build/device verification pending.
 - [AUDIT] Test that final media opens/plays from beginning to end and compare a trusted source checksum when one is available.
 - [PENDING] Consider displaying/exporting SHA-256 for diagnostics. A locally calculated hash alone does not prove correctness without a trusted source hash.
 - [DONE] Store completed files in Documents/Downloads and expose them through Files.
