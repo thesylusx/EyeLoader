@@ -30,9 +30,10 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 ### 1A. Page-triggered WebKit downloads
 - [DONE] Preserve the original webpage request through WKDownload so cookies, referer, POST context, and one-time links are not needlessly recreated.
 - [DONE] Save completed page downloads in the app Downloads folder and show them in the download list.
-- [DONE] Capture WebKit resume data on Pause and recoverable failures; resume through the originating WKWebView while that process/session remains alive.
-- [DEVICE PARTIAL] Pause → Resume works in the owner's installed build.
+- [IN CODE - DEVICE PARTIAL] Capture WebKit resume data on Pause and recoverable failures; resume through the originating WKWebView while that process/session remains alive. Some downloads return no resume data.
+- [DEVICE PARTIAL] Pause → Resume worked in an earlier owner-installed test; current TestFile.to page-click test returned no WebKit resume data and Retry starts a new request.
 - [DEVICE PARTIAL] Airplane Mode interruption recovery works on some sites but not others; server/site dependent.
+- [DEVICE OBSERVATION] TestFile.to page-click download enters the list, but Pause reports “WebKit could not create resume data”; no continuation token was returned for this test.
 - [AUDIT] Repeated interruptions, nil resume data, temporary-file cleanup, duplicate rows, and multiple simultaneous WebKit downloads.
 - [PENDING] Improve fallback messaging/diagnostics for non-resumable or expired one-time links.
 - [DEFERRED] Guaranteeing WebKit page-download resume after force-quit or app relaunch; current design cannot restore the original WKWebView.
@@ -41,7 +42,8 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 - [DONE] Background URLSession architecture for ordinary direct-link downloads.
 - [DONE] Probe with a byte-range request and choose 2–4 parallel parts when server range support is detected.
 - [DONE] Fall back to a single stream when the server ignores Range.
-- [DONE] Per-part pause/resume data, retry/backoff, and interrupted-task reconciliation.
+- [IN CODE - DEVICE TEST PENDING] Pause now suspends existing background URLSession part tasks in place; Resume reactivates them. Missing tasks are recreated from their original ranges. Connectivity-failure resumeData handling remains.
+- [DEVICE OBSERVATION] Owner's direct-link 1 GB test showed “Paused • 12.3 MB” and “Restarts from the beginning” in the installed build; exact build SHA and server validator headers were not captured.
 - [DONE] Queue with a maximum of three active download items.
 - [DONE] Progress, speed, ETA, pause, resume, retry, and download notifications.
 - [IN CODE] Automatic network recovery for connectivity-only failures, limited to five attempts per item; WebKit and HLS rows are excluded.
