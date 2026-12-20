@@ -3,7 +3,7 @@
 Product: NovaSurf (repository: EyeLoader)
 Working branch: `feat/advanced-tab-management`
 Pull request: #3 — https://github.com/thesylusx/EyeLoader/pull/3
-Last verified branch head before this plan update: `d8c3d99ddfff339a9bbe14d8683d92bdfd5846df`
+Last verified branch head after Batch 007 review: `943414d7af1361855e965413fa1846c3c7e945aa`
 
 ## Overall status
 
@@ -13,7 +13,7 @@ Last verified branch head before this plan update: `d8c3d99ddfff339a9bbe14d8683d
 - [x] Batch 004 — Persistent Tab Groups data model and session migration (source implemented; focused model checks passed)
 - [x] Batch 005 — Group management operations and tab lifecycle integration (source implemented; focused logic check passed)
 - [x] Batch 006 — Tab Switcher grouped UI and cross-group interactions (source implemented; device testing pending)
-- [ ] Batch 007 — Persistence/migration regression tests and source validation
+- [x] Batch 007 — Persistence/migration regression tests and source validation (focused isolated checks + current-branch static review)
 - [ ] Batch 008 — Full iOS build and real-device verification
 
 ## Batch 001 — Duplicate and Recently Closed Tabs
@@ -200,6 +200,10 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 - Confirmed pre-migration session and Recently Closed payloads are backed up once under separate keys before migration writes.
 - Confirmed active tabs inside collapsed groups are revealed when the Tab Switcher opens.
 - Confirmed cross-group drag/drop is blocked; explicit Move to Group action changes membership.
+- Reviewed tab creation, popup inheritance, duplicate, close, Recently Closed restore, group deletion, movement, reorder, and session-observation paths across the current branch sources.
+- Corrected a data-loss window in Recently Closed restore: the restored tab is now written to the main session before its Recently Closed snapshot is removed. A termination between the two writes can leave a harmless duplicate entry rather than lose the restored tab.
+- Rechecked the restore ordering against the existing synchronous JSON/UserDefaults persistence helper; the restored URL/title/group and active index are included in the session snapshot before the Recently Closed list is updated.
+- Earlier isolated Codable, group-operation, reorder, and backup-helper checks remain the available executable validation; these do not replace a full-project compile.
 - No full-project SwiftUI type-check or Xcode build is available in the current environment.
 
 ### Real-device checklist (pending)
@@ -214,13 +218,13 @@ Status: source-level review completed; focused isolated checks passed; full-proj
 
 ## Current next task
 
-Batch 007: finish focused static review and validation of all Tab Groups changes, correct any source-level defects, and finalize the concise real-device test checklist. Do not trigger a build workflow or IPA until explicitly approved.
+Batch 007: source review and focused validation are complete. The Recently Closed restore ordering is now data-loss safer. Next: Batch 008 full iOS build and real-device verification, after the owner-approved IPA build.
 
 ## Known validation boundaries
 
 - Full Xcode/iOS build is unavailable in the current Linux environment.
 - Real-device verification is still required for drag/drop, grouped scrolling, gestures, VoiceOver, session relaunch, and WKWebView behavior.
-- No GitHub Actions workflow or IPA build has been triggered.
+- No GitHub Actions workflow or IPA build has been triggered yet. The owner has now explicitly requested the next IPA build; start it only after confirming the workflow can be dispatched on the intended branch.
 - PR #3 remains Draft and unmerged; do not mark Ready or merge without explicit owner approval.
 
 ## Deferred
