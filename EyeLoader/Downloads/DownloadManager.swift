@@ -1110,7 +1110,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             if part.done {
                 total += part.bytes
             } else {
-                total += liveBytes["\(id.uuidString)#\(part.index)"] ?? 0
+                let prefix = "\(id.uuidString)#\(part.index)"
+                total += liveBytes.reduce(Int64(0)) { partial, entry in
+                    partial + ((entry.key == prefix || entry.key.hasPrefix(prefix + "#")) ? entry.value : 0)
+                }
             }
         }
         received[id] = total
