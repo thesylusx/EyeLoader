@@ -36,45 +36,61 @@ struct TabSwitcherView: View {
         }
     }
 
+    private var ungroupedSection: some View {
+        Group {
+            if !ungroupedTabs.isEmpty {
+                sectionHeading("Ungrouped", count: ungroupedTabs.count)
+                tabGrid(ungroupedTabs)
+            }
+        }
+    }
+
+    private var groupSections: some View {
+        ForEach(orderedGroups) { group in
+            groupSection(group)
+        }
+    }
+
+    private func groupSection(_ group: TabGroup) -> some View {
+        let groupTabs = tabs(in: group)
+        return VStack(alignment: .leading, spacing: 10) {
+            groupHeader(group, count: groupTabs.count)
+            if !group.isCollapsed {
+                if groupTabs.isEmpty {
+                    Text("No tabs in this group")
+                        .font(.system(size: 13))
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 12)
+                } else {
+                    tabGrid(groupTabs)
+                }
+            }
+        }
+    }
+
+    private func tabSections(minHeight: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ungroupedSection
+            groupSections
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .bottom)
+        .animation(Motion.standard, value: browser.tabs.map { $0.id })
+        .animation(Motion.standard, value: browser.groups)
+        .onDrop(of: ["public.text"]) { _ in
+            resetReorderState()
+            return true
+        }
+    }
+
     var body: some View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        let ungrouped = ungroupedTabs
-                        if !ungrouped.isEmpty {
-                            sectionHeading("Ungrouped", count: ungrouped.count)
-                            tabGrid(ungrouped)
-                        }
-
-                        ForEach(orderedGroups) { group in
-                            let groupTabs = tabs(in: group)
-                            VStack(alignment: .leading, spacing: 10) {
-                                groupHeader(group, count: groupTabs.count)
-                                if !group.isCollapsed {
-                                    if groupTabs.isEmpty {
-                                        Text("No tabs in this group")
-                                            .font(.system(size: 13))
-                                            .foregroundColor(Theme.textSecondary)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.vertical, 12)
-                                    } else {
-                                        tabGrid(groupTabs)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
-                    .animation(Motion.standard, value: browser.tabs.map { $0.id })
-                    .animation(Motion.standard, value: browser.groups)
-                    .onDrop(of: ["public.text"]) { _ in
-                        resetReorderState()
-                        return true
-                    }
+                    tabSections(minHeight: geo.size.height)
                 }
                 .onAppear {
                     DispatchQueue.main.async { scrollToActive(proxy) }
