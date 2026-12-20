@@ -2,6 +2,19 @@
 
 Product: NovaSurf (repository: EyeLoader)
 Working branch: `feat/advanced-tab-management`
+Pull request: #3 — https://github.com/thesylusx/EyeLoader/pull/3
+Last verified branch head before this plan update: `d8c3d99ddfff339a9bbe14d8683d92bdfd5846df`
+
+## Overall status
+
+- [x] Batch 001 — Duplicate and Recently Closed Tabs (source implemented)
+- [x] Batch 002 — Tab Reordering (source implemented; forward-drop index correction committed)
+- [x] Batch 003 — Tab Groups architecture and backward-compatible migration plan (documented)
+- [ ] Batch 004 — Persistent Tab Groups data model and session migration
+- [ ] Batch 005 — Group management operations and tab lifecycle integration
+- [ ] Batch 006 — Tab Switcher grouped UI and cross-group interactions
+- [ ] Batch 007 — Persistence/migration regression tests and source validation
+- [ ] Batch 008 — Full iOS build and real-device verification
 
 ## Batch 001 — Duplicate and Recently Closed Tabs
 
@@ -30,7 +43,6 @@ Status: implemented in source; full iOS build and real-device verification pendi
 - Real iPhone test: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
-
 ## Batch 002 — Tab Reordering
 
 Status: implemented in source; forward-drop insertion correction committed; full iOS build and real-device verification pending.
@@ -50,10 +62,72 @@ Status: implemented in source; forward-drop insertion correction committed; full
 - Real iPhone drag/drop, scrolling, swipe-to-close, cancellation, and VoiceOver testing: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
-## Next implementation batches
+## Batch 003 — Tab Groups architecture and backward-compatible migration plan
 
-1. Tab groups, after selecting one authoritative membership model (avoid storing membership redundantly in both tabs and groups).
-2. Backward-compatible session model extensions only when a feature requires them; any new non-optional Codable fields need explicit migration/default decoding.
-3. Grid/list switcher and preview improvements, with real-device performance checks.
+Status: design recorded; no Tab Groups source implementation has started.
+
+### Confirmed current architecture
+- `BrowserManager.tabs` is the canonical ordered tab collection.
+- `SavedSession` currently stores `[SavedTab]` and `activeIndex` under the existing `eyeloader.tabs.session` key.
+- `SavedTab` currently stores URL and title only; tab UUIDs are recreated on restore.
+- Recently Closed uses the separate `eyeloader.tabs.recentlyClosed` key and stores lightweight URL/title/home/time snapshots, capped at 20.
+- Session restore recreates WKWebViews and lazily reloads restored URLs; it does not restore the original live WebKit process, form state, playback state, or full back/forward history.
+- `observeSession()` currently saves on tab array, active tab, URL and title changes, and app background transitions.
+- `BrowserTab.parentID` represents popup/opener lineage; it must remain separate from group membership.
+
+### Selected architecture
+1. Add a `TabGroup` Codable/Identifiable model with stable UUID, name, and explicit display order. Keep the group metadata in the saved session.
+2. Add optional `groupID: UUID?` to `BrowserTab`, `SavedTab`, and `RecentlyClosedTab`.
+3. Make `BrowserTab.groupID` the sole source of tab membership. Do not store tab ID arrays inside `TabGroup`.
+4. Keep `BrowserManager.tabs` as the single canonical tab-order array. Group sections are a presentation over this array; relative order inside each group is retained.
+5. Persist groups and tabs together in the existing single session payload/key, so one encoded session represents a consistent snapshot.
+6. Keep Recently Closed in its existing separate key; include optional group ID in each new snapshot. When restoring, apply the group only if that group still exists; otherwise restore as Ungrouped.
+7. Deleting a group moves its tabs to Ungrouped; it never closes tabs. Empty groups remain until explicitly deleted.
+8. New tabs opened by a page/popup inherit the opener's group. Duplicated tabs inherit the source tab's group.
+9. Closing a tab records its current group. Restoring it returns it to that group if it still exists.
+10. Reordering within a group preserves the existing canonical order. Moving across groups updates membership and places the tab at the requested destination without recreating its WKWebView.
+11. Group creation, rename, reorder, collapse-state changes (if persisted), membership changes, and deletion must all trigger session persistence.
+
+### Backward-compatible migration rules
+- Do not change either existing UserDefaults key.
+- Add only optional Codable fields to the existing saved payloads in the first migration step: `SavedTab.groupID`, `SavedSession.groups`, and `RecentlyClosedTab.groupID`.
+- Missing optional fields in pre-Tab-Groups JSON decode as nil; legacy tabs therefore become Ungrouped and legacy Recently Closed entries remain restorable.
+- On the first successful save after loading a legacy session, write the extended session format while preserving tab URLs, titles, order, and active index.
+- Do not clear or rewrite Recently Closed merely because the new field is absent.
+- Validate decoding with fixtures representing the exact old SavedSession and RecentlyClosedTab JSON shapes, plus new-format round trips.
+- If a stored tab references a missing group, normalize it to Ungrouped rather than dropping the tab.
+- Preserve existing lazy WKWebView restoration behavior and all existing download/session lifecycle behavior.
+
+### Implementation sequence
+- Batch 004: add Codable models and optional group membership fields; implement load/save compatibility and normalization. No UI redesign in this batch.
+- Batch 005: implement create/rename/delete/reorder group, assign/move tabs, and integrate new/duplicate/close/restore lifecycle behavior.
+- Batch 006: render grouped sections in TabSwitcher; add create/manage group actions, collapse/expand, and drag/move interactions. Keep existing select, close, duplicate, Recently Closed, and tab reorder behavior.
+- Batch 007: run legacy JSON decode tests, new JSON round-trip tests, missing-group fallback tests, recently-closed restore tests, and reorder/membership logic checks. Run available Swift parsing/type checks.
+- Batch 008: only after source review and user approval, perform the combined GitHub Actions IPA build and real-device test pass.
+
+### Required test cases
+- Legacy session with multiple tabs and a non-zero active index restores unchanged as Ungrouped.
+- Legacy Recently Closed entries still decode and restore.
+- New session saves and restores group IDs, group names/order, tab order, and active tab.
+- Recently Closed tab restores into its original group if it exists.
+- Recently Closed tab falls back to Ungrouped if its former group was deleted.
+- Deleting a group preserves all its tabs and their order.
+- Popup/new child tab and duplicate tab inherit the intended group.
+- Moving/reordering tabs across groups preserves BrowserTab/WKWebView object identity and active tab identity.
+- Missing/invalid group references never cause tabs to be discarded.
+- Background save and app relaunch preserve the combined session.
+
+## Current next task
+
+Start Batch 004 only after checking the actual `Persistence` helper and the full current `BrowserTab` / `BrowserManager` lifecycle methods on this branch. Implement the optional Codable extensions and legacy-format tests first. Do not begin grouped UI until the persistence layer is verified.
+
+## Known validation boundaries
+
+- Full Xcode/iOS build is unavailable in the current Linux environment.
+- Real-device verification is still required for drag/drop, grouped scrolling, gestures, VoiceOver, session relaunch, and WKWebView behavior.
+- No GitHub Actions workflow or IPA build has been triggered.
+- PR #3 remains Draft and unmerged; do not mark Ready or merge without explicit owner approval.
+
+## Deferred
 
 Memory-based WKWebView suspension remains deferred because removing or hiding WKWebViews is not a reliable public suspension mechanism and may disrupt page state.
