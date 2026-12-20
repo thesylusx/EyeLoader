@@ -216,3 +216,21 @@ Commits:
 
 ### Remaining boundary
 - This is a source-level race hardening, not proof of correct behavior on iOS. Background URLSession callback ordering, task restoration, and transfer continuity still require the combined device-test gate.
+
+## 2026-12-20 — Batch 007: Asynchronous task lifecycle race guards
+
+### Audit findings
+- `suspendTasks(for:)` and `resumeSuspendedTasks(for:)` performed task state changes from an asynchronous `getAllTasks` callback without rechecking the current row state. A Pause or Remove transition could occur while the task snapshot was pending, making the snapshot stale.
+- `cancelTasks(for:)` matched tasks only by download UUID inside its asynchronous callback. During multipart-to-single-stream fallback or a quick retry, a replacement task for the same download could be created before that callback ran; the broad UUID match could cancel the replacement too.
+
+### Changes pushed to `fix/webkit-download-resume`
+- [x] Move pause/resume task state changes onto the main queue and recheck the download row's current status before acting on the asynchronous task snapshot.
+- [x] Ignore completed/cancelling tasks when deciding whether an unfinished part is still represented by a retained task.
+- [x] Capture exact live task identities before the asynchronous cancellation snapshot and cancel only those identities, so a later replacement task is not swept up by an old cancellation request.
+
+### Verification and boundaries
+- [x] Source-level control-flow review of the three asynchronous task lifecycle methods.
+- [ ] Isolated executable race harness for stale snapshots and replacement-task cancellation.
+- [ ] Full-project Swift parse against the exact branch head.
+- [ ] XcodeGen / iOS Release build and owner iPhone verification.
+- This batch is source-only. No GitHub Actions workflow was run; no PR merge or Ready-for-review transition was made.
