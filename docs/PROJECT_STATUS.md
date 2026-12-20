@@ -18,7 +18,7 @@ Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: 
 ## Dropped on purpose
 Private tab, DNS section, Live Activity / widget extension, extended clipboard auto-detection (out of scope or risk the unsigned build).
 
-## Backlog (owner order of work, ONE item per turn)
+## Backlog (owner order; finish one complete task before starting the next)
 1. ~~Page tools~~ (in code)
 2. ~~Start page search suggestions~~ (in code)
 3. Overview list of customised sites in Settings (per-site settings).
