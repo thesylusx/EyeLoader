@@ -32,8 +32,8 @@ EyeLoader/
    |  |- MediaSheet.swift           Bottom sheet listing detected video / audio with quality, size, duration
    |  `- LibraryView.swift          Bookmarks + History + Downloads sheet (LibraryTab enum)
    |- Downloads/
-   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
-   |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
+   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable; optional WebKit and multipart validator metadata), DownloadFormat helpers
+   |  |- DownloadManager.swift      Engine: background session, Range probe, 2–4 part downloads, If-Range validators, exact Content-Range checks, merge/integrity checks, startup/recovery, web-download registration, clipboard check, toast
    |  |- DownloadActivity.swift     DownloadNotifier (local notifications from status changes), DownloadNotificationsSection (Settings), DownloadStats (1 s ticker: combined speed / ETA / percent), DownloadLiveStrip
    |  |- HLSDownloader.swift        HLS segment download (4 parallel, AES-128), registered through the DownloadManager web hooks
    |  |- HLSPlaylist.swift          m3u8 master / media playlist parser
