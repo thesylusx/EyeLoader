@@ -118,7 +118,17 @@ struct TabSwitcherView: View {
     }
 
     private func scrollToActive(_ proxy: ScrollViewProxy) {
-        if let active = browser.activeTabID {
+        guard let active = browser.activeTabID else { return }
+        if let activeTab = browser.tabs.first(where: { $0.id == active }),
+           let groupID = activeTab.groupID,
+           let group = browser.groups.first(where: { $0.id == groupID }),
+           group.isCollapsed {
+            browser.toggleGroupCollapsed(groupID)
+            // Wait for the expanded section to enter the view hierarchy before scrolling to its card.
+            DispatchQueue.main.async {
+                proxy.scrollTo(active, anchor: .center)
+            }
+        } else {
             proxy.scrollTo(active, anchor: .center)
         }
     }
