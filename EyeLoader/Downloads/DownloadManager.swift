@@ -189,7 +189,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         ) else { return }
 
         for directory in directories {
-            guard let id = UUID(uuidString: directory.lastPathComponent) else { continue }
+            guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true,
+                  let id = UUID(uuidString: directory.lastPathComponent) else { continue }
             guard let item = items.first(where: { $0.id == id }),
                   item.isWeb != true,
                   item.status != .completed else {
