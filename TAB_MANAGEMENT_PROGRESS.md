@@ -30,11 +30,30 @@ Status: implemented in source; full iOS build and real-device verification pendi
 - Real iPhone test: pending.
 - No GitHub Actions workflow or IPA build was triggered.
 
+
+## Batch 002 — Tab Reordering
+
+Status: implemented in source; forward-drop insertion correction committed; full iOS build and real-device verification pending.
+
+### Changes
+- Added native drag-and-drop reordering in the Tab Switcher using a dedicated drag handle and per-card drop delegate.
+- Added menu actions to move the active tab to the beginning or end.
+- Added VoiceOver actions to move an individual tab to the beginning or end.
+- Reordering moves the existing BrowserTab object in the array; it does not recreate the WKWebView or change the active tab identity.
+- Corrected forward-drop insertion semantics: dropping onto a card places the dragged tab before that card, accounting for the source removal shifting the target index.
+- Avoids redundant array reassignment when the dragged tab is already immediately before the target.
+
+### Validation
+- Source-level walkthrough of forward and backward drop-index cases: expected final insertion indices confirmed.
+- Isolated reorder logic checks previously passed for array movement, activeTabID preservation, object identity, and invalid IDs.
+- Full Xcode/iOS build: not run.
+- Real iPhone drag/drop, scrolling, swipe-to-close, cancellation, and VoiceOver testing: pending.
+- No GitHub Actions workflow or IPA build was triggered.
+
 ## Next implementation batches
 
-1. Tab reordering, after verifying interaction design and persistence strategy.
-2. Tab groups, after selecting one authoritative membership model (avoid storing membership redundantly in both tabs and groups).
-3. Backward-compatible session model extensions only when a feature requires them; any new non-optional Codable fields need explicit migration/default decoding.
-4. Grid/list switcher and preview improvements, with real-device performance checks.
+1. Tab groups, after selecting one authoritative membership model (avoid storing membership redundantly in both tabs and groups).
+2. Backward-compatible session model extensions only when a feature requires them; any new non-optional Codable fields need explicit migration/default decoding.
+3. Grid/list switcher and preview improvements, with real-device performance checks.
 
 Memory-based WKWebView suspension remains deferred because removing or hiding WKWebViews is not a reliable public suspension mechanism and may disrupt page state.
