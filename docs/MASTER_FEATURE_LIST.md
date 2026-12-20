@@ -44,6 +44,7 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 - [DONE] Fall back to a single stream when the server ignores Range.
 - [IN CODE - DEVICE TEST PENDING] Pause now suspends existing background URLSession part tasks in place; Resume reactivates them. Missing tasks are recreated from their original ranges. Connectivity-failure resumeData handling remains.
 - [IN CODE - DEVICE TEST PENDING] Multipart 206 responses now require the probed ETag/Last-Modified validator to be echoed unchanged when one was captured; HTTP 416 on a fresh range request abandons the split plan and retries as a fresh single stream. Unknown fallback size is cleared rather than trusting stale metadata.
+- [IN CODE - DEVICE TEST PENDING] Startup recovery validates each completed part against its recorded and expected byte count; stale URLSession .dl / merge temp files, orphaned part directories, and abandoned WebKit temp downloads are cleaned without deleting retryable part/resume data.
 - [DEVICE OBSERVATION] Owner's direct-link 1 GB test showed “Paused • 12.3 MB” and “Restarts from the beginning” in the installed build; exact build SHA and server validator headers were not captured.
 - [DONE] Queue with a maximum of three active download items.
 - [DONE] Progress, speed, ETA, pause, resume, retry, and download notifications.
