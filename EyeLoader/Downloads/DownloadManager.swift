@@ -818,7 +818,9 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                           let parsed = Self.parseKey(key), parsed.0 == id,
                           let part = self.items[i].parts.first(where: { $0.index == parsed.1 }),
                           !part.done else { continue }
-                    if task.state == .canceling || task.state == .completed { continue }
+                    // Keep completed tasks in the snapshot until their queued delegate callback
+                    // commits the temporary file; starting a replacement too early could duplicate a part.
+                    if task.state == .canceling { continue }
                     foundParts.insert(parsed.1)
                     if task.state == .suspended { task.resume() }
                 }
