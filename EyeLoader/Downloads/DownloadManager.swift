@@ -746,12 +746,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     /// The server ignored the Range header: throw away the split plan and fetch the file as one stream.
-    private func fallBackToSingleStream(_ id: UUID) {
+    private func fallBackToSingleStream(_ id: UUID, expectedSize: Int64? = nil) {
         guard let i = index(of: id) else { return }
         cancelTasks(for: id, keepResume: false)
         let dir = Self.partsDir(id)
         try? FileManager.default.removeItem(at: dir)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let expectedSize, expectedSize > 0 { items[i].totalBytes = expectedSize }
+        items[i].rangeValidator = nil
+        items[i].rangeValidatorHeader = nil
         let size = items[i].totalBytes
         items[i].ranged = false
         items[i].parts = [DownloadPart(index: 0, start: 0, end: size > 0 ? size - 1 : -1)]
@@ -1028,7 +1031,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 if wasResumed {
                     restartWithoutResume(id, idx)
                 } else {
-                    fallBackToSingleStream(id)
+                    fallBackToSingleStream(id, expectedSize: parsedRange?.total)
                 }
                 return
             }
@@ -1037,7 +1040,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         // Range ignored by the server: no split download possible.
         if items[i].ranged && status == 200 && !wasResumed {
             try? fm.removeItem(at: temp)
-            fallBackToSingleStream(id)
+            let encoding = (response?.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased()
+            let responseSize = response?.expectedContentLength ?? -1
+            let newSize = (encoding.isEmpty || encoding == "identity") && responseSize > 0 ? responseSize : nil
+            fallBackToSingleStream(id, expectedSize: newSize)
             return
         }
 
