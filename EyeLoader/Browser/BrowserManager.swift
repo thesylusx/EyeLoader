@@ -302,8 +302,10 @@ final class BrowserManager: ObservableObject {
         }
         guard let index = targetIndex else { return }
 
-        let item = recentlyClosedTabs.remove(at: index)
-        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
+        // Keep the Recently Closed entry until the restored tab has been written to the
+        // main session. If the app is terminated between these writes, a duplicate
+        // Recently Closed entry is safer than losing the tab entirely.
+        let item = recentlyClosedTabs[index]
 
         let tab = makeTab(parent: nil)
         tab.groupID = item.groupID.flatMap { id in groups.contains(where: { $0.id == id }) ? id : nil }
@@ -314,6 +316,10 @@ final class BrowserManager: ObservableObject {
         if !item.wasHome {
             tab.resumeRestoredIfNeeded()
         }
+
+        saveSession()
+        recentlyClosedTabs.remove(at: index)
+        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
     }
 
     private func rememberClosedTab(_ tab: BrowserTab) {
