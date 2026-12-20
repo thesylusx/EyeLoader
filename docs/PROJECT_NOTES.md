@@ -86,9 +86,16 @@ Personal-use native SwiftUI iOS app: browser + download engine + custom video pl
 - All timings come from `Theme/Motion.swift`: `standard` = ease in/out 0.32 s (content swaps, tab switch cross-fade, bars, toast, progress), `spring` (response 0.42, damping 0.86) for snap-backs and bumps, `slow` 0.4 s, `standardDuration` for delays that must match, `flightDuration` 0.55 s for the download flight.
 - Tab overview: swipe right-to-left on a card (horizontal drags only, threshold 90 pt) slides it out in `standard` time, then removes it; shorter drags spring back.
 
-## Feature specs (planned)
-- M4 Media/Player: detect media during playback -> bottom-sheet downloader (uses the own engine); direct MP4 always saved as .mp4 (never converted to .m3u8); custom AVPlayer controls replacing the Quick Look preview (owner: it feels like a popup), background audio, Portrait/Landscape toggle button.
-- M5 Ad blocker: WKContentRuleList, toggles, custom rules/domains, whitelist, popup blocking. DNS section: only what is technically possible.
+## M4 Player — current implementation (source state on 2026-12-21)
+- Custom AVPlayer experience with background audio, Now Playing/lock-screen controls, remembered playback position, fullscreen, transport controls, playback speed, seek bar with drag-to-seek, ±10 s buttons and left/right double-tap seeking.
+- External subtitle support: local SRT/WebVTT file import, parsing/timeline, CC enable/disable, subtitle overlay, delay adjustment and reset. Website/embedded subtitle-track extraction is not included.
+- Player opens portrait-first, has an in-player Portrait/Landscape toggle, requests restoration of the orientation shape present at entry, and supports center-zone swipe-down dismissal. Left/right side zones are reserved for brightness and volume adjustment.
+- Latest source commit: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2` on `feat/ui-ux-premium`; the commit changes `Player/MediaPlayerView.swift` only. Xcode build and iPhone verification are still pending. Treat gesture cancellation and orientation edge cases as unverified until tested.
+- Remaining Player work: long-press 2x playback and Picture in Picture feasibility/implementation. MKV/WebM support remains a separate, last-priority build-risk investigation.
+
+## M5 Ad blocker — current implementation
+- Ad-block base and v2 list handling, downloadable filter lists, third-party-only rules, ad-slot hiding, fallback, pop-up/ad-redirect guard and banner cleanup are implemented. See `MASTER_CHECKLIST.md`, `PROJECT_STATUS.md`, and `CHANGELOG.md` for current boundaries and verification state.
+
 
 ## Known technical limits
 - WKWebView cannot use an app-level custom DNS. DNS section will offer: DoH for the app's own download requests (where feasible) and a guide for system-wide DoH. No invented features.

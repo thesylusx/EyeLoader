@@ -2,6 +2,39 @@
 
 Chronological implementation record. Status labels: PREPARED, PUSHED, CI PASS, DEVICE PASS, BLOCKED, REJECTED.
 
+## 2026-12-21 — Premium Player Batch 7: portrait-first orientation + swipe-down dismissal
+
+Branch: `feat/ui-ux-premium`
+Code commit: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`
+Parent: `22c4e42da34d4c30b1103e1bb78f035265bfb236`
+Source diff: only `EyeLoader/Player/MediaPlayerView.swift` (+133/−37), independently checked against the branch head.
+
+### Changes
+- [x] Player entry requests portrait first and records the orientation shape present when the player opened.
+- [x] In-player orientation button toggles portrait/landscape and reflects the current screen shape.
+- [x] Player exit requests restoration of the entry orientation shape when it differs.
+- [x] Center-zone downward swipe dismisses the player; left/right side zones remain for brightness/volume adjustment.
+- [x] Existing seek bar/drag-to-seek, ±10 s controls, double-tap seeking, speed and external SRT/WebVTT subtitle integration remain in the Player source.
+
+### Verification
+- [x] GitHub branch HEAD, parent, commit message and changed-file list verified.
+- [x] Source diff reviewed; no source files beyond MediaPlayerView.swift changed in this commit.
+- [ ] XcodeGen + iOS Release build: not verified.
+- [ ] iPhone device tests: pending. Check portrait-first behavior, both orientation directions, restoration on exit, playback continuity, center/side swipe boundaries, cancelled drag, control/scrubber hit testing, seek/double-tap, subtitles, speed, background audio and Now Playing.
+
+### Risks / boundaries
+- A cancelled SwiftUI drag may not reach the normal end handler; test that the player never remains offset.
+- Entry-landscape followed by physical device rotation before exit may expose an orientation-restoration edge case.
+- System volume adjustment relies on locating the slider inside MPVolumeView; validate on device and do not claim public direct-volume control.
+- Source commit is not evidence of a successful build or device test.
+
+### Documentation follow-up
+- [x] Synchronized CHANGELOG, MASTER_CHECKLIST, PROJECT_STATUS, PROJECT_MAP, PROJECT_NOTES, DEVELOPMENT_ROADMAP, AI_WORKFLOW_CHECKLIST and this work log in a separate documentation-only commit.
+
+### Next
+Owner-triggered build and Player device regression; fix only confirmed defects in a small follow-up batch.
+
+
 ## 2026-12-20 — Batch 001: WKDownload resume + project control
 
 Branch: fix/webkit-download-resume

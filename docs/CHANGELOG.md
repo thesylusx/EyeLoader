@@ -3,6 +3,18 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Premium Player/UI batch (2026-12-21)
+
+### Added / Improved (source committed on `feat/ui-ux-premium`; build and device verification pending)
+- Player opens portrait-first, provides an in-player Portrait/Landscape toggle, and requests restoration of the orientation shape present when the player opened.
+- A downward swipe beginning in the center zone dismisses the player; left/right side zones remain assigned to brightness/volume adjustment. Existing seek bar, drag-to-seek, ±10 s controls, double-tap seeking, playback speed, and external SRT/WebVTT subtitle support remain in the Player implementation.
+- Source commit: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2` (only `EyeLoader/Player/MediaPlayerView.swift`, +133/−37).
+
+### Verification status
+- Source diff and branch head verified.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone device tests: PENDING, including orientation restoration, center/side gesture boundaries, cancelled drags, seek controls, subtitles, and playback continuity.
+
 ## Unreleased — development batch (2026-12-20)
 
 ### Fixed / Improved (pushed to `fix/webkit-download-resume`; build and device verification pending)

@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
+Updated: 2026-12-21. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -14,6 +14,7 @@ Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: 
 - Page tools (110dc14): menu tiles "PDF" (whole page, one continuous PDF page) and "Screenshot" (visible area, PNG). New `Browser/PageTools.swift`; tiles in `BrowserMenuSheet.swift`. Output goes through `DownloadManager.webBegin / webNamed / webFinished` (Downloads list + Files app), name = "<page title> yyyyMMdd-HHmmss.pdf|png". Limits: screenshot = visible part only; video / DRM areas can be black.
 - Start page search suggestions (ea8a059): typing in the start page search bar lists matching bookmarks + history under it (same `AddressSuggestionEngine` as the address bar, up to 6; tap = open, arrow = copy into field). Only `Browser/StartPageView.swift` changed; local data only, no network.
 - Download auto-resume on network drop (ea8a059): new `Downloads/NetworkAutoResume.swift` (NWPathMonitor, started in `EyeLoaderApp.swift`). When the connection returns, items that FAILED only for connectivity ("No internet connection." / "The connection timed out." / "The connection was lost." / "Could not reach the server.") are resumed via `DownloadManager.resume` (uses resume data), max 5 auto-resumes per item, toast "Network is back: resuming N downloads". Web (page-click) and HLS rows are skipped. Engine file itself unchanged.
+- Premium Player/UI branch (commit `bc0fb0f`): portrait-first player entry; in-player Portrait/Landscape toggle; restore the orientation shape present on player entry; center-zone swipe-down dismissal; left/right side-zone brightness/volume. Existing seek/drag-seek, ±10 s/double-tap seeking, speed and external SRT/WebVTT subtitle controls remain in source. Only `Player/MediaPlayerView.swift` changed in this commit. Xcode build and iPhone device testing are pending.
 
 ## Dropped on purpose
 Private tab, DNS section, Live Activity / widget extension, extended clipboard auto-detection (out of scope or risk the unsigned build).
@@ -22,13 +23,14 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 1. ~~Page tools~~ (in code)
 2. ~~Start page search suggestions~~ (in code)
 3. Overview list of customised sites in Settings (per-site settings).
-4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; player swipe volume / brightness, long-press 2x, `.srt` / `.vtt` subtitles, Picture in Picture; HLS video + audio merge (feasibility check first); mkv / webm via a library (last, build-risk check first). (auto-resume on network drop: done in code)
+4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; remaining Player work (long-press 2x, Picture in Picture); HLS video + audio merge (feasibility check first); MKV / WebM via a library (last, build-risk check first). (auto-resume on network drop: done in code; Player swipe/orientation/subtitles/seeking are in code, awaiting build/device verification)
 
 ## Known limits (short)
 - Page-click downloads (WebKit) cannot pause and die when the app is killed.
 - HLS downloads are foreground-only; output .ts (or .mp4 for fMP4); separate audio saved as a second file; DASH / blob / DRM not supported.
 - Userscripts: no `GM_setClipboard` / `GM_notification` (warn only), no `@resource`.
-- Player opens only AVFoundation formats; others fall back to Quick Look.
+- Player opens only AVFoundation formats; others fall back to Quick Look. External SRT/WebVTT files are supported; automatic website subtitle-track extraction is not recorded as implemented.
+- Player orientation and swipe-down behavior are source-committed but not Xcode-build/device-verified. Center-drag cancellation and restoring orientation after physical device rotation need real-device checks. System volume adjustment uses an MPVolumeView slider lookup and may be sensitive to UIKit view hierarchy changes.
 - Ad blocker: tapped `target=_blank` links to unknown ad domains still open; first compile of a big list can take a minute (cached afterwards).
 - Long-press image menu: main frame only; no-extension image saved as .jpg.
 - Page tools rows are "web" rows: a failed/removed one cannot be retried from the list (just save again from the menu).
@@ -39,7 +41,9 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - FAIL: page-triggered 900.36 MB `.m4v` from Bunkr interrupted by Airplane Mode. WebKit reported `The network connection was lost`; Retry restarted from the beginning.
 - This is the critical Phase 1 defect. The source fix is pushed to `fix/webkit-download-resume`; CI build and device verification are pending.
 
-## Current implementation batch
+## Current implementation batches
+- Premium Player/UI: `feat/ui-ux-premium` at `bc0fb0f` (source committed; Xcode build and iPhone tests pending). See the Player entry above and the chronological record in `WORK_LOG.md`.
+- Download reliability: `fix/webkit-download-resume` (separate branch; do not conflate its build/device status with the Player branch).
 - WKDownload resume/pause integration: capture WebKit resume data, resume on the originating WKWebView, bounded retained WebViews, cleanup, and explicit fallback. See `WORK_LOG.md`.
 - Swift frontend syntax parsing passed for all Swift source files. This does not replace Xcode build or iPhone tests.
 

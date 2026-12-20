@@ -17,10 +17,10 @@ EyeLoader/
    |  |- Motion.swift               Shared animation timings (standard 0.32 s ease, spring, slow, flightDuration)
    |  `- Wallpaper.swift            WallpaperStore (custom photo) + HeroBackground view
    |- Player/                       Custom AVPlayer experience and supporting playback state
-   |  |- MediaPlayerView.swift      Custom player UI, playback model, transport controls, scrubber, fullscreen/orientation and subtitle integration
+   |  |- MediaPlayerView.swift      Custom player UI/model, transport controls, seek scrubber, speed, portrait-first entry, orientation toggle/restore, swipe zones/dismissal and subtitle integration
    |  |- PlayerSubtitles.swift      SRT/WebVTT parsing, cue timeline, subtitle controller, style and overlay
    |  |- PlayerExtras.swift         Now Playing / lock-screen metadata and remote command integration
-   |  |- PlayerGestures.swift       Player gesture support
+   |  |- PlayerGestures.swift       Player HUD/gesture helpers and system-volume view integration used by brightness/volume swipes
    |  |- PlaybackPositionStore.swift Persisted playback position
    |  `- InlineVideoSync.swift      Inline webpage video synchronization support
    |- Browser/

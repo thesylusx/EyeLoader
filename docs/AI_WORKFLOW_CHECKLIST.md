@@ -6,22 +6,23 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 
 ## 1. AI ownership — do not mix responsibilities
 
-- **Claude — Player + UI/UX implementation.** Continue the existing Player/UI work in the designated branch. Do not assign Userscripts security work to Claude unless the owner explicitly changes the assignment.
-- **Kilo — Userscripts / UserScript Security.** Its role is limited to Userscripts architecture, security review, and a separately approved implementation task. Do not ask Kilo to audit Player/UI.
-- **Project coordinator (ChatGPT) — workflow, source cross-check, task sequencing, and review of the reports.** Do not claim a build/device test happened unless the owner reports it or CI proves it.
+- **Claude — Player + UI/UX source implementation only.** Continue Player/UI work in `feat/ui-ux-premium`. Do not assign Userscripts or documentation-maintenance work to Claude unless the owner explicitly changes the split.
+- **Kilo — documentation maintenance + Userscripts security review.** After a source commit is independently verified, Kilo may update only relevant project docs (no Swift source, builds, Actions, PRs, merges or releases). Userscripts architecture/security remains a separate read-only review unless the owner explicitly approves implementation. Do not ask Kilo to audit Player/UI.
+- **Project coordinator (ChatGPT) — workflow, GitHub source cross-check, task sequencing, documentation consistency review, and report review.** Do not claim a build/device test happened unless the owner reports it or CI proves it.
 
 ## 2. Current verified position (2026-12-21)
 
 ### Premium Player/UI branch
 - Branch: `feat/ui-ux-premium`
-- Last known HEAD before this checklist note: `2d7eff338fe5ff34df7e0bf1f1e752c0f7591206`
-- Branch comparison before adding this coordination note: 11 commits ahead of `main`, 0 behind (checked 2026-12-21). Documentation-only commits have since been added on this branch. Always verify the live HEAD and ahead/behind count before starting another task; do not rely on this historical count.
+- Verified HEAD: `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2` (checked 2026-12-21); parent `22c4e42da34d4c30b1103e1bb78f035265bfb236`. Recheck the live HEAD before every new task.
 - Player work already in this branch:
   - Batch 3: `PlayerSubtitles.swift` — SRT/WebVTT parser, timeline, controller, overlay.
   - Batch 4B: subtitle controls/integration in `MediaPlayerView.swift`.
   - Batch 5: premium player controls, custom scrubber, play button and audio artwork in `MediaPlayerView.swift`.
   - Batch 6: visual consistency in AdBlock and Toolbox settings.
-  - `docs/PROJECT_MAP.md` and `docs/WORK_LOG.md` record the above.
+  - Batch 7 (`bc0fb0f`): portrait-first entry, in-player orientation toggle, restore entry orientation, center-zone swipe-down dismissal; side zones retain brightness/volume.
+  - Existing seek/drag-seek, ±10 s/double-tap, speed and external SRT/WebVTT subtitles remain present in source.
+  - `docs/PROJECT_MAP.md` and `docs/WORK_LOG.md` record the current Player files and batches.
 - **Not verified yet:** Xcode/iOS build for the latest branch and real iPhone testing of the Player/UI behavior. Source review or Swift syntax parsing is not a substitute.
 - The exact last interrupted Claude action is not established by this note. Claude must use its existing conversation context first; do not invent what was interrupted.
 
@@ -33,6 +34,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 ### Project documentation state
 - Existing: `docs/WORK_LOG.md`, `docs/PROJECT_MAP.md`, `docs/MASTER_CHECKLIST.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/PROJECT_STATUS.md`, `docs/PROJECT_NOTES.md`.
 - `docs/NEXT_TASK.md`, `docs/DEVELOPMENT_PROGRESS.md`, and `docs/PROJECT_DECISIONS.md` were not found on `feat/ui-ux-premium` when checked. Do not assume they exist.
+- Kilo's read-only inspection of local `main` did not reflect the active Player branch: the feature branch contains `EyeLoader/Player/` and both `WORK_LOG.md` and `DEVELOPMENT_ROADMAP.md`.
 
 ## 3. Today's coordination work — 2026-12-21
 
@@ -41,16 +43,16 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 - Checked Kilo's recent audit context: it inspected local `main`, not `feat/ui-ux-premium`; therefore its missing-Player-file observations do not describe the active premium branch and must not trigger duplicate work.
 - Checked GitHub: `feat/ui-ux-premium` exists and is 11 commits ahead of `main`, 0 behind.
 - Confirmed the Player subtitle and premium UI batches are already recorded in the branch work log; build/device verification remains outstanding.
+- Verified Player Batch 7 commit `bc0fb0f` and synchronized all relevant documentation on `feat/ui-ux-premium`; no build, Actions run, PR, merge or release was triggered.
 - Created `docs/AI_WORKFLOW_CHECKLIST.md` and indexed it in `docs/PROJECT_MAP.md` on `feat/ui-ux-premium` (documentation-only commits). No source-code implementation, IPA build, Actions run, PR merge, or release was performed as part of this coordination check.
 
 ## 4. Ordered next-step checklist
 
-### Step 1 — Resume Claude's existing Player/UI task
-- [ ] Use the same Claude conversation if its context is still available; otherwise use the compact resume prompt below.
-- [ ] Claude must first identify the exact last completed Player/UI batch and the exact unfinished task from its conversation context and the project notes.
-- [ ] If the interruption point cannot be recovered, Claude must not guess. It should inspect only the relevant checklist/work-log entries and the minimum Player files needed to identify one next task.
-- [ ] Implement only one small, clearly scoped Player task after stating its target files and waiting for owner approval if the task differs from the already-approved work.
-- [ ] Do not re-audit the whole repository or reread unrelated files.
+### Step 1 — Validate the committed Player/UI batch
+- [ ] Do not repeat completed implementation or broad audits. The latest source batch is `bc0fb0f`.
+- [ ] Owner manually triggers the unsigned IPA workflow only when ready; AI must not trigger it.
+- [ ] Install using the owner's normal signing workflow and run the Player regression listed in `MASTER_CHECKLIST.md` / `WORK_LOG.md`.
+- [ ] Fix only confirmed defects in a small, separately approved Claude batch. Long-press 2x and PiP are future tasks, not part of the current verification batch.
 
 ### Step 2 — Validate Premium Player/UI branch
 - [ ] Review the exact diff and commit SHA.
@@ -101,7 +103,7 @@ Use this only in Claude's existing NovaSurf Player/UI conversation or a new conv
 
 ## 7. Compact Kilo rule
 
-Kilo remains assigned to Userscripts / UserScript Security only. Do not ask it to audit Player/UI or the entire repository. Use the latest approved Userscripts task and current branch/commit, and keep the work read-only unless the owner explicitly approves implementation.
+Kilo owns documentation maintenance after ChatGPT verifies the source commit and exact changed-file list. It must first inspect the current feature branch and relevant docs, then update only docs that genuinely need synchronization; preserve history and existing wording, never edit Swift source, and label source/build/device status accurately. Do not create missing docs unless explicitly requested. Kilo's Userscripts role remains a separate read-only architecture/security review; implementation requires explicit owner approval. Never ask Kilo to audit Player/UI or the entire repository.
 
 ---
 This checklist is a coordination record, not proof that builds or device tests passed. Update it after each meaningful batch and keep the latest status explicit.

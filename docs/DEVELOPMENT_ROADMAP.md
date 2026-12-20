@@ -1,6 +1,6 @@
 # NovaSurf — Master Development Roadmap
 
-Updated: 2026-12-20
+Updated: 2026-12-21
 Repository: thesylusx/EyeLoader · App: NovaSurf · Bundle ID: com.novasurf.app
 Baseline: main at 8360e0d58a04ca6fa6c69af60f9711e96295a3ee · Minimum iOS: 16.0
 
@@ -37,9 +37,13 @@ Exit gate: Xcode build passes and owner confirms the interruption/regression mat
 Boundary: WebKit resume is same-process only in this design. If no resume data is returned, URLSession fallback may fail for one-time or POST-only links.
 
 ## Phase 2 — Media player and fullscreen
-- Audit WKWebView fullscreen callbacks and custom AVPlayer ownership before changes.
-- Preserve playback session when entering/exiting fullscreen where possible; test multiple sites, orientation, background audio, Now Playing, interruptions, route changes, and return-to-page.
-- Evaluate PiP, subtitles, swipe brightness/volume, and long-press 2x independently; do not promise DRM or unsupported codecs.
+Source implementation is now present on `feat/ui-ux-premium`; the latest Player orientation/dismissal commit is `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`. This is not yet Xcode-build-verified or device-tested.
+- [x] Custom player, background audio, Now Playing, remembered position, fullscreen, transport controls and playback speed (baseline implementation; latest UI batch still needs regression testing).
+- [x] Seek bar/drag-to-seek, ±10 s controls, left/right double-tap seeking, external SRT/WebVTT import/display and subtitle delay controls are present in source.
+- [x] Portrait-first player entry, in-player Portrait/Landscape toggle, restore the orientation shape present on entry, center-zone downward swipe-to-dismiss, and side-zone brightness/volume gestures are present in source.
+- [ ] Build the branch with the manual unsigned IPA workflow (owner-triggered only) and run the full Player regression on iPhone.
+- [ ] Specifically test orientation changes in both directions without playback reset; restore orientation on exit; center/side swipe boundaries; gesture cancellation; controls/scrubber hit testing; seek/double-tap; subtitles/delay; playback speed; background audio and Now Playing.
+- [ ] Evaluate long-press 2x and PiP independently. MKV/WebM remains a separate last-priority build-risk investigation.
 
 ## Phase 3 — Browser UI/UX and settings
 - Finish customised-sites overview in Settings.
@@ -80,5 +84,6 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 ## Deferred unless scope changes
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
-## Current batch
-fix/webkit-download-resume — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration, and synchronized project records. Swift syntax parsing passed; Xcode build and iPhone test remain pending.
+## Current active batches
+- `feat/ui-ux-premium` — Player/UI source through `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`; orientation, swipe-to-dismiss, seeking, speed and external subtitle work recorded above. Xcode build and iPhone tests pending.
+- `fix/webkit-download-resume` — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration. Separate workstream; Swift syntax parsing passed for its batch, Xcode build and iPhone test remain pending.

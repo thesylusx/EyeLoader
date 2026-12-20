@@ -1,6 +1,6 @@
 # EyeLoader - Master Feature Checklist
 
-Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
+Updated: 2026-12-21. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
 
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
@@ -33,8 +33,10 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [PENDING] Search / filter / rename; verify actual multi-range behavior and background relaunch on device.
 
 ## F. Player
-- [DONE] Custom player, background audio, rotate / fullscreen, Now Playing controls, remembered position
-- [PENDING] Swipe volume / brightness, long-press 2x, subtitles, Picture in Picture; mkv / webm via library (last, build-risk check)
+- [DONE] Custom AVPlayer player, background audio, Now Playing controls, remembered position, fullscreen, playback speed, transport controls
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Seek bar + drag-to-seek, ±10 s controls and left/right double-tap seeking; external SRT/WebVTT import, display and subtitle delay controls.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Portrait-first player entry, in-player Portrait/Landscape toggle, restoration of the orientation shape present on entry, and center-zone downward swipe to dismiss. Brightness/volume adjustment remains in the left/right side zones.
+- [PENDING] Long-press 2x playback, Picture in Picture; MKV / WebM via library (last, build-risk check).
 
 ## G. Ad blocker
 - [DONE] M5 base blocker, Ad blocker v2 (downloadable lists, third-party-only rules, ad-slot hiding, fallback)
@@ -43,6 +45,7 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 ## Work order
 1. Build + test WKDownload resume on iPhone (critical owner-reported failure).
 2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
+2a. Separately build and device-test `feat/ui-ux-premium`: Player portrait/landscape toggle and restoration, center swipe-down dismissal, side brightness/volume zones, seek/double-tap controls, subtitles, speed, and redesigned screens.
 3. Audit actual multipart Range/206 behavior and background recovery.
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
 5. Media player extras and HLS merge feasibility audit; codec-library work last.
