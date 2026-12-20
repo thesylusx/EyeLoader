@@ -13,10 +13,30 @@ private struct SavedSession: Codable {
     var activeIndex: Int
 }
 
+/// Lightweight snapshot used to reopen a tab without retaining its WKWebView.
+struct RecentlyClosedTab: Codable, Identifiable {
+    let id: UUID
+    let url: URL?
+    let title: String
+    let wasHome: Bool
+    let closedAt: Date
+
+    init(id: UUID = UUID(), url: URL?, title: String, wasHome: Bool, closedAt: Date = Date()) {
+        self.id = id
+        self.url = url
+        self.title = title
+        self.wasHome = wasHome
+        self.closedAt = closedAt
+    }
+}
+
 final class BrowserManager: ObservableObject {
     private static let sessionKey = "eyeloader.tabs.session"
+    private static let recentlyClosedKey = "eyeloader.tabs.recentlyClosed"
+    private static let recentlyClosedLimit = 20
 
     @Published private(set) var tabs: [BrowserTab] = []
+    @Published private(set) var recentlyClosedTabs: [RecentlyClosedTab] = []
     @Published var activeTabID: UUID?
     /// A tapped .user.js link that waits for the install prompt (shown by RootView).
     @Published var pendingUserScriptURL: URL?
@@ -28,6 +48,7 @@ final class BrowserManager: ObservableObject {
     init(history: HistoryStore, userScripts: UserScriptStore) {
         self.history = history
         self.userScripts = userScripts
+        recentlyClosedTabs = Persistence.load([RecentlyClosedTab].self, key: Self.recentlyClosedKey) ?? []
 
         // Scripts or the master switch changed: refresh every open tab (applies from the next page load).
         Publishers.CombineLatest(userScripts.$scripts, userScripts.$enabled)
@@ -138,9 +159,61 @@ final class BrowserManager: ObservableObject {
         if changed { tab.resumeRestoredIfNeeded() }
     }
 
+    /// Opens a second tab at the same page URL. Web history and in-page state are intentionally not cloned.
+    func duplicateTab(_ tab: BrowserTab) {
+        guard tabs.contains(where: { $0.id == tab.id }) else { return }
+        guard !tab.isHome, let url = tab.url else {
+            newTab()
+            return
+        }
+
+        let duplicate = makeTab(parent: nil)
+        duplicate.restore(url: url, title: tab.title, startOnHome: false)
+        activeTabID = duplicate.id
+        duplicate.resumeRestoredIfNeeded()
+    }
+
+    /// Reopens the newest closed tab, or a specific item selected from the Recently Closed menu.
+    func restoreRecentlyClosed(_ id: UUID? = nil) {
+        let targetIndex: Int?
+        if let id = id {
+            targetIndex = recentlyClosedTabs.firstIndex(where: { $0.id == id })
+        } else {
+            targetIndex = recentlyClosedTabs.isEmpty ? nil : 0
+        }
+        guard let index = targetIndex else { return }
+
+        let item = recentlyClosedTabs.remove(at: index)
+        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
+
+        let tab = makeTab(parent: nil)
+        if let url = item.url {
+            tab.restore(url: url, title: item.title, startOnHome: item.wasHome)
+        }
+        activeTabID = tab.id
+        if !item.wasHome {
+            tab.resumeRestoredIfNeeded()
+        }
+    }
+
+    private func rememberClosedTab(_ tab: BrowserTab) {
+        let scheme = tab.url?.scheme?.lowercased() ?? ""
+        let restorableURL = ["http", "https"].contains(scheme) ? tab.url : nil
+        let item = RecentlyClosedTab(url: restorableURL,
+                                     title: tab.title,
+                                     wasHome: tab.isHome)
+        recentlyClosedTabs.insert(item, at: 0)
+        if recentlyClosedTabs.count > Self.recentlyClosedLimit {
+            recentlyClosedTabs.removeLast(recentlyClosedTabs.count - Self.recentlyClosedLimit)
+        }
+        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
+    }
+
     func closeTab(_ tab: BrowserTab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let wasActive = tab.id == activeTabID
+        let parentID = tab.parentID
+        rememberClosedTab(tab)
         let parentID = tab.parentID
         if !tab.handedOffDownload {
             tab.webView.stopLoading()
