@@ -15,7 +15,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 ### Premium Player/UI branch
 - Branch: `feat/ui-ux-premium`
 - Last known HEAD before this checklist note: `2d7eff338fe5ff34df7e0bf1f1e752c0f7591206`
-- Branch comparison: 11 commits ahead of `main`, 0 behind (checked 2026-12-21).
+- Branch comparison before adding this coordination note: 11 commits ahead of `main`, 0 behind (checked 2026-12-21). The checklist and Project Map documentation commits add two more commits; the branch is therefore expected to be 13 commits ahead, 0 behind.
 - Player work already in this branch:
   - Batch 3: `PlayerSubtitles.swift` — SRT/WebVTT parser, timeline, controller, overlay.
   - Batch 4B: subtitle controls/integration in `MediaPlayerView.swift`.
@@ -41,7 +41,7 @@ This is the operating note for continuing work. Treat GitHub branch contents and
 - Checked Kilo's recent audit context: it inspected local `main`, not `feat/ui-ux-premium`; therefore its missing-Player-file observations do not describe the active premium branch and must not trigger duplicate work.
 - Checked GitHub: `feat/ui-ux-premium` exists and is 11 commits ahead of `main`, 0 behind.
 - Confirmed the Player subtitle and premium UI batches are already recorded in the branch work log; build/device verification remains outstanding.
-- No source-code implementation, IPA build, Actions run, PR merge, or release was performed as part of this coordination check.
+- Created `docs/AI_WORKFLOW_CHECKLIST.md` and indexed it in `docs/PROJECT_MAP.md` on `feat/ui-ux-premium` (documentation-only commits). No source-code implementation, IPA build, Actions run, PR merge, or release was performed as part of this coordination check.
 
 ## 4. Ordered next-step checklist
 
