@@ -414,6 +414,7 @@ final class BrowserManager: ObservableObject {
                 .eraseToAnyPublisher()
             }
             .switchToLatest()
+            .eraseToAnyPublisher()
 
         Publishers.MergeMany([
             $tabs.map { _ in () }.eraseToAnyPublisher(),
