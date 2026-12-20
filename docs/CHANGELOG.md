@@ -13,6 +13,8 @@ The release workflow copies the matching section into the GitHub Release notes a
 - Direct-link Pause now suspends existing background URLSession tasks in place; Resume reactivates them through the normal max-active scheduler. Missing tasks are recreated from their original byte ranges. This source change is not yet built or device-tested.
 - Multipart 206 responses now require the captured ETag/Last-Modified validator to be echoed unchanged; a missing or changed validator causes safe single-stream fallback.
 - A fresh HTTP 416 response now abandons the split range plan and falls back to a new full request. If no trustworthy new total is available, stale expected-size metadata is cleared.
+- Startup recovery verifies completed part files against their recorded and expected byte counts; stale completed-part state is reset so only invalid parts are downloaded again.
+- Startup cleanup removes orphaned part directories, uncommitted URLSession `.dl` files, interrupted `merged.tmp` files, and the dedicated WebKit temp root while preserving retryable part files and valid resume data.
 - Earlier owner tests confirmed Pause/Resume on a separate case and partial Airplane Mode recovery. Final downloaded file works correctly in the owner's practical test (functional integrity PASS; no trusted checksum comparison).
 
 
