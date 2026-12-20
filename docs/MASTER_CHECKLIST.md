@@ -27,10 +27,11 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [DROPPED] Live Activity / Dynamic Island
 
 ## E. Downloads
-- [DONE] Multi-part background URLSession engine, pause / resume, speed / ETA, page-click downloads, multi-select, notifications and live progress.
+- [IN CODE - DEVICE TEST PENDING] Multi-part background URLSession engine, in-place task suspension for Pause / Resume, speed / ETA, page-click downloads, multi-select, notifications and live progress.
 - [IN CODE - NOT BUILT] NetworkAutoResume for normal URLSession download rows (connectivity-only failures; max 5 attempts; WebKit/HLS excluded).
-- [DEVICE PARTIAL] WebKit page-download resume-data handling on `fix/webkit-download-resume`; owner confirms Pause/Resume, Airplane Mode recovery varies by site; same-process only, fallback may restart.
+- [DEVICE PARTIAL] WebKit page-download resume-data handling on `fix/webkit-download-resume`; earlier Pause/Resume test passed, but TestFile.to returned no resume data on Pause; Airplane Mode recovery varies by site; same-process only, fallback may restart.
 - [IN CODE - NOT BUILT] Normal URLSession multipart integrity hardening: exact Content-Range validation and If-Range using strong ETag / Last-Modified when available; suspicious range falls back to single stream.
+- [IN CODE - NOT BUILT] Normal URLSession Pause now suspends existing background tasks rather than cancelling them for resumeData; direct-link device verification is pending.
 - [PENDING] Search / filter / rename; device-verify actual multi-range behavior, final file openability, and background relaunch.
 - [DONE] Owner confirms final downloaded file works correctly in practical use (functional integrity PASS; trusted checksum not compared).
 
@@ -43,7 +44,7 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Build + test WKDownload resume on iPhone (critical owner-reported failure).
+1. Finish source audit of WebKit nil-resume fallback and background URLSession task suspension; do not run the IPA workflow until the owner approves a meaningful combined test gate.
 2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
 3. Audit actual multipart Range/206 behavior and background recovery.
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
