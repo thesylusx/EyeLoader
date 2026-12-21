@@ -53,6 +53,7 @@ final class MediaPlayerModel: ObservableObject {
     private var presentationGeneration = 0
     private var pendingPresentationPosition: Double?
     private var presentationSessionReady = false
+    private var presentationSeekInFlight = false
     private var timeObserver: Any?
     private var playerObservations: [NSKeyValueObservation] = []
     private var itemObservations: [NSKeyValueObservation] = []
@@ -125,6 +126,7 @@ final class MediaPlayerModel: ObservableObject {
         let target = max(0, position.isFinite ? position : current)
         pendingPresentationPosition = target
         presentationSessionReady = false
+        presentationSeekInFlight = false
         wantsToPlay = true
         reachedEnd = false
 
@@ -142,16 +144,16 @@ final class MediaPlayerModel: ObservableObject {
 
     private func beginPendingPresentationIfReady(generation: Int) {
         guard generation == presentationGeneration,
-              presentationSessionReady,
+              presentationSessionReady, !presentationSeekInFlight,
               let target = pendingPresentationPosition,
               wantsToPlay, !failed, item.status == .readyToPlay else { return }
 
-        pendingPresentationPosition = nil
-        presentationSessionReady = false
         let now = player.currentTime().seconds
         let currentTime = now.isFinite ? max(0, now) : current
 
         guard abs(currentTime - target) > 0.25 else {
+            pendingPresentationPosition = nil
+            presentationSessionReady = false
             current = target
             startPresentationPlayback(generation: generation)
             return
@@ -159,24 +161,30 @@ final class MediaPlayerModel: ObservableObject {
 
         let boundedTarget = duration > 0 ? min(target, duration) : target
         current = boundedTarget
+        presentationSeekInFlight = true
         let tolerance = isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero
         runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
             guard let self, self.presentationGeneration == generation,
                   self.wantsToPlay, !self.failed else { return }
+            self.presentationSeekInFlight = false
             if finished {
                 self.current = boundedTarget
-            } else {
-                // A seek can be cancelled when AVPlayer replaces/reloads an item. Wait for the replacement
-                // item rather than starting playback against an item that is not ready yet.
-                guard self.item.status == .readyToPlay else {
-                    self.pendingPresentationPosition = boundedTarget
-                    self.presentationSessionReady = true
-                    return
-                }
+                self.pendingPresentationPosition = nil
+                self.presentationSessionReady = false
+                self.startPresentationPlayback(generation: generation)
+            } else if self.item.status == .readyToPlay {
+                // AVPlayer can cancel a seek if another seek supersedes it. Do not race that seek;
+                // use the actual settled clock only when the current item is still ready.
                 let actual = self.player.currentTime().seconds
                 if actual.isFinite { self.current = max(0, actual) }
+                self.pendingPresentationPosition = nil
+                self.presentationSessionReady = false
+                self.startPresentationPlayback(generation: generation)
+            } else {
+                // The item was replaced during the seek. Keep the page position pending until the new item is ready.
+                self.presentationSessionReady = true
+                self.beginPendingPresentationIfReady(generation: generation)
             }
-            self.startPresentationPlayback(generation: generation)
         }
     }
 
@@ -384,6 +392,7 @@ final class MediaPlayerModel: ObservableObject {
         presentationGeneration += 1
         pendingPresentationPosition = nil
         presentationSessionReady = false
+        presentationSeekInFlight = false
         wantsToPlay = false
         loadGeneration += 1
 
