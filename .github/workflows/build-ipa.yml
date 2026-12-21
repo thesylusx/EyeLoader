@@ -98,7 +98,7 @@ jobs:
             if [ -n "$RELEASE_NOTES" ]; then
               echo
               echo "Highlights:"
-              printf '%s\n' "$RELEASE_NOTES"
+              printf '%s' "$RELEASE_NOTES" | tr ';' '\n' | sed '/^[[:space:]]*$/d'
             fi
           } > release_notes.md
           cat release_notes.md
