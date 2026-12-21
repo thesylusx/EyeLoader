@@ -1,8 +1,8 @@
 name: Build Unsigned IPA
 
 # Run it by hand: GitHub > Actions > Build Unsigned IPA > Run workflow.
-# `version` is optional. Blank = automatic tag "v<top CHANGELOG version>-r<run number>".
-# `release_notes` is optional. Add one short change per line; leave blank for no highlights.
+# \`version\` is optional. Blank = automatic tag "v<top CHANGELOG version>-r<run number>".
+# \`release_notes\` is optional. Add one short change per line; leave blank for no highlights.
 # The workflow creates the tag and the GitHub Release (with the unsigned IPA) itself.
 on:
   workflow_dispatch:
@@ -30,16 +30,16 @@ jobs:
 
       - name: Resolve version
         env:
-          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_VERSION: \${{ github.event.inputs.version }}
         run: |
-          BASE=$(grep -m1 -oE '^## v[0-9]+\\.[0-9]+\\.[0-9]+' docs/CHANGELOG.md | sed 's/^## v//')
+          BASE=$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' docs/CHANGELOG.md | sed 's/^## v//')
           if [ -n "$INPUT_VERSION" ]; then
-            TAG="v${INPUT_VERSION#v}"
+            TAG="v\${INPUT_VERSION#v}"
           else
-            TAG="v${BASE}-r${GITHUB_RUN_NUMBER}"
+            TAG="v\${BASE}-r\${GITHUB_RUN_NUMBER}"
           fi
-          VERSION="${TAG#v}"
-          NOTES_VERSION="${VERSION%%-*}"
+          VERSION="\${TAG#v}"
+          NOTES_VERSION="\${VERSION%%-*}"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "NOTES_VERSION=$NOTES_VERSION" >> "$GITHUB_ENV"
@@ -62,6 +62,8 @@ jobs:
           fi
 
       - name: Install XcodeGen
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
         run: brew install xcodegen
 
       - name: Generate Xcode project
@@ -69,38 +71,38 @@ jobs:
 
       - name: Build (unsigned)
         run: |
-          xcodebuild \\
-            -project EyeLoader.xcodeproj \\
-            -scheme EyeLoader \\
-            -configuration Release \\
-            -sdk iphoneos \\
-            -destination 'generic/platform=iOS' \\
-            -derivedDataPath build \\
-            MARKETING_VERSION="${NOTES_VERSION}" \\
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \\
-            CODE_SIGNING_ALLOWED=NO \\
-            CODE_SIGNING_REQUIRED=NO \\
-            CODE_SIGN_IDENTITY="" \\
+          xcodebuild \
+            -project EyeLoader.xcodeproj \
+            -scheme EyeLoader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="\${NOTES_VERSION}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build
 
       - name: Package IPA
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/NovaSurf.app Payload/
-          zip -qry "NovaSurf-${TAG}.ipa" Payload
+          zip -qry "NovaSurf-\${TAG}.ipa" Payload
           ls -lh *.ipa
 
       - name: Prepare release notes
         env:
-          RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+          RELEASE_NOTES: \${{ github.event.inputs.release_notes }}
         run: |
           {
-            echo "NovaSurf ${TAG} (build ${BUILD_NUMBER})"
+            echo "NovaSurf \${TAG} (build \${BUILD_NUMBER})"
             echo "Unsigned IPA - sign it yourself before installing."
             if [ -n "$RELEASE_NOTES" ]; then
               echo
               echo "Highlights:"
-              printf '%s\\n' "$RELEASE_NOTES"
+              printf '%s\n' "$RELEASE_NOTES"
             fi
           } > release_notes.md
           cat release_notes.md
@@ -114,8 +116,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG }}
-          target_commitish: ${{ github.sha }}
-          name: NovaSurf ${{ env.TAG }}
+          tag_name: \${{ env.TAG }}
+          target_commitish: \${{ github.sha }}
+          name: NovaSurf \${{ env.TAG }}
           body_path: release_notes.md
           files: NovaSurf-*.ipa
