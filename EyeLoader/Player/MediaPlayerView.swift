@@ -137,9 +137,11 @@ final class MediaPlayerModel: ObservableObject {
 
         configureAudioSession { [weak self] in
             guard let self, self.presentationGeneration == generation,
-                  self.pendingPresentationPosition != nil, self.wantsToPlay else { return }
+                  self.pendingPresentationPosition != nil else { return }
             self.presentationSessionReady = true
-            self.beginPendingPresentationIfReady(generation: generation)
+            if self.wantsToPlay {
+                self.beginPendingPresentationIfReady(generation: generation)
+            }
         }
     }
 
@@ -166,9 +168,9 @@ final class MediaPlayerModel: ObservableObject {
         let tolerance = isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero
         let seekingItem = item
         runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
-            guard let self, self.presentationGeneration == generation,
-                  self.wantsToPlay, !self.failed else { return }
+            guard let self, self.presentationGeneration == generation else { return }
             self.presentationSeekInFlight = false
+            guard self.wantsToPlay, !self.failed else { return }
             if finished {
                 self.current = boundedTarget
                 self.pendingPresentationPosition = nil
@@ -374,9 +376,13 @@ final class MediaPlayerModel: ObservableObject {
     // MARK: Controls
 
     func play() {
-        // The presentation handoff owns the initial seek; controls/remote commands must not bypass it.
-        guard pendingPresentationPosition == nil, !presentationSeekInFlight else { return }
         wantsToPlay = true
+        // The presentation handoff owns the initial seek; controls/remote commands may request play,
+        // but must wait for that seek and session activation to finish.
+        if pendingPresentationPosition != nil || presentationSeekInFlight {
+            beginPendingPresentationIfReady(generation: presentationGeneration)
+            return
+        }
         if reachedEnd {
             reachedEnd = false
             seek(to: 0)
