@@ -16,6 +16,14 @@ struct TabSwitcherView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVGrid(columns: columns, spacing: 12) {
+                        // With an odd count the empty cell goes first, so the grid is packed from the bottom:
+                        // closing a tab never moves the tabs after it, and older tabs only move right or down.
+                        if browser.tabs.count % 2 == 1 {
+                            Color.clear
+                                .frame(height: TabCard.height)
+                                .accessibilityHidden(true)
+                                .transition(.identity)
+                        }
                         ForEach(browser.tabs) { tab in
                             TabCard(
                                 tab: tab,
@@ -61,17 +69,15 @@ struct TabSwitcherView: View {
                     Label("Close All Tabs", systemImage: "xmark.bin")
                 }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                barIcon("ellipsis")
             }
+            .accessibilityLabel("More")
 
             Spacer(minLength: 0)
 
             Text(browser.tabs.count == 1 ? "1 Tab" : "\(browser.tabs.count) Tabs")
-                .font(.system(size: 15, weight: .semibold))
+                .font(Theme.Typo.subheadlineStrong)
+                .monospacedDigit()
                 .foregroundColor(Theme.textPrimary)
                 .animation(Motion.standard, value: browser.tabs.count)
 
@@ -81,39 +87,41 @@ struct TabSwitcherView: View {
                 browser.newTab()
                 dismiss()
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                barIcon("plus")
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.novaPress)
+            .accessibilityLabel("New Tab")
 
             Button(action: { dismiss() }) {
                 Text("Done")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(.white)
-                    .padding(.horizontal, 18)
-                    .frame(height: 40)
-                    .background(Capsule().fill(Theme.accent))
+                    .padding(.horizontal, 20)
+                    .frame(height: 44)
+                    .background(Capsule().fill(Theme.accentGradient))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.novaPress)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Theme.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Theme.surfaceStroke, lineWidth: 1)
-        )
+        .padding(8)
+        .novaGlass(Capsule())
+        .novaShadow(.floating)
         .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(.vertical, 6)
+    }
+
+    private func barIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundColor(Theme.textPrimary)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(Theme.fill))
+            .contentShape(Circle())
     }
 }
 
 private struct TabCard: View {
+    static let height: CGFloat = 118
+
     @ObservedObject var tab: BrowserTab
     let isActive: Bool
     let onSelect: () -> Void
@@ -121,47 +129,64 @@ private struct TabCard: View {
 
     /// Horizontal drag of the card (only leftwards). Swiping right-to-left past the threshold closes the tab.
     @State private var dragX: CGFloat = 0
+    /// True while the card slides out, so a second tap cannot act on it.
+    @State private var isClosing = false
 
     private let closeThreshold: CGFloat = 90
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 6) {
-                Text(tab.isHome ? "New Tab" : tab.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Theme.textPrimary)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) {
+                if !tab.isHome, let url = tab.url {
+                    SiteIcon(url: url, title: tab.title, size: 30)
+                } else {
+                    NovaLogoMark(size: 30)
+                }
+
+                Spacer(minLength: 0)
 
                 Button(action: onClose) {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 18))
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundColor(Theme.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(Circle().fill(Theme.fill))
+                        .frame(width: 32, height: 32)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close Tab")
             }
 
             Spacer(minLength: 0)
 
-            Text(subtitle)
-                .font(.system(size: 12))
-                .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.isHome ? "New Tab" : tab.title)
+                    .font(Theme.Typo.subheadlineStrong)
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(Theme.Typo.caption)
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
         }
         .padding(12)
-        .frame(height: 110)
-        .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
-        )
+        .frame(height: Self.height)
+        .background(shape.fill(isActive ? Theme.accentSoft : Color.clear))
+        .background(shape.fill(Theme.surface))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isActive ? Theme.accent : Theme.surfaceStroke, lineWidth: isActive ? 2 : 1)
+            shape.strokeBorder(isActive ? Theme.accent : Theme.surfaceStroke, lineWidth: isActive ? 2 : 1)
         )
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .novaShadow(.low)
+        .contentShape(shape)
         .onTapGesture(perform: onSelect)
         .offset(x: dragX)
         .opacity(1 - min(0.6, Double(abs(dragX)) / 260))
         .simultaneousGesture(swipeToClose)
+        .allowsHitTesting(!isClosing)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     private var swipeToClose: some Gesture {
@@ -174,6 +199,7 @@ private struct TabCard: View {
             .onEnded { value in
                 let horizontal = abs(value.translation.width) > abs(value.translation.height)
                 if horizontal && value.translation.width < -closeThreshold {
+                    isClosing = true
                     withAnimation(Motion.standard) { dragX = -420 }
                     // Remove the card only after the slide-out finished, so it never snaps away.
                     DispatchQueue.main.asyncAfter(deadline: .now() + Motion.standardDuration) { onClose() }

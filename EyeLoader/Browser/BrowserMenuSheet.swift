@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Bottom menu: quick actions for the current page, in three labelled groups (Page / Library / Tools).
+/// Bottom menu: page actions as tiles, Library as full-width rows, then tools.
 /// Switch-style tiles (Desktop, Dark page, Scripts) glow in the accent color while they are on.
 struct BrowserMenuSheet: View {
     @ObservedObject var tab: BrowserTab
@@ -74,15 +74,7 @@ struct BrowserMenuSheet: View {
                     }
                 }
 
-                group("Library") {
-                    tile("Bookmarks", "book") { onLibrary(.bookmarks) }
-                    tile("History", "clock.arrow.circlepath") { onLibrary(.history) }
-                    tile("Downloads", "arrow.down.circle", badge: downloads.activeCount) { onLibrary(.downloads) }
-                    tile("New Tab", "plus.square.on.square") {
-                        browser.newTab()
-                        dismiss()
-                    }
-                }
+                librarySection
 
                 group("Tools") {
                     tile("Scripts", "curlybraces", active: userScripts.enabled) {
@@ -131,7 +123,7 @@ struct BrowserMenuSheet: View {
 
     // MARK: Pieces
 
-    /// Current page card: site icon, title, host.
+    /// Current page card: site icon, title, host, and a New Tab button.
     private var header: some View {
         HStack(spacing: Theme.Space.m) {
             if let url = pageURL {
@@ -150,33 +142,87 @@ struct BrowserMenuSheet: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            Button {
+                Haptics.tap()
+                browser.newTab()
+                dismiss()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.accentSoft))
+            }
+            .buttonStyle(.novaPress)
+            .accessibilityLabel("New Tab")
         }
+    }
+
+    private var librarySection: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            sectionTitle("Library")
+            VStack(spacing: 0) {
+                libraryRow(.bookmarks, "star.fill", Theme.accent, "\(bookmarks.items.count) saved")
+                Divider().padding(.leading, 58)
+                libraryRow(.history, "clock.fill", Theme.warning, "\(history.entries.count) visits")
+                Divider().padding(.leading, 58)
+                libraryRow(.downloads, "arrow.down", Theme.success,
+                           downloads.activeCount > 0 ? "\(downloads.activeCount) active" : "\(downloads.items.count) items")
+            }
+            .novaSurface(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
+            .novaShadow(.low)
+        }
+    }
+
+    private func libraryRow(_ target: LibraryTab, _ symbol: String, _ tint: Color, _ detail: String) -> some View {
+        Button {
+            Haptics.tap()
+            onLibrary(target)
+        } label: {
+            HStack(spacing: Theme.Space.m) {
+                NovaIconTile(symbol: symbol, tint: tint, size: 32)
+                Text(target.rawValue)
+                    .font(Theme.Typo.subheadlineStrong)
+                    .foregroundColor(Theme.textPrimary)
+                Spacer(minLength: 0)
+                Text(detail)
+                    .font(Theme.Typo.footnote)
+                    .foregroundColor(Theme.textSecondary)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Theme.textSecondary)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 54)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.novaPress)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.Typo.captionStrong)
+            .foregroundColor(Theme.textSecondary)
+            .padding(.leading, 6)
     }
 
     /// A labelled card holding one grid of tiles.
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text(title.uppercased())
-                .font(Theme.Typo.micro)
-                .tracking(0.8)
-                .foregroundColor(Theme.textSecondary)
-                .padding(.leading, 6)
+            sectionTitle(title)
             LazyVGrid(columns: columns, spacing: Theme.Space.m) {
                 content()
             }
             .padding(Theme.Space.m)
             .novaSurface(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
+            .novaShadow(.low)
         }
     }
 
     /// Commands that userscripts registered with GM_registerMenuCommand on this page.
     private var commandsSection: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            Text("SCRIPT COMMANDS")
-                .font(Theme.Typo.micro)
-                .tracking(0.8)
-                .foregroundColor(Theme.textSecondary)
-                .padding(.leading, 6)
+            sectionTitle("Script commands")
             ForEach(scriptCommands) { command in
                 Button {
                     Haptics.tap()
@@ -243,12 +289,12 @@ struct BrowserMenuSheet: View {
 
     private func label(_ title: String, _ icon: String, active: Bool, destructive: Bool, badge: Int) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
-        return VStack(spacing: 7) {
+        return VStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(destructive ? Theme.danger : (active ? Color.white : Theme.accent))
+                .font(.system(size: 19, weight: .medium))
+                .foregroundColor(destructive ? Theme.danger : (active ? Color.white : Theme.textPrimary))
                 .frame(maxWidth: .infinity)
-                .frame(height: 54)
+                .frame(height: 48)
                 .background(tileBackground(shape, active: active, destructive: destructive))
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {

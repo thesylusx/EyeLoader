@@ -18,6 +18,7 @@ struct LibraryView: View {
 
     @State private var selection: LibraryTab
     @State private var query = ""
+    @FocusState private var searchFocused: Bool
 
     init(initialTab: LibraryTab = .bookmarks) {
         _selection = State(initialValue: initialTab)
@@ -77,15 +78,17 @@ struct LibraryView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 8) {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
+        return HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(Theme.textSecondary)
+                .foregroundColor(searchFocused ? Theme.accent : Theme.textSecondary)
             TextField("Search \(selection.rawValue.lowercased())", text: $query)
+                .focused($searchFocused)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled(true)
                 .submitLabel(.search)
-                .font(.system(size: 15))
+                .font(Theme.Typo.subheadline)
                 .foregroundColor(Theme.textPrimary)
                 .tint(Theme.accent)
             if !query.isEmpty {
@@ -98,20 +101,16 @@ struct LibraryView: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 40)
-        .novaSurface(Capsule())
+        .frame(height: 44)
+        .novaSurface(shape, stroke: searchFocused ? Theme.accent : Theme.surfaceStroke)
         .padding(.horizontal, 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, 4)
     }
 
     private func matches(_ title: String, _ url: URL) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return true }
         return title.lowercased().contains(needle) || url.absoluteString.lowercased().contains(needle)
-    }
-
-    private var isSearching: Bool {
-        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     // MARK: Lists
@@ -125,12 +124,11 @@ struct LibraryView: View {
         } else {
             let items = bookmarks.items.filter { matches($0.title, $0.url) }
             if items.isEmpty {
-                NovaEmptyState(icon: "magnifyingglass", title: "No matches")
+                noMatches
             } else {
                 List {
                     ForEach(items) { item in
                         row(title: item.title, url: item.url, subtitle: item.url.absoluteString)
-                            .novaRows()
                             .contextMenu {
                                 Button {
                                     open(item.url, newTab: true)
@@ -164,13 +162,15 @@ struct LibraryView: View {
     @ViewBuilder
     private var historyList: some View {
         if history.entries.isEmpty {
-            NovaEmptyState(icon: "clock", title: "No history yet")
+            NovaEmptyState(icon: "clock",
+                           title: "No history yet",
+                           message: "Pages you visit will appear here.")
         } else {
             let filtered = history.entries.filter { matches($0.title, $0.url) }
             let grouped = Dictionary(grouping: filtered) { Calendar.current.startOfDay(for: $0.date) }
             let days = grouped.keys.sorted(by: >)
             if days.isEmpty {
-                NovaEmptyState(icon: "magnifyingglass", title: "No matches")
+                noMatches
             } else {
                 List {
                     ForEach(days, id: \.self) { day in
@@ -182,7 +182,6 @@ struct LibraryView: View {
                                     url: entry.url,
                                     subtitle: "\(entry.url.host ?? "") \u{2022} \(entry.date.formatted(date: .omitted, time: .shortened))"
                                 )
-                                .novaRows()
                                 .contextMenu {
                                     Button {
                                         open(entry.url, newTab: true)
@@ -217,6 +216,10 @@ struct LibraryView: View {
 
     // MARK: Helpers
 
+    private var noMatches: some View {
+        NovaEmptyState(icon: "magnifyingglass", title: "No matches", message: "Try a different word or address.")
+    }
+
     private func dayTitle(_ day: Date) -> String {
         if Calendar.current.isDateInToday(day) { return "Today" }
         if Calendar.current.isDateInYesterday(day) { return "Yesterday" }
@@ -228,7 +231,7 @@ struct LibraryView: View {
             open(url, newTab: false)
         } label: {
             HStack(spacing: 12) {
-                SiteIcon(url: url, title: title, size: 36)
+                SiteIcon(url: url, title: title, size: 40)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title.isEmpty ? (url.host ?? url.absoluteString) : title)
                         .font(Theme.Typo.subheadlineStrong)
@@ -241,9 +244,12 @@ struct LibraryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .novaRows()
+        .listRowSeparatorTint(Theme.surfaceStroke)
     }
 
     private func open(_ url: URL, newTab: Bool) {
