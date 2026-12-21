@@ -85,17 +85,25 @@ jobs:
           zip -qry "NovaSurf-${TAG}.ipa" Payload
           ls -lh *.ipa
 
-      - name: Prepare release notes
-        env:
-          RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+      - name: Generate automatic release notes
         run: |
+          PREVIOUS_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          if [ -n "$PREVIOUS_TAG" ]; then
+            RANGE="$PREVIOUS_TAG..$GITHUB_SHA"
+          else
+            RANGE="$GITHUB_SHA"
+          fi
+
           {
             echo "NovaSurf ${TAG} (build ${BUILD_NUMBER})"
             echo "Unsigned IPA - sign it yourself before installing."
-            if [ -n "$RELEASE_NOTES" ]; then
-              echo
-              echo "Highlights:"
-              printf '%s' "$RELEASE_NOTES" | tr ';' '\n' | sed '/^[[:space:]]*$/d'
+            echo
+            echo "Highlights:"
+            NOTES=$(git log "$RANGE" --pretty=format:'%s' --no-merges | grep -vE '\\[skip ci\\]|^Merge ' | head -n 8 || true)
+            if [ -n "$NOTES" ]; then
+              printf '%s\\n' "$NOTES" | sed 's/^/- /'
+            else
+              echo "- No user-facing changes recorded since the previous release."
             fi
           } > release_notes.md
           cat release_notes.md
