@@ -5,7 +5,7 @@ import UIKit
 /// reachable with the thumb. Settings now live in the browser menu.
 /// When the page has downloadable video / audio, a download button appears next to the field.
 /// While typing, matching bookmarks and history pages are listed above the field (`AddressSuggestions.swift`).
-/// Not typing: swipe the field right-to-left = previous tab, left-to-right = new tab; long-press the address text =
+/// Not typing: swipe the field right-to-left = new tab, left-to-right = previous tab; long-press the address text =
 /// Copy Link / Share / Paste & Go.
 struct AddressBar: View {
     @ObservedObject var tab: BrowserTab
@@ -254,16 +254,16 @@ struct AddressBar: View {
         tab.load(url)
     }
 
-    /// Right-to-left swipe = previous tab, left-to-right = new tab (only while not typing, mostly horizontal).
+    /// Right-to-left swipe = new tab, left-to-right = previous tab (only while not typing, mostly horizontal).
     private func handleSwipe(_ move: CGSize) {
         guard !focused, abs(move.width) > 60, abs(move.width) > abs(move.height) * 2 else { return }
         if move.width < 0 {
+            browser.newTab()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        } else {
             if browser.selectPreviousTab() {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
-        } else {
-            browser.newTab()
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
     }
 }
