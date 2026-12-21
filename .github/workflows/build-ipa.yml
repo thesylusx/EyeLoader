@@ -32,7 +32,7 @@ jobs:
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          BASE=$(grep -m1 -oE '^## v[0-9]+\\.[0-9]+\\.[0-9]+' docs/CHANGELOG.md | sed 's/^## v//')
+          BASE=$(grep -m1 -oE '^## v[0-9]+\.[0-9]+\.[0-9]+' docs/CHANGELOG.md | sed 's/^## v//')
           if [ -n "$INPUT_VERSION" ]; then
             TAG="v${INPUT_VERSION#v}"
           else
@@ -49,11 +49,9 @@ jobs:
       - name: Prepare app icon
         run: |
           ICON_DIR="EyeLoader/Assets.xcassets/AppIcon.appiconset"
-          # Any spelling of the file name works (icon.png, icon.PNG, Icon.png ...)
           SRC=$(find AppIcon -maxdepth 1 -type f -iname 'icon.png' | head -n 1)
           if [ -n "$SRC" ]; then
             mkdir -p "$ICON_DIR"
-            # PNG -> JPEG -> PNG removes the alpha channel (App Store style icons must be opaque)
             sips -s format jpeg -s formatOptions best -z 1024 1024 "$SRC" --out /tmp/icon.jpg
             sips -s format png /tmp/icon.jpg --out "$ICON_DIR/icon-1024.png"
             echo "App icon generated from $SRC"
@@ -69,18 +67,18 @@ jobs:
 
       - name: Build (unsigned)
         run: |
-          xcodebuild \\
-            -project EyeLoader.xcodeproj \\
-            -scheme EyeLoader \\
-            -configuration Release \\
-            -sdk iphoneos \\
-            -destination 'generic/platform=iOS' \\
-            -derivedDataPath build \\
-            MARKETING_VERSION="${NOTES_VERSION}" \\
-            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \\
-            CODE_SIGNING_ALLOWED=NO \\
-            CODE_SIGNING_REQUIRED=NO \\
-            CODE_SIGN_IDENTITY="" \\
+          xcodebuild \
+            -project EyeLoader.xcodeproj \
+            -scheme EyeLoader \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            MARKETING_VERSION="${NOTES_VERSION}" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
             build
 
       - name: Package IPA
@@ -100,7 +98,7 @@ jobs:
             if [ -n "$RELEASE_NOTES" ]; then
               echo
               echo "Highlights:"
-              printf '%s\\n' "$RELEASE_NOTES"
+              printf '%s\n' "$RELEASE_NOTES"
             fi
           } > release_notes.md
           cat release_notes.md
