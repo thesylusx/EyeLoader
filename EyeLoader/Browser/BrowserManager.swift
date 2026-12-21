@@ -142,6 +142,8 @@ final class BrowserManager: ObservableObject {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let wasActive = tab.id == activeTabID
         let parentID = tab.parentID
+        tab.playRequest = nil
+        tab.releasePlayerModel()
         if !tab.handedOffDownload {
             tab.webView.stopLoading()
         }
@@ -162,6 +164,8 @@ final class BrowserManager: ObservableObject {
 
     func closeAll() {
         tabs.forEach {
+            $0.playRequest = nil
+            $0.releasePlayerModel()
             $0.webView.stopLoading()
             UserScriptBridge.shared.detach($0.webView)
         }

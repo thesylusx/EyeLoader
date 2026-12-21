@@ -72,6 +72,29 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// A custom-player request is being prepared: a second open request is ignored meanwhile.
     var isOpeningPlayer = false
 
+    /// One retained native player per tab; kept after fullscreen dismissal for same-stream reopen.
+    private var keptPlayer: (requestID: UUID, model: MediaPlayerModel)?
+
+    func playerModel(for request: StreamPlayRequest) -> MediaPlayerModel {
+        if let kept = keptPlayer, kept.requestID == request.id { return kept.model }
+
+        let model: MediaPlayerModel
+        if let old = keptPlayer?.model, old.matches(url: request.url, headers: request.headers) {
+            model = old
+        } else {
+            keptPlayer?.model.stop(deactivateAudioSession: false)
+            model = MediaPlayerModel(url: request.url, headers: request.headers,
+                                     startAt: request.startAt, restoresSavedPosition: false)
+        }
+        keptPlayer = (request.id, model)
+        return model
+    }
+
+    func releasePlayerModel() {
+        keptPlayer?.model.stop(deactivateAudioSession: false)
+        keptPlayer = nil
+    }
+
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
     var parentID: UUID?
@@ -362,6 +385,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         errorMessage = nil
         // A new page: forget the media of the previous one.
         detector.reset()
+        releasePlayerModel()
         resetPlayerState()
         // Per-site page zoom (back to 100% on sites without one).
         applySitePageZoom()

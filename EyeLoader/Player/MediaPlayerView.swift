@@ -21,6 +21,8 @@ enum MediaKind {
 // MARK: - Model
 
 final class MediaPlayerModel: ObservableObject {
+    private static let audioSessionQueue = DispatchQueue(label: "com.novasurf.player-audio-session")
+
     let player: AVPlayer
     private var item: AVPlayerItem
     private let sourceURL: URL
@@ -47,6 +49,10 @@ final class MediaPlayerModel: ObservableObject {
     private var loadGeneration = 0
     private var reachedEnd = false
     private var audioCheckScheduled = false
+    /// A fullscreen presentation waits for audio-session activation and a ready item before seeking/playing.
+    private var presentationGeneration = 0
+    private var pendingPresentationPosition: Double?
+    private var presentationSessionReady = false
     private var timeObserver: Any?
     private var playerObservations: [NSKeyValueObservation] = []
     private var itemObservations: [NSKeyValueObservation] = []
@@ -59,7 +65,8 @@ final class MediaPlayerModel: ObservableObject {
 
     /// `headers` (Referer / User-Agent / Cookie) are used for web streams so protected CDNs answer like they do to the
     /// page; `startAt` continues a web video where the page left off.
-    init(url: URL, headers: [String: String] = [:], startAt: Double = 0) {
+    init(url: URL, headers: [String: String] = [:], startAt: Double = 0,
+         restoresSavedPosition: Bool = true) {
         let first = AVPlayerItem(asset: Self.makeAsset(url: url, headers: headers))
         sourceURL = url
         self.headers = headers
@@ -71,11 +78,8 @@ final class MediaPlayerModel: ObservableObject {
         observePlayer()
         observeItem()
         detectVideo()
-        if startAt > 1 {
-            current = startAt
-            seekLoose(to: startAt)
-        }
-        extras = PlayerExtras(model: self, url: url)
+        current = max(0, startAt.isFinite ? startAt : 0)
+        extras = PlayerExtras(model: self, url: url, restoresPosition: restoresSavedPosition)
         watchLoad()
     }
 
@@ -91,11 +95,95 @@ final class MediaPlayerModel: ObservableObject {
             : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
 
-    private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        // Activation can block for a while; keep it off the main thread so the picture is never held back.
-        DispatchQueue.global(qos: .userInitiated).async { try? session.setActive(true) }
+    private func configureAudioSession(completion: (() -> Void)? = nil) {
+        // A serial queue preserves activation/deactivation order across rapid close/reopen transitions.
+        Self.audioSessionQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .moviePlayback)
+            try? session.setActive(true)
+            if let completion {
+                DispatchQueue.main.async { completion() }
+            }
+        }
+    }
+
+    private func deactivateAudioSession() {
+        Self.audioSessionQueue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    /// Reuses this exact AVPlayer/AVPlayerItem for a new fullscreen presentation.
+    func matches(url: URL, headers: [String: String]) -> Bool {
+        !failed && item.status != .failed && sourceURL == url && self.headers == headers
+    }
+
+    /// Called when the retained web player is presented again. Page time always wins, including 0 seconds.
+    func resumeForPresentation(at position: Double) {
+        presentationGeneration += 1
+        let generation = presentationGeneration
+        let target = max(0, position.isFinite ? position : current)
+        pendingPresentationPosition = target
+        presentationSessionReady = false
+        wantsToPlay = true
+        reachedEnd = false
+
+        if extras == nil {
+            extras = PlayerExtras(model: self, url: sourceURL, restoresPosition: false)
+        }
+
+        configureAudioSession { [weak self] in
+            guard let self, self.presentationGeneration == generation,
+                  self.pendingPresentationPosition != nil, self.wantsToPlay else { return }
+            self.presentationSessionReady = true
+            self.beginPendingPresentationIfReady(generation: generation)
+        }
+    }
+
+    private func beginPendingPresentationIfReady(generation: Int) {
+        guard generation == presentationGeneration,
+              presentationSessionReady,
+              let target = pendingPresentationPosition,
+              wantsToPlay, !failed, item.status == .readyToPlay else { return }
+
+        pendingPresentationPosition = nil
+        presentationSessionReady = false
+        let now = player.currentTime().seconds
+        let currentTime = now.isFinite ? max(0, now) : current
+
+        guard abs(currentTime - target) > 0.25 else {
+            current = target
+            startPresentationPlayback(generation: generation)
+            return
+        }
+
+        let boundedTarget = duration > 0 ? min(target, duration) : target
+        current = boundedTarget
+        let tolerance = isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero
+        runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
+            guard let self, self.presentationGeneration == generation,
+                  self.wantsToPlay, !self.failed else { return }
+            if finished {
+                self.current = boundedTarget
+            } else {
+                // A seek can be cancelled when AVPlayer replaces/reloads an item. Wait for the replacement
+                // item rather than starting playback against an item that is not ready yet.
+                guard self.item.status == .readyToPlay else {
+                    self.pendingPresentationPosition = boundedTarget
+                    self.presentationSessionReady = true
+                    return
+                }
+                let actual = self.player.currentTime().seconds
+                if actual.isFinite { self.current = max(0, actual) }
+            }
+            self.startPresentationPlayback(generation: generation)
+        }
+    }
+
+    private func startPresentationPlayback(generation: Int) {
+        guard generation == presentationGeneration, wantsToPlay, !failed else { return }
+        player.defaultRate = rate
+        player.play()
     }
 
     /// Player-level state: play / buffering status, the clock and phone-call interruptions. Lives as long as the model.
@@ -144,8 +232,11 @@ final class MediaPlayerModel: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, observed === self.item else { return }
                     if observed.status == .failed { self.handleFailure() }
-                    if observed.status == .readyToPlay { self.confirmAudioOnlyLater() }
                     self.updateDuration(observed.duration)
+                    if observed.status == .readyToPlay {
+                        self.confirmAudioOnlyLater()
+                        self.beginPendingPresentationIfReady(generation: self.presentationGeneration)
+                    }
                 }
             },
             watched.observe(\.duration, options: [.new]) { [weak self] observed, _ in
@@ -215,7 +306,7 @@ final class MediaPlayerModel: ObservableObject {
         player.replaceCurrentItem(with: fresh)
         observeItem()
         if resumeAt > 1 { seekLoose(to: resumeAt) }
-        if wantsToPlay {
+        if wantsToPlay, pendingPresentationPosition == nil {
             player.defaultRate = rate
             player.play()
         }
@@ -289,18 +380,22 @@ final class MediaPlayerModel: ObservableObject {
         if player.timeControlStatus == .paused { play() } else { pause() }
     }
 
-    func stop() {
+    func stop(deactivateAudioSession shouldDeactivate: Bool = true) {
+        presentationGeneration += 1
+        pendingPresentationPosition = nil
+        presentationSessionReady = false
         wantsToPlay = false
         loadGeneration += 1
-        // Saves the position and clears the lock screen entry before the player goes quiet.
+
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite { current = max(0, seconds) }
+
+        // Save the final position and unregister lock-screen/remote-command observers.
         extras?.shutdown()
         extras = nil
         player.pause()
-        // Deactivating can block; doing it off the main thread keeps the close (and the page video behind it) instant.
-        let session = AVAudioSession.sharedInstance()
-        DispatchQueue.global(qos: .utility).async {
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        }
+
+        if shouldDeactivate { deactivateAudioSession() }
     }
 
     func setRate(_ value: Float) {
@@ -315,13 +410,14 @@ final class MediaPlayerModel: ObservableObject {
         runSeek(to: seconds, tolerance: tolerance)
     }
 
-    private func runSeek(to seconds: Double, tolerance: CMTime) {
+    private func runSeek(to seconds: Double, tolerance: CMTime, completion: ((Bool) -> Void)? = nil) {
         seeking += 1
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-                    toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+                    toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.seeking = max(0, self.seeking - 1)
+                completion?(finished)
             }
         }
     }
@@ -417,6 +513,8 @@ struct MediaPlayerView: View {
     /// Called once when the player goes away with the last position and whether it was playing
     /// (web videos use it to continue the page's own video at the same time).
     private let onClose: ((Double, Bool) -> Void)?
+    /// Web-stream models are retained by BrowserTab across fullscreen dismissal.
+    private let retainsModelForReuse: Bool
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
@@ -467,13 +565,15 @@ struct MediaPlayerView: View {
     private static let subtitleExtensions: Set<String> = ["srt", "vtt"]
 
     init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
+         model: MediaPlayerModel? = nil,
          downloadSource: PlayerDownloadSource? = nil,
          onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
         self.customTitle = title
         self.downloadSource = downloadSource
         self.onClose = onClose
-        _model = StateObject(wrappedValue: MediaPlayerModel(url: url, headers: headers, startAt: startAt))
+        retainsModelForReuse = model != nil
+        _model = StateObject(wrappedValue: model ?? MediaPlayerModel(url: url, headers: headers, startAt: startAt))
     }
 
     private var displayTitle: String {
@@ -545,7 +645,11 @@ struct MediaPlayerView: View {
         .onAppear {
             originalBrightness = playerScreen.brightness
             applyPortraitFirst()
-            model.play()
+            if retainsModelForReuse {
+                model.resumeForPresentation(at: startAt)
+            } else {
+                model.play()
+            }
             scheduleHide()
             subtitles.update(time: model.current)
         }
@@ -556,7 +660,7 @@ struct MediaPlayerView: View {
             let seconds = model.player.currentTime().seconds
             let last = seconds.isFinite ? max(0, seconds) : model.current
             onClose?(model.failed ? -1 : last, model.isPlaying && !model.failed)
-            model.stop()
+            model.stop(deactivateAudioSession: !retainsModelForReuse)
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
             restoreOrientation()
             subtitles.clear()

@@ -25,8 +25,9 @@ final class PlayerExtras {
     private var orientationOnExit: UIInterfaceOrientation?
     private var wentToBackground = false
 
-    init(model: MediaPlayerModel, url: URL) {
+    init(model: MediaPlayerModel, url: URL, restoresPosition: Bool = true) {
         self.model = model
+        restored = !restoresPosition
         key = url.lastPathComponent
         title = url.deletingPathExtension().lastPathComponent
         bind(to: model)
