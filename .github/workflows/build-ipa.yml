@@ -13,7 +13,7 @@ on:
         default: ""
         type: string
       release_notes:
-        description: "Optional short release notes (one change per line; blank = no highlights)"
+        description: "Optional short notes; separate changes with semicolons (blank = none)"
         required: false
         default: ""
         type: string
