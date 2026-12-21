@@ -128,6 +128,7 @@ final class MediaPlayerModel: ObservableObject {
         presentationSessionReady = false
         presentationSeekInFlight = false
         wantsToPlay = true
+        isBuffering = true
         reachedEnd = false
 
         if extras == nil {
@@ -190,6 +191,7 @@ final class MediaPlayerModel: ObservableObject {
 
     private func startPresentationPlayback(generation: Int) {
         guard generation == presentationGeneration, wantsToPlay, !failed else { return }
+        isBuffering = true
         player.defaultRate = rate
         player.play()
     }
@@ -205,6 +207,8 @@ final class MediaPlayerModel: ObservableObject {
                 }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                    || self.pendingPresentationPosition != nil
+                    || self.presentationSeekInFlight
             }
         })
 
@@ -370,6 +374,8 @@ final class MediaPlayerModel: ObservableObject {
     // MARK: Controls
 
     func play() {
+        // The presentation handoff owns the initial seek; controls/remote commands must not bypass it.
+        guard pendingPresentationPosition == nil, !presentationSeekInFlight else { return }
         wantsToPlay = true
         if reachedEnd {
             reachedEnd = false
@@ -394,6 +400,7 @@ final class MediaPlayerModel: ObservableObject {
         presentationSessionReady = false
         presentationSeekInFlight = false
         wantsToPlay = false
+        isBuffering = false
         loadGeneration += 1
 
         let seconds = player.currentTime().seconds
