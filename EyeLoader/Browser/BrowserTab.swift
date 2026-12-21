@@ -414,8 +414,11 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     private func handleFailure(_ error: Error) {
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-        // Frame load interrupted (usually a download / media handoff): not a real error
-        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }
+        // WebKitError 102 = frame load interrupted by a policy change (for example, a download).
+        // WebKitError 204 = plug-in handled load: WebKit has taken over media playback. This is an
+        // expected media handoff, not a failed page navigation; showing ErrorPageView here hides the page
+        // and makes the video appear to disappear when the native/custom player is dismissed.
+        if ns.domain == "WebKitErrorDomain" && (ns.code == 102 || ns.code == 204) { return }
 
         if let failing = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL {
             url = failing
