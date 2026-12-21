@@ -99,9 +99,9 @@ jobs:
             echo "Unsigned IPA - sign it yourself before installing."
             echo
             echo "Highlights:"
-            NOTES=$(git log "$RANGE" --pretty=format:'%s' --no-merges | grep -vE '\\[skip ci\\]|^Merge ' | head -n 8 || true)
+            NOTES=$(git log "$RANGE" --pretty=format:'%s' --no-merges | grep -vE '\[skip ci\]|^Merge ' | head -n 8 || true)
             if [ -n "$NOTES" ]; then
-              printf '%s\\n' "$NOTES" | sed 's/^/- /'
+              printf '%s\n' "$NOTES" | sed 's/^/- /'
             else
               echo "- No user-facing changes recorded since the previous release."
             fi
