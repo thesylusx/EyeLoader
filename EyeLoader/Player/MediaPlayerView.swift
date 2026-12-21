@@ -143,6 +143,8 @@ final class MediaPlayerModel: ObservableObject {
                 self.beginPendingPresentationIfReady(generation: generation)
             }
         }
+        // stop() invalidates the previous timeout; restart it for a retained item that is still loading.
+        watchLoad()
     }
 
     private func beginPendingPresentationIfReady(generation: Int) {
