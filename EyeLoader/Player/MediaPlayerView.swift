@@ -530,6 +530,8 @@ private struct PlayerSurface: UIViewRepresentable {
 
 struct MediaPlayerView: View {
     let url: URL
+    /// nil = restore a local file's saved position; a value (including 0) = explicit page/request position.
+    private let startAt: Double?
     /// Shown instead of the file name (web videos use the page title).
     private let customTitle: String?
     /// Web videos: lets the download button list / save the qualities of the video being played (nil = no button).
@@ -588,16 +590,20 @@ struct MediaPlayerView: View {
     }()
     private static let subtitleExtensions: Set<String> = ["srt", "vtt"]
 
-    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
+    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double? = nil,
          model: MediaPlayerModel? = nil,
          downloadSource: PlayerDownloadSource? = nil,
          onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
+        self.startAt = startAt
         self.customTitle = title
         self.downloadSource = downloadSource
         self.onClose = onClose
         retainsModelForReuse = model != nil
-        _model = StateObject(wrappedValue: model ?? MediaPlayerModel(url: url, headers: headers, startAt: startAt))
+        _model = StateObject(wrappedValue: model ?? MediaPlayerModel(
+            url: url, headers: headers, startAt: startAt ?? 0,
+            restoresSavedPosition: startAt == nil
+        ))
     }
 
     private var displayTitle: String {
@@ -669,8 +675,8 @@ struct MediaPlayerView: View {
         .onAppear {
             originalBrightness = playerScreen.brightness
             applyPortraitFirst()
-            if retainsModelForReuse {
-                model.resumeForPresentation(at: startAt)
+            if retainsModelForReuse || startAt != nil {
+                model.resumeForPresentation(at: startAt ?? 0)
             } else {
                 model.play()
             }
