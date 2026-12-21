@@ -163,6 +163,7 @@ final class MediaPlayerModel: ObservableObject {
         current = boundedTarget
         presentationSeekInFlight = true
         let tolerance = isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero
+        let seekingItem = item
         runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
             guard let self, self.presentationGeneration == generation,
                   self.wantsToPlay, !self.failed else { return }
@@ -172,9 +173,8 @@ final class MediaPlayerModel: ObservableObject {
                 self.pendingPresentationPosition = nil
                 self.presentationSessionReady = false
                 self.startPresentationPlayback(generation: generation)
-            } else if self.item.status == .readyToPlay {
-                // AVPlayer can cancel a seek if another seek supersedes it. Do not race that seek;
-                // use the actual settled clock only when the current item is still ready.
+            } else if self.item === seekingItem, self.item.status == .readyToPlay {
+                // A user seek may supersede this seek on the same item; follow the settled player clock.
                 let actual = self.player.currentTime().seconds
                 if actual.isFinite { self.current = max(0, actual) }
                 self.pendingPresentationPosition = nil
