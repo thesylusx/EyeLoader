@@ -184,6 +184,44 @@ struct RootView: View {
     }
 }
 
+/// Persistent native controls for CSS fullscreen.
+private struct FullscreenOverlay: View {
+    let rotated: Bool
+    let onRotate: () -> Void
+    let onExit: () -> Void
+    @State private var dimmed = false
+    @State private var dimTask: Task<Void, Never>?
+    var body: some View {
+        VStack {
+            HStack {
+                Button(action: onExit) {
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white).frame(width: 44, height: 44)
+                        .background(.ultraThinMaterial, in: Circle())
+                }.accessibilityLabel("Exit fullscreen")
+                Spacer()
+                Button(action: onRotate) {
+                    Image(systemName: rotated ? "rotate.left" : "rotate.right")
+                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+                }.accessibilityLabel("Rotate video")
+            }.padding(.horizontal, 16).padding(.top, 8)
+             .opacity(dimmed ? 0.35 : 1)
+             .animation(.easeInOut(duration: 0.25), value: dimmed)
+            Spacer()
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+         .onAppear { wakeControls() }.onDisappear { dimTask?.cancel() }
+    }
+    private func wakeControls() {
+        dimTask?.cancel(); dimmed = false
+        dimTask = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { dimmed = true }
+        }
+    }
+}
+
 /// One tab's screen. Web content on top, then (bottom-up) address bar and the bottom bar for thumb reach.
 private struct BrowserScreen: View {
     @ObservedObject var tab: BrowserTab
@@ -195,65 +233,78 @@ private struct BrowserScreen: View {
     let onMenu: () -> Void
 
     @State private var editingAddress = false
+    @State private var snapshotImage: UIImage?
+    @State private var snapshotVisible = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            BrowserContentView(
-                tab: tab,
-                onThemeLongPress: onThemeLongPress,
-                onSettings: onSettings,
-                onLibrary: onLibrary
-            )
-
-            // Playing web video: slim bar with download + "open in the custom player" (see WebPlayerBridge.swift).
-            if !tab.isHome && !editingAddress && tab.isVideoPlaying && !tab.mediaBarHidden {
-                MediaPlayingBar(tab: tab)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        ZStack {
+            VStack(spacing: 0) {
+                BrowserContentView(tab: tab, onThemeLongPress: onThemeLongPress,
+                                  onSettings: onSettings, onLibrary: onLibrary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(tab.isCSSVideoFullscreen ? .all : [])
+                if !tab.isCSSVideoFullscreen {
+                    if !tab.isHome && !editingAddress && tab.isVideoPlaying && !tab.mediaBarHidden {
+                        MediaPlayingBar(tab: tab).transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if !tab.isHome {
+                        AddressBar(tab: tab, isEditing: $editingAddress, onThemeLongPress: onThemeLongPress)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    if !editingAddress {
+                        BrowserBottomBar(tab: tab, onDownloads: { onLibrary(.downloads) },
+                                         onTabs: onTabs, onMenu: onMenu)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }.ignoresSafeArea(tab.isCSSVideoFullscreen ? .all : [])
+            if tab.isCSSVideoFullscreen {
+                FullscreenOverlay(rotated: tab.isCSSVideoRotated,
+                                  onRotate: { tab.rotateCSSFullscreen() },
+                                  onExit: { tab.exitCSSFullscreen() })
+                    .rotationEffect(.degrees(tab.isCSSVideoRotated ? 90 : 0))
+                    .animation(.easeInOut(duration: 0.25), value: tab.isCSSVideoRotated)
+                    .ignoresSafeArea().zIndex(100)
             }
-
-            if !tab.isHome {
-                AddressBar(
-                    tab: tab,
-                    isEditing: $editingAddress,
-                    onThemeLongPress: onThemeLongPress
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-
-            if !editingAddress {
-                BrowserBottomBar(
-                    tab: tab,
-                    onDownloads: { onLibrary(.downloads) },
-                    onTabs: onTabs,
-                    onMenu: onMenu
-                )
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+            if snapshotVisible, let image = snapshotImage {
+                Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea()
+                    .allowsHitTesting(false).zIndex(200)
             }
         }
         .animation(Motion.standard, value: tab.isHome)
         .animation(Motion.standard, value: editingAddress)
         .animation(Motion.standard, value: tab.isVideoPlaying)
         .animation(Motion.standard, value: tab.mediaBarHidden)
-        // One player: while the custom player is up, the page's own video is held paused (no second audio,
-        // no native presentation on top).
+        .animation(.easeInOut(duration: 0.25), value: tab.isCSSVideoFullscreen)
         .onChange(of: tab.playRequest != nil) { open in
             if open { tab.suspendInlineVideoForCustomPlayer() }
         }
+        .onChange(of: tab.isCSSVideoFullscreen) { active in
+            if !active { snapshotVisible = false; snapshotImage = nil }
+        }
         .fullScreenCover(item: $tab.playRequest) { request in
-            MediaPlayerView(url: request.url,
-                            title: request.title,
-                            headers: request.headers,
-                            startAt: request.startAt,
-                            model: tab.playerModel(for: request),
+            MediaPlayerView(url: request.url, title: request.title, headers: request.headers,
+                            startAt: request.startAt, model: tab.playerModel(for: request),
                             downloadSource: PlayerDownloadSource(detector: tab.detector,
-                                                                 src: request.pageSrc,
-                                                                 duration: request.pageDuration),
+                                                                 src: request.pageSrc, duration: request.pageDuration),
                             onClose: { seconds, playing in
-                                // Same stream, same position: the page video continues where the player stopped
-                                // (only in the tab in front, a background tab stays quiet).
-                                tab.resumeInlineVideo(at: seconds,
-                                                      playing: playing && browser.activeTab === tab)
+                                tab.resumeInlineVideo(at: seconds, playing: playing && browser.activeTab === tab)
                             })
         }
+    }
+
+    private func enterFullscreenWithFade() {
+        tab.webView.takeSnapshot(with: nil) { image, _ in
+            guard let image = image else { return }
+            DispatchQueue.main.async {
+                snapshotImage = image
+                snapshotVisible = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    withAnimation(.easeOut(duration: 0.22)) { snapshotVisible = false }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { snapshotImage = nil }
+                }
+            }
+        }
+        tab.enterCSSFullscreen()
     }
 }
