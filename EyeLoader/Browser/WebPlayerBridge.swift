@@ -41,7 +41,8 @@ function enterFromTop(){enter();if(window===window.top)Array.from(document.query
 function exitFromTop(){exit();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-exit-request'},'*')}catch(_){}})}
 function rotateFromTop(){toggleRotate();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-rotate-request'},'*')}catch(_){}})}
 window.__novasurf={enter:enterFromTop,exit:exitFromTop,toggleRotate:rotateFromTop,state:function(){return{isFS:isFS,isRotated:isRotated,hasVideo:!!video}}};
-function report(){timer=null;var a=collectVideos(document),p=null;for(var i=0;i<a.length;i++){var v=a[i];if(!v.paused&&!v.ended&&v.readyState>2){p=v;break}}var sig=p?'1':'0';if(sig===lastSig)return;lastSig=sig;post({kind:'state',playing:!!p})}
+function usable(v){if(v.loop)return false;var d=v.duration;if(isFinite(d)&&d>0&&d<3)return false;var r=v.getBoundingClientRect();return r.width>=120&&r.height>=70}
+function report(){timer=null;var a=collectVideos(document),p=null;for(var i=0;i<a.length;i++){var v=a[i];if(!v.paused&&!v.ended&&v.readyState>2&&usable(v)){p=v;break}}var sig=p?'1':'0';if(sig===lastSig)return;lastSig=sig;post({kind:'state',playing:!!p})}
 function sched(){if(!timer)timer=setTimeout(report,250)}
 ['play','playing','pause','ended','emptied','loadeddata'].forEach(function(x){document.addEventListener(x,sched,true)});setInterval(report,2000);
 })();
