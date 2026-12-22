@@ -275,7 +275,7 @@ private struct BrowserScreen: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
-            }.ignoresSafeArea(tab.isCSSVideoFullscreen ? .all : [])
+            }
             if tab.isCSSVideoFullscreen {
                 FullscreenOverlay(rotated: tab.isCSSVideoRotated,
                                   onRotate: { tab.rotateCSSFullscreen() },
