@@ -262,8 +262,6 @@ private struct BrowserScreen: View {
                 FullscreenOverlay(rotated: tab.isCSSVideoRotated,
                                   onRotate: { tab.rotateCSSFullscreen() },
                                   onExit: { tab.exitCSSFullscreen() })
-                    .rotationEffect(.degrees(tab.isCSSVideoRotated ? 90 : 0))
-                    .animation(.easeInOut(duration: 0.25), value: tab.isCSSVideoRotated)
                     .ignoresSafeArea().zIndex(100)
             }
             if snapshotVisible, let image = snapshotImage {
