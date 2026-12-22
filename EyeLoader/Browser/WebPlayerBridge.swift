@@ -15,138 +15,35 @@ struct StreamPlayRequest: Identifiable {
 
 // MARK: - Page script
 
-/// Runs in every frame at document start. Reports whether a video is playing (for the bar) and hands videos to the
-/// custom player: the bar's "open in player" button, the page's own fullscreen button (webkitEnterFullscreen,
-/// requestFullscreen) and the native control's fullscreen button (webkitbeginfullscreen). The iOS native player is
-/// never shown while the app can play the video itself; when it cannot (no readable address, formats AVPlayer does
-/// not know) the page's own fullscreen runs as before.
+/// Runs in every frame at document start; page fullscreen requests retain the WebKit video element.
 private let playerHookScript = #"""
-(function () {
-  if (window.__eyePlayerHook) return;
-  window.__eyePlayerHook = true;
-  var fid = Math.random().toString(36).slice(2);
-  var current = null;
-  var pending = null;
-  var lastSig = null;
-  var timer = null;
-  function post(o) {
-    o.fid = fid;
-    try { window.webkit.messageHandlers.eyePlayer.postMessage(o); } catch (e) {}
-  }
-  function srcOf(v) {
-    var u = v.currentSrc || v.src || '';
-    if (!u) { var s = v.querySelector('source'); if (s && s.src) u = s.src; }
-    return u;
-  }
-  function usable(v) {
-    if (v.loop) return false;
-    var d = v.duration;
-    if (isFinite(d) && d > 0 && d < 3) return false;
-    var r = v.getBoundingClientRect();
-    return r.width >= 120 && r.height >= 70;
-  }
-  // by: 'bar' = the bar's button, 'fs' = the page asked for fullscreen, 'native' = the native control's button.
-  function take(v, fallback, by) {
-    if (!v || Date.now() < (v.__eyeSkip || 0)) return false;
-    if (by !== 'bar' && v.loop) return false;
-    current = v;
-    pending = fallback || null;
-    var t = 0;
-    try { t = v.currentTime || 0; } catch (e) {}
-    post({ kind: 'open', by: by, src: srcOf(v), page: location.href, title: document.title, t: t,
-           d: isFinite(v.duration) ? v.duration : 0 });
-    return true;
-  }
-  // Native side could not open the custom player: the page's own fullscreen runs after all.
-  window.__eyeFallback = function () {
-    var f = pending;
-    pending = null;
-    if (f) f();
-  };
-  // Hands the video over: returns its exact position (so the custom player starts there), pauses it and leaves
-  // any native fullscreen. -1 = no video known in this frame.
-  window.__eyeTaken = function () {
-    var v = current;
-    pending = null;
-    if (!v) return -1;
-    var t = -1;
-    try { t = v.currentTime || 0; } catch (e) {}
-    try { v.pause(); } catch (e) {}
-    try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
-    try {
-      var fe = document.fullscreenElement || document.webkitFullscreenElement;
-      if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
-    } catch (e) {}
-    return t;
-  };
-  window.__eyeOpenPlaying = function () {
-    if (current) take(current, null, 'bar');
-  };
-
-  // The <video> a fullscreen request is about: the element itself, or the player box around it.
-  function videoIn(el) {
-    if (!el) return null;
-    if (el.tagName === 'VIDEO') return el;
-    if (!el.querySelector) return null;
-    var vs = el.querySelectorAll('video'), pick = null;
-    for (var i = 0; i < vs.length; i++) {
-      if (!pick || (!vs[i].paused && pick.paused)) pick = vs[i];
-    }
-    return pick;
-  }
-  function wrap(proto, name) {
-    var orig;
-    try { orig = proto[name]; } catch (e) { return; }
-    if (typeof orig !== 'function' || orig.__eyeWrapped) return;
-    var isRequest = /equest/.test(name);
-    var wrapped = function () {
-      var self = this, args = arguments, v = null;
-      try {
-        if (self !== document.documentElement && self !== document.body) v = videoIn(self);
-      } catch (e) {}
-      if (v && take(v, function () {
-        v.__eyeSkip = Date.now() + 2500;
-        return orig.apply(self, args);
-      }, 'fs')) {
-        return isRequest ? Promise.resolve() : undefined;
-      }
-      return orig.apply(self, args);
-    };
-    wrapped.__eyeWrapped = true;
-    try { proto[name] = wrapped; } catch (e) {}
-  }
-  try {
-    wrap(HTMLVideoElement.prototype, 'webkitEnterFullscreen');
-    wrap(HTMLVideoElement.prototype, 'webkitEnterFullScreen');
-    ['requestFullscreen', 'webkitRequestFullscreen', 'webkitRequestFullScreen'].forEach(function (n) {
-      wrap(Element.prototype, n);
-    });
-  } catch (e) {}
-  // The native control's own fullscreen button cannot be stopped in advance: the native presentation is closed
-  // again from the native side and the custom player opens instead.
-  document.addEventListener('webkitbeginfullscreen', function (e) {
-    var v = e.target;
-    if (v && v.tagName === 'VIDEO') take(v, null, 'native');
-  }, true);
-
-  function report() {
-    timer = null;
-    var vs = document.querySelectorAll('video'), playing = null;
-    for (var i = 0; i < vs.length; i++) {
-      var v = vs[i];
-      if (!v.paused && !v.ended && v.readyState > 2 && usable(v)) { playing = v; break; }
-    }
-    var sig = playing ? '1' : '0';
-    if (playing) current = playing;
-    if (sig === lastSig) return;
-    lastSig = sig;
-    post({ kind: 'state', playing: !!playing });
-  }
-  function sched() { if (!timer) timer = setTimeout(report, 250); }
-  ['play', 'playing', 'pause', 'ended', 'emptied', 'loadeddata'].forEach(function (t) {
-    document.addEventListener(t, sched, true);
-  });
-  setInterval(report, 2000);
+(function(){
+if(window.__novaPlayerHook)return;window.__novaPlayerHook=true;
+var fid=Math.random().toString(36).slice(2),lastSig=null,timer=null,FS='novasurf-fs',ROT='novasurf-rotated',HIDE='novasurf-hide-site-ui',video=null,isFS=false,isRotated=false,savedStyle=null;
+function post(o){o.fid=fid;try{window.webkit.messageHandlers.eyePlayer.postMessage(o)}catch(_){}}
+function postFS(o){try{window.webkit.messageHandlers.novasurfFS.postMessage(o)}catch(_){}}
+function collectVideos(root){var a=[];if(!root||!root.querySelectorAll)return a;try{a=a.concat(Array.from(root.querySelectorAll('video')))}catch(_){};var nodes=[];try{nodes=Array.from(root.querySelectorAll('*'))}catch(_){};nodes.forEach(function(e){try{if(e.shadowRoot)a=a.concat(collectVideos(e.shadowRoot))}catch(_){}});return a}
+function visible(a){return a.map(function(v){return{v:v,r:v.getBoundingClientRect()}}).filter(function(x){return x.r.width>0&&x.r.height>0}).sort(function(a,b){return b.r.width*b.r.height-a.r.width*a.r.height})}
+function findActiveVideo(){var a=collectVideos(document);if(!a.length)return null;var p=visible(a.filter(function(v){return !v.paused&&!v.ended&&v.readyState>2}));if(p.length)return p[0].v;var s=visible(a);return s.length?s[0].v:a[0]}
+function injectStyles(){if(document.getElementById('novasurf-fs-style'))return;var s=document.createElement('style');s.id='novasurf-fs-style';s.textContent='video.'+FS+'{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;min-width:0!important;min-height:0!important;margin:0!important;box-sizing:border-box!important;padding-top:env(safe-area-inset-top)!important;padding-bottom:env(safe-area-inset-bottom)!important;object-fit:contain!important;background:#000!important;z-index:2147483647!important;transform-origin:center center!important;transition:transform .25s ease!important}video.'+FS+'.'+ROT+'{width:100vh!important;height:100vw!important;top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;inset:auto!important;transform:translate(-50%,-50%) rotate(90deg)!important;padding-left:env(safe-area-inset-top)!important;padding-right:env(safe-area-inset-bottom)!important;padding-top:0!important;padding-bottom:0!important}html.'+FS+',body.'+FS+'{overflow:hidden!important;background:#000!important}.'+HIDE+'{display:none!important}';(document.head||document.documentElement).appendChild(s)}
+function hideSiteUI(v){var p=v.parentElement;for(var d=0;d<5&&p;d++,p=p.parentElement)Array.from(p.querySelectorAll('[class*="control" i],[class*="overlay" i],[class*="player-bar" i],[class*="vjs-" i]')).forEach(function(e){if(e!==v&&!e.contains(v))e.classList.add(HIDE)})}
+function restoreSiteUI(){document.querySelectorAll('.'+HIDE).forEach(function(e){e.classList.remove(HIDE)})}
+function restoreFrames(){document.querySelectorAll('iframe[data-novasurf-old-style]').forEach(function(f){var s=f.getAttribute('data-novasurf-old-style');if(s)f.setAttribute('style',s);else f.removeAttribute('style');f.removeAttribute('data-novasurf-old-style')})}
+function expandIframeIfNeeded(){if(window===window.top)return;try{var f=window.frameElement;if(f){if(!f.hasAttribute('data-novasurf-old-style'))f.setAttribute('data-novasurf-old-style',f.getAttribute('style')||'');Object.assign(f.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'2147483646',background:'#000'});return}}catch(_){};try{window.parent.postMessage({type:'novasurf-expand-iframe'},'*')}catch(_){}}
+window.addEventListener('message',function(e){if(e.data&&e.data.type==='novasurf-expand-iframe'){Array.from(document.querySelectorAll('iframe')).forEach(function(f){if(f.contentWindow!==e.source)return;if(!f.hasAttribute('data-novasurf-old-style'))f.setAttribute('data-novasurf-old-style',f.getAttribute('style')||'');Object.assign(f.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'2147483646',background:'#000'})})}else if(e.data&&e.data.type==='novasurf-restore-iframe')restoreFrames();else if(e.data&&e.data.type==='novasurf-enter-request')enter();else if(e.data&&e.data.type==='novasurf-exit-request')exit();else if(e.data&&e.data.type==='novasurf-rotate-request')toggleRotate()});
+function enter(target){var v=target||findActiveVideo();if(!v||isFS)return;injectStyles();video=v;isFS=true;isRotated=false;savedStyle=v.getAttribute('style');expandIframeIfNeeded();v.classList.add(FS);document.documentElement.classList.add(FS);if(document.body)document.body.classList.add(FS);hideSiteUI(v);postFS({type:'fs-entered',currentTime:Number(v.currentTime)||0,duration:isFinite(v.duration)?v.duration:0,paused:v.paused,muted:v.muted})}
+function exit(){if(!isFS||!video)return;var old=video;old.classList.remove(FS,ROT);if(savedStyle!==null)old.setAttribute('style',savedStyle);document.documentElement.classList.remove(FS);if(document.body)document.body.classList.remove(FS);restoreSiteUI();restoreFrames();try{if(window!==window.top)window.parent.postMessage({type:'novasurf-restore-iframe'},'*')}catch(_){};video=null;isFS=false;isRotated=false;savedStyle=null;postFS({type:'fs-exited'})}
+function toggleRotate(){if(!isFS||!video)return;isRotated=!isRotated;video.classList.toggle(ROT,isRotated);postFS({type:'rotation-changed',rotated:isRotated})}
+function videoIn(el){if(!el)return null;if(el.tagName==='VIDEO')return el;var a=collectVideos(el),p=visible(a.filter(function(v){return !v.paused&&!v.ended}));if(p.length)return p[0].v;var s=visible(a);return s.length?s[0].v:(a[0]||null)}
+function wrapFullscreen(proto,name){var orig;try{orig=proto[name]}catch(_){return}if(typeof orig!=='function'||orig.__novasurfWrapped)return;var fn=function(){var v=videoIn(this);if(v){enter(v);return /requestFullscreen/i.test(name)?Promise.resolve():undefined}return orig.apply(this,arguments)};fn.__novasurfWrapped=true;try{proto[name]=fn}catch(_){}}
+try{wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullscreen');wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullScreen');wrapFullscreen(Element.prototype,'requestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullScreen')}catch(_){}
+function enterFromTop(){enter();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-enter-request'},'*')}catch(_){}})}
+function exitFromTop(){exit();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-exit-request'},'*')}catch(_){}})}
+function rotateFromTop(){toggleRotate();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-rotate-request'},'*')}catch(_){}})}
+window.__novasurf={enter:enterFromTop,exit:exitFromTop,toggleRotate:rotateFromTop,state:function(){return{isFS:isFS,isRotated:isRotated,hasVideo:!!video}}};
+function report(){timer=null;var a=collectVideos(document),p=null;for(var i=0;i<a.length;i++){var v=a[i];if(!v.paused&&!v.ended&&v.readyState>2){p=v;break}}var sig=p?'1':'0';if(sig===lastSig)return;lastSig=sig;post({kind:'state',playing:!!p})}
+function sched(){if(!timer)timer=setTimeout(report,250)}
+['play','playing','pause','ended','emptied','loadeddata'].forEach(function(x){document.addEventListener(x,sched,true)});setInterval(report,2000);
 })();
 """#
 
@@ -177,6 +74,15 @@ final class PlayerMessageProxy: NSObject, WKScriptMessageHandler {
     }
 }
 
+final class CSSFullscreenMessageProxy: NSObject, WKScriptMessageHandler {
+    private weak var tab: BrowserTab?
+    init(_ tab: BrowserTab) { self.tab = tab }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == "novasurfFS", let body = message.body as? [String: Any] else { return }
+        tab?.receiveCSSFullscreenMessage(body)
+    }
+}
+
 // MARK: - Tab side
 
 extension BrowserTab {
@@ -199,17 +105,41 @@ extension BrowserTab {
         }
     }
 
+    /// Enter CSS fullscreen from the main frame; the injected script broadcasts to child frames.
+    func enterCSSFullscreen() {
+        webView.evaluateJavaScript("window.__novasurf && window.__novasurf.enter();") { _, error in
+            if let error = error {
+                print("[NovaSurf] CSS fullscreen entry failed: \(error)")
+                DispatchQueue.main.async { DownloadManager.shared.showToast("Could not enter video fullscreen") }
+            }
+        }
+    }
+    func exitCSSFullscreen() {
+        webView.evaluateJavaScript("window.__novasurf && window.__novasurf.exit();", completionHandler: nil)
+    }
+    func rotateCSSFullscreen() {
+        webView.evaluateJavaScript("window.__novasurf && window.__novasurf.toggleRotate();", completionHandler: nil)
+    }
+    func receiveCSSFullscreenMessage(_ body: [String: Any]) {
+        DispatchQueue.main.async {
+            switch body["type"] as? String ?? "" {
+            case "fs-entered": self.isCSSVideoFullscreen = true; self.isCSSVideoRotated = false
+            case "fs-exited": self.isCSSVideoFullscreen = false; self.isCSSVideoRotated = false
+            case "rotation-changed": self.isCSSVideoRotated = body["rotated"] as? Bool ?? false
+            case "fs-error": DownloadManager.shared.showToast("Could not enter video fullscreen")
+            default: break
+            }
+        }
+    }
+
     /// A new page: nothing is playing any more.
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
     }
 
-    /// Bar button: open the playing video in the custom player.
-    func expandPlaying() {
-        guard let frame = playingFrames.values.first else { return }
-        runInFrame("window.__eyeOpenPlaying&&window.__eyeOpenPlaying();", frame)
-    }
+    /// Bar Expand: keep playback in WebKit and change only presentation.
+    func expandPlaying() { enterCSSFullscreen() }
 
     /// Download the highest quality of the video on the page (the bar / player control also lists the other qualities).
     func downloadPlaying() {
