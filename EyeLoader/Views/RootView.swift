@@ -279,6 +279,9 @@ private struct BrowserScreen: View {
         .onChange(of: tab.playRequest != nil) { open in
             if open { tab.suspendInlineVideoForCustomPlayer() }
         }
+        .onChange(of: tab.cssFullscreenExpandRequest) { _ in
+            enterFullscreenWithFade()
+        }
         .onChange(of: tab.isCSSVideoFullscreen) { active in
             if !active { snapshotVisible = false; snapshotImage = nil }
         }
