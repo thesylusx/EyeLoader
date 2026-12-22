@@ -139,7 +139,7 @@ extension BrowserTab {
     }
 
     /// Bar Expand: keep playback in WebKit and change only presentation.
-    func expandPlaying() { enterCSSFullscreen() }
+    func expandPlaying() { cssFullscreenExpandRequest += 1 }
 
     /// Download the highest quality of the video on the page (the bar / player control also lists the other qualities).
     func downloadPlaying() {
