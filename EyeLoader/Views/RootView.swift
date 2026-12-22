@@ -268,7 +268,7 @@ private struct BrowserScreen: View {
             }
             if snapshotVisible, let image = snapshotImage {
                 Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea()
-                    .allowsHitTesting(false).zIndex(200)
+                    .allowsHitTesting(false).transition(.opacity).zIndex(200)
             }
         }
         .animation(Motion.standard, value: tab.isHome)
