@@ -63,6 +63,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// A video is playing in some frame of the page (drives the "Video is playing" bar, see WebPlayerBridge.swift).
     @Published var isVideoPlaying = false
     @Published var mediaBarHidden = false
+    @Published var isCSSVideoFullscreen = false
+    @Published var isCSSVideoRotated = false
     /// Set when the page's video should open in the custom player (shown by the tab's screen).
     @Published var playRequest: StreamPlayRequest?
     var playingFrames: [String: WKFrameInfo] = [:]
@@ -156,6 +158,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
         // Page video fullscreen / playing state -> native (opens the custom player, see WebPlayerBridge.swift).
         webView.configuration.userContentController.add(PlayerMessageProxy(self), name: WebPlayerHook.handlerName)
+        webView.configuration.userContentController.add(CSSFullscreenMessageProxy(self), name: "novasurfFS")
 
         desktopMode = BrowserSettings.desktopByDefault
 
@@ -188,6 +191,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     deinit {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: UrlLogStore.handlerName)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: WebPlayerHook.handlerName)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: "novasurfFS")
     }
 
     @objc private func userTouched(_ recognizer: UITapGestureRecognizer) {
