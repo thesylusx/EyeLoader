@@ -136,6 +136,8 @@ extension BrowserTab {
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
+        isCSSVideoFullscreen = false
+        isCSSVideoRotated = false
     }
 
     /// Bar Expand: keep playback in WebKit and change only presentation.
