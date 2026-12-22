@@ -161,7 +161,11 @@ struct RootView: View {
             flights.sync(ids: ids, manager: downloads)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { downloads.checkClipboard() }
+            if phase == .active {
+                downloads.checkClipboard()
+            } else if let tab = browser.activeTab, tab.isCSSVideoFullscreen {
+                tab.exitCSSFullscreen()
+            }
         }
         .environmentObject(flights)
     }
@@ -189,35 +193,49 @@ private struct FullscreenOverlay: View {
     let rotated: Bool
     let onRotate: () -> Void
     let onExit: () -> Void
-    @State private var dimmed = false
-    @State private var dimTask: Task<Void, Never>?
+
     var body: some View {
-        VStack {
-            HStack {
-                Button(action: onExit) {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white).frame(width: 44, height: 44)
-                        .background(.ultraThinMaterial, in: Circle())
-                }.accessibilityLabel("Exit fullscreen")
+        ZStack {
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 50).onEnded { value in
+                    if value.translation.height > 100 { onExit() }
+                })
+            VStack {
+                HStack {
+                    Button(action: onExit) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Exit fullscreen")
+
+                    Spacer()
+
+                    Button(action: onRotate) {
+                        Image(systemName: rotated ? "rotate.left" : "rotate.right")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Rotate video")
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
                 Spacer()
-                Button(action: onRotate) {
-                    Image(systemName: rotated ? "rotate.left" : "rotate.right")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
-                }.accessibilityLabel("Rotate video")
-            }.padding(.horizontal, 16).padding(.top, 8)
-             .opacity(dimmed ? 0.35 : 1)
-             .animation(.easeInOut(duration: 0.25), value: dimmed)
-            Spacer()
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-         .onAppear { wakeControls() }.onDisappear { dimTask?.cancel() }
-    }
-    private func wakeControls() {
-        dimTask?.cancel(); dimmed = false
-        dimTask = Task {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { dimmed = true }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
@@ -262,7 +280,7 @@ private struct BrowserScreen: View {
                 FullscreenOverlay(rotated: tab.isCSSVideoRotated,
                                   onRotate: { tab.rotateCSSFullscreen() },
                                   onExit: { tab.exitCSSFullscreen() })
-                    .ignoresSafeArea().zIndex(100)
+                    .zIndex(100)
             }
             if snapshotVisible, let image = snapshotImage {
                 Image(uiImage: image).resizable().scaledToFill().ignoresSafeArea()
