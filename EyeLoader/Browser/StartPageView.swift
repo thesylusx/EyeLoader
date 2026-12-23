@@ -204,11 +204,11 @@ struct StartPageView: View {
                     onLibrary(.downloads)
                 }
                 quickCard("History", history.entries.isEmpty ? "Empty" : "\(history.entries.count) pages",
-                          icon: "clock.fill", tint: Color.blue) {
+                          icon: "clock.fill", tint: Theme.brandBlue) {
                     onLibrary(.history)
                 }
                 quickCard("Bookmarks", bookmarks.items.isEmpty ? "None yet" : "\(bookmarks.items.count) saved",
-                          icon: "star.fill", tint: Color.orange) {
+                          icon: "star.fill", tint: Theme.brandGold) {
                     onLibrary(.bookmarks)
                 }
             }
