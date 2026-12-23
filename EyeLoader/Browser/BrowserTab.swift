@@ -66,6 +66,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     @Published var isCSSVideoFullscreen = false
     @Published var isCSSVideoRotated = false
     @Published var cssFullscreenExpandRequest = 0
+    @Published var cssCurrentTime: Double = 0
+    @Published var cssDuration: Double = 0
+    @Published var cssPaused: Bool = true
+    @Published var cssMuted: Bool = false
     /// Set when the page's video should open in the custom player (shown by the tab's screen).
     @Published var playRequest: StreamPlayRequest?
     var playingFrames: [String: WKFrameInfo] = [:]
