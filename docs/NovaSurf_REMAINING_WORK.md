@@ -2,7 +2,7 @@
 
 **Repository:** `thesylusx/EyeLoader`  
 **Working branch:** `feat/ui-ux-premium`  
-**Last branch HEAD checked:** `c494e725373de54be2bb3c19d4ba8e038b55b25c`  
+**Last branch HEAD checked:** `98a1283195689ffbf17a742e417fd36d3aad6e2f`  
 **Status date:** 2026-12-24
 
 > This document is a project checkpoint, not a claim that every listed feature has been built or tested. Source-committed, build-verified, and iPhone-verified are separate states.
@@ -14,7 +14,8 @@
 - Player UI source includes glass controls, custom scrubber, gradient play button, audio-only artwork, and external SRT/WebVTT subtitle controls.
 - Tab Switcher has Grid/List presentation.
 - NovaSurf in-app logo/theme and an SVG brand mark exist.
-- **Remaining:** replace the old iOS AppIcon PNG with the NovaSurf artwork; run a complete visual review of Start Page, Address Bar, Menu, Tabs, Library, Settings, AdBlock and Toolbox in light/dark appearances.
+- [x] Replaced the iOS AppIcon PNG with NovaSurf globe-and-wave artwork (1024×1024; asset catalog filename retained).
+- **Remaining:** run a complete visual review of Start Page, Address Bar, Menu, Tabs, Library, Settings, AdBlock and Toolbox in light/dark appearances.
 - **Verification:** Xcode/iOS build and full iPhone visual regression are not confirmed by this checkpoint.
 
 ### 2. Media Player / fullscreen — source work exists; build/device verification pending
@@ -70,4 +71,4 @@
 
 ## Immediate next task
 
-Replace `EyeLoader/Assets.xcassets/AppIcon.appiconset/icon-1024.png` with the NovaSurf brand artwork. Confirm the image is exactly 1024×1024 PNG and that `Contents.json` points to the same filename. Then commit the asset and this checkpoint document to `feat/ui-ux-premium`. Do not run GitHub Actions or claim an iOS build passed.
+AppIcon replacement is committed. Next, complete a screen-by-screen theme audit for remaining hard-coded colors, spacing and typography inconsistencies; then build and device-test the UI branch. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
