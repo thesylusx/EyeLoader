@@ -89,18 +89,36 @@ struct SettingsView: View {
 
     private var brandCard: some View {
         HStack(spacing: 14) {
-            NovaLogoMark(size: 56)
-            VStack(alignment: .leading, spacing: 2) {
+            NovaLogoMark(size: 58)
+            VStack(alignment: .leading, spacing: 3) {
                 Text("NovaSurf")
                     .font(Theme.Typo.title)
                     .foregroundColor(Theme.textPrimary)
-                Text("Version \(AppInfo.versionText)")
+                Text("A calmer way to explore")
                     .font(Theme.Typo.footnote)
                     .foregroundColor(Theme.textSecondary)
+                Text("Version \(AppInfo.versionText)")
+                    .font(Theme.Typo.caption)
+                    .foregroundColor(Theme.accent)
+                    .monospacedDigit()
             }
             Spacer(minLength: 0)
+            Image(systemName: "sparkle")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(Theme.accent)
+                .padding(10)
+                .background(Circle().fill(Theme.accentSoft))
         }
-        .padding(.vertical, 6)
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
+                .strokeBorder(Theme.surfaceStroke, lineWidth: 1)
+        )
+        .novaShadow(.low)
     }
 }
 
