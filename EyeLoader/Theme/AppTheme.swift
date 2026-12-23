@@ -61,7 +61,7 @@ final class ThemeManager: ObservableObject {
     }
 }
 
-// MARK: - Design tokens (purple accent, deep dark surfaces)
+// MARK: - NovaSurf design tokens (ocean blue, cyan and violet surfaces)
 
 enum Theme {
     // Colors ---------------------------------------------------------------------------------------------
@@ -75,6 +75,10 @@ enum Theme {
     static let textPrimary   = dynamic(light: 0x15141C, dark: 0xF5F5F8)
     static let textSecondary = dynamic(light: 0x6E6B80, dark: 0x9C9AAE)
     static let accent        = dynamic(light: 0x087EDB, dark: 0x55CFFF)
+    static let brandBlue    = dynamic(light: 0x246BEB, dark: 0x65A8FF)
+    static let brandCyan    = dynamic(light: 0x12AFCB, dark: 0x55DDF2)
+    static let brandViolet  = dynamic(light: 0x7046D8, dark: 0xB49AFF)
+    static let brandGold    = dynamic(light: 0xB77916, dark: 0xFFD36A)
 
     // Status colors
     static let success       = dynamic(light: 0x1E9E63, dark: 0x3DD68C)
@@ -89,7 +93,7 @@ enum Theme {
     static let heroBottom    = dynamic(light: 0xF4F3FA, dark: 0x0E0E12)
 
     static let accentGradient = LinearGradient(
-        colors: [Color(uiColor: UIColor(hex: 0x38D8F5)), Color(uiColor: UIColor(hex: 0x246BEB)), Color(uiColor: UIColor(hex: 0x794BEE))],
+        colors: [brandCyan, brandBlue, brandViolet],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
