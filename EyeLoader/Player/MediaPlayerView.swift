@@ -671,6 +671,7 @@ struct MediaPlayerView: View {
             }
         )
         .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
         .onAppear {
             originalBrightness = playerScreen.brightness
