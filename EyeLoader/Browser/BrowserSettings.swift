@@ -68,7 +68,8 @@ enum BrowserSettings {
 
     /// Media options of a new web view. Read when a tab is created, so changes apply to tabs opened afterwards.
     static func configureMedia(_ config: WKWebViewConfiguration) {
-        config.allowsInlineMediaPlayback = true
+        // Use WebKit's native iPhone video presentation instead of forcing every video inline.
+        config.allowsInlineMediaPlayback = false
         config.allowsPictureInPictureMediaPlayback = pictureInPicture
         config.allowsAirPlayForMediaPlayback = airPlay
         config.mediaTypesRequiringUserActionForPlayback = autoplay ? [] : .all
