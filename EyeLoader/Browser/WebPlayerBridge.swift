@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// One "open this web video in the custom player" request (shown as a full-screen cover by the tab's screen).
@@ -19,7 +20,7 @@ struct StreamPlayRequest: Identifiable {
 private let playerHookScript = #"""
 (function(){
 if(window.__novaPlayerHook)return;window.__novaPlayerHook=true;
-var fid=Math.random().toString(36).slice(2),lastSig=null,timer=null,FS='novasurf-fs',ROT='novasurf-rotated',HIDE='novasurf-hide-site-ui',video=null,isFS=false,isRotated=false,savedStyle=null,viewportMeta=null,viewportMetaCreated=false,savedViewportContent=null,root=null,originalParent=null,originalNextSibling=null,nativeWebkitEnter=null;
+var fid=Math.random().toString(36).slice(2),lastSig=null,timer=null,FS='novasurf-fs',ROT='novasurf-rotated',HIDE='novasurf-hide-site-ui',video=null,isFS=false,isRotated=false,savedStyle=null,viewportMeta=null,viewportMetaCreated=false,savedViewportContent=null,root=null,originalParent=null,originalNextSibling=null;
 function post(o){o.fid=fid;try{window.webkit.messageHandlers.eyePlayer.postMessage(o)}catch(_){}}
 function postFS(o){try{window.webkit.messageHandlers.novasurfFS.postMessage(o)}catch(_){}}
 function collectVideos(root){var a=[];if(!root||!root.querySelectorAll)return a;try{a=a.concat(Array.from(root.querySelectorAll('video')))}catch(_){};var nodes=[];try{nodes=Array.from(root.querySelectorAll('*'))}catch(_){};nodes.forEach(function(e){try{if(e.shadowRoot)a=a.concat(collectVideos(e.shadowRoot))}catch(_){}});return a}
@@ -32,16 +33,17 @@ function restoreSiteUI(){document.querySelectorAll('.'+HIDE).forEach(function(e)
 function restoreFrames(){document.querySelectorAll('iframe[data-novasurf-old-style]').forEach(function(f){var s=f.getAttribute('data-novasurf-old-style');if(s)f.setAttribute('style',s);else f.removeAttribute('style');f.removeAttribute('data-novasurf-old-style')})}
 function expandIframeIfNeeded(){if(window===window.top)return;try{var f=window.frameElement;if(f){if(!f.hasAttribute('data-novasurf-old-style'))f.setAttribute('data-novasurf-old-style',f.getAttribute('style')||'');Object.assign(f.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'2147483646',background:'#000'});return}}catch(_){};try{window.parent.postMessage({type:'novasurf-expand-iframe'},'*')}catch(_){}}
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='novasurf-expand-iframe'){Array.from(document.querySelectorAll('iframe')).forEach(function(f){if(f.contentWindow!==e.source)return;if(!f.hasAttribute('data-novasurf-old-style'))f.setAttribute('data-novasurf-old-style',f.getAttribute('style')||'');Object.assign(f.style,{position:'fixed',inset:'0',width:'100vw',height:'100vh',zIndex:'2147483646',background:'#000'})})}else if(e.data&&e.data.type==='novasurf-restore-iframe')restoreFrames();else if(e.data&&e.data.type==='novasurf-enter-request')enter();else if(e.data&&e.data.type==='novasurf-exit-request')exit();else if(e.data&&e.data.type==='novasurf-rotate-request')toggleRotate();else if(e.data&&e.data.type==='novasurf-play-request')togglePlay();else if(e.data&&e.data.type==='novasurf-seek-request')seekTo(e.data.value);else if(e.data&&e.data.type==='novasurf-skip-request')skip(e.data.value);else if(e.data&&e.data.type==='novasurf-mute-request')toggleMute()});
-function enter(target){var v=target||findActiveVideo();if(!v||isFS||!v.parentNode)return;if((!v.videoWidth||!v.videoHeight)&&nativeWebkitEnter){try{nativeWebkitEnter.call(v);return}catch(_){}}injectStyles();prepareViewportFit();video=v;isFS=true;isRotated=false;savedStyle=v.getAttribute('style');originalParent=v.parentNode;originalNextSibling=v.nextSibling;var wasPlaying=!v.paused;expandIframeIfNeeded();hideSiteUI(v);v.classList.remove(ROT);root=document.createElement('div');root.id='novasurf-fs-root';var rs=root.style;rs.setProperty('position','fixed','important');rs.setProperty('top','0','important');rs.setProperty('left','0','important');rs.setProperty('right','0','important');rs.setProperty('bottom','0','important');rs.setProperty('width','100vw','important');rs.setProperty('height','100vh','important');rs.setProperty('height','100dvh','important');rs.setProperty('z-index','2147483647','important');rs.setProperty('background','#000','important');rs.setProperty('display','flex','important');rs.setProperty('align-items','center','important');rs.setProperty('justify-content','center','important');rs.setProperty('overflow','hidden','important');rs.setProperty('box-sizing','border-box','important');rs.setProperty('padding','env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)','important');rs.setProperty('touch-action','manipulation','important');document.documentElement.appendChild(root);root.appendChild(v);v.classList.add(FS);var vs=v.style;vs.setProperty('width','100%','important');vs.setProperty('height','100%','important');vs.setProperty('max-width','none','important');vs.setProperty('max-height','none','important');vs.setProperty('object-fit','contain','important');vs.setProperty('position','static','important');vs.setProperty('margin','0','important');vs.setProperty('padding','0','important');vs.setProperty('border','0','important');vs.setProperty('background','#000','important');vs.setProperty('transform','none','important');document.documentElement.classList.add(FS);if(document.body)document.body.classList.add(FS);if(wasPlaying&&v.paused){try{var playResult=v.play();if(playResult&&playResult.catch)playResult.catch(function(){})}catch(_){}}applyRotation();startStateReporting();postFS({type:'fs-entered',currentTime:Number(v.currentTime)||0,duration:isFinite(v.duration)?v.duration:0,paused:v.paused,muted:v.muted})}
+function syncVideoOrientation(){if(isFS&&video&&video.videoWidth>0&&video.videoHeight>0)postFS({type:'orientation-request',landscape:video.videoWidth>video.videoHeight})}
+function enter(target){var v=target||findActiveVideo();if(!v||isFS||!v.parentNode)return;injectStyles();prepareViewportFit();video=v;isFS=true;isRotated=false;savedStyle=v.getAttribute('style');originalParent=v.parentNode;originalNextSibling=v.nextSibling;var wasPlaying=!v.paused;expandIframeIfNeeded();hideSiteUI(v);v.classList.remove(ROT);root=document.createElement('div');root.id='novasurf-fs-root';var rs=root.style;rs.setProperty('position','fixed','important');rs.setProperty('top','0','important');rs.setProperty('left','0','important');rs.setProperty('right','0','important');rs.setProperty('bottom','0','important');rs.setProperty('width','100vw','important');rs.setProperty('height','100vh','important');rs.setProperty('height','100dvh','important');rs.setProperty('z-index','2147483647','important');rs.setProperty('background','#000','important');rs.setProperty('display','flex','important');rs.setProperty('align-items','center','important');rs.setProperty('justify-content','center','important');rs.setProperty('overflow','hidden','important');rs.setProperty('box-sizing','border-box','important');rs.setProperty('padding','0','important');rs.setProperty('touch-action','manipulation','important');document.documentElement.appendChild(root);root.appendChild(v);v.classList.add(FS);var vs=v.style;vs.setProperty('width','100%','important');vs.setProperty('height','100%','important');vs.setProperty('max-width','none','important');vs.setProperty('max-height','none','important');vs.setProperty('object-fit','contain','important');vs.setProperty('position','static','important');vs.setProperty('margin','0','important');vs.setProperty('padding','0','important');vs.setProperty('border','0','important');vs.setProperty('background','#000','important');vs.setProperty('transform','none','important');document.documentElement.classList.add(FS);if(document.body)document.body.classList.add(FS);if(wasPlaying&&v.paused){try{var playResult=v.play();if(playResult&&playResult.catch)playResult.catch(function(){})}catch(_){}}video.addEventListener('loadedmetadata',syncVideoOrientation);video.addEventListener('resize',syncVideoOrientation);startStateReporting();postFS({type:'fs-entered',currentTime:Number(v.currentTime)||0,duration:isFinite(v.duration)?v.duration:0,paused:v.paused,muted:v.muted,landscape:v.videoWidth>v.videoHeight})}
 function exit(){if(!isFS||!video)return;stopStateReporting();var old=video;old.classList.remove(FS,ROT);if(originalParent){try{originalParent.insertBefore(old,originalNextSibling&&originalNextSibling.parentNode===originalParent?originalNextSibling:null)}catch(_){}}if(root&&root.parentNode)root.parentNode.removeChild(root);if(savedStyle!==null)old.setAttribute('style',savedStyle);else old.removeAttribute('style');document.documentElement.classList.remove(FS);if(document.body)document.body.classList.remove(FS);restoreSiteUI();restoreFrames();restoreViewportFit();try{if(window!==window.top)window.parent.postMessage({type:'novasurf-restore-iframe'},'*')}catch(_){};video=null;root=null;originalParent=null;originalNextSibling=null;isFS=false;isRotated=false;savedStyle=null;postFS({type:'fs-exited'})}
-function applyRotation(){if(!video||!root)return;var vs=video.style;if(isRotated){vs.setProperty('position','absolute','important');vs.setProperty('width',window.innerHeight+'px','important');vs.setProperty('height',window.innerWidth+'px','important');vs.setProperty('left',((window.innerWidth-window.innerHeight)/2)+'px','important');vs.setProperty('top',((window.innerHeight-window.innerWidth)/2)+'px','important');vs.setProperty('max-width','none','important');vs.setProperty('max-height','none','important');vs.setProperty('transform','rotate(90deg)','important');vs.setProperty('transform-origin','center center','important')}else{vs.setProperty('position','static','important');vs.setProperty('width','100%','important');vs.setProperty('height','100%','important');vs.setProperty('left','auto','important');vs.setProperty('top','auto','important');vs.setProperty('transform','none','important');vs.setProperty('transform-origin','center center','important')}}function toggleRotate(){if(!isFS||!video)return;isRotated=!isRotated;applyRotation();postFS({type:'rotation-changed',rotated:isRotated})}
+function toggleRotate(){if(!isFS||!video)return;var landscape=window.innerWidth>window.innerHeight;postFS({type:'orientation-request',landscape:!landscape})}
 function videoIn(el){if(!el)return null;if(el.tagName==='VIDEO')return el;var a=collectVideos(el),p=visible(a.filter(function(v){return !v.paused&&!v.ended}));if(p.length)return p[0].v;var s=visible(a);return s.length?s[0].v:(a[0]||null)}
-function wrapFullscreen(proto,name){var orig;try{orig=proto[name]}catch(_){return}if(typeof orig!=='function'||orig.__novasurfWrapped)return;if(name==='webkitEnterFullscreen'||name==='webkitEnterFullScreen')nativeWebkitEnter=orig;var fn=function(){var v=videoIn(this);if(v){if(name==='webkitEnterFullscreen'||name==='webkitEnterFullScreen'){if(!v.videoWidth||!v.videoHeight)return orig.apply(this,arguments)}enter(v);return /requestFullscreen/i.test(name)?Promise.resolve():undefined}return orig.apply(this,arguments)};fn.__novasurfWrapped=true;try{proto[name]=fn}catch(_){}}
+function wrapFullscreen(proto,name){var orig;try{orig=proto[name]}catch(_){return}if(typeof orig!=='function'||orig.__novasurfWrapped)return;var fn=function(){var v=videoIn(this);if(v){if(name==='webkitEnterFullscreen'||name==='webkitEnterFullScreen'){if(!v.videoWidth||!v.videoHeight)return orig.apply(this,arguments)}enter(v);return /requestFullscreen/i.test(name)?Promise.resolve():undefined}return orig.apply(this,arguments)};fn.__novasurfWrapped=true;try{proto[name]=fn}catch(_){}}
 try{wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullscreen');wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullScreen');wrapFullscreen(Element.prototype,'requestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullScreen')}catch(_){}
 function enterFromTop(){enter();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-enter-request'},'*')}catch(_){}})}
 function exitFromTop(){exit();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-exit-request'},'*')}catch(_){}})}
 function rotateFromTop(){toggleRotate();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-rotate-request'},'*')}catch(_){}})}
-function togglePlay(){if(!video)return;try{if(video.paused){var p=video.play();if(p&&p.catch)p.catch(function(){})}else video.pause()}catch(_){}}function seekTo(sec){if(!video)return;try{var d=isFinite(video.duration)?video.duration:0;video.currentTime=Math.max(0,d>0?Math.min(d,Number(sec)||0):Number(sec)||0)}catch(_){}}function skip(delta){if(video)seekTo((Number(video.currentTime)||0)+(Number(delta)||0))}function toggleMute(){if(!video)return;video.muted=!video.muted;reportState()}var stateTimer=null;function reportState(){if(!isFS||!video)return;var d=isFinite(video.duration)?video.duration:0,buf=0;try{if(video.buffered.length)buf=video.buffered.end(video.buffered.length-1)}catch(_){}postFS({type:'state',currentTime:Number(video.currentTime)||0,duration:d,paused:!!video.paused,muted:!!video.muted,buffered:buf})}function startStateReporting(){stopStateReporting();if(!video)return;['play','pause','timeupdate','durationchange','volumechange','ended','seeked'].forEach(function(n){video.addEventListener(n,reportState)});stateTimer=setInterval(reportState,250);reportState()}function stopStateReporting(){if(stateTimer!==null){clearInterval(stateTimer);stateTimer=null}if(video)['play','pause','timeupdate','durationchange','volumechange','ended','seeked'].forEach(function(n){video.removeEventListener(n,reportState)})}window.addEventListener('resize',function(){if(isFS)applyRotation()});function broadcastCommand(type,value){if(window!==window.top)return;Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:type,value:value},'*')}catch(_){}})}function togglePlayFromTop(){togglePlay();broadcastCommand('novasurf-play-request')}function seekFromTop(sec){seekTo(sec);broadcastCommand('novasurf-seek-request',sec)}function skipFromTop(delta){skip(delta);broadcastCommand('novasurf-skip-request',delta)}function muteFromTop(){toggleMute();broadcastCommand('novasurf-mute-request')}window.__novasurf={enter:enterFromTop,exit:exitFromTop,toggleRotate:rotateFromTop,togglePlay:togglePlayFromTop,seekTo:seekFromTop,skip:skipFromTop,toggleMute:muteFromTop,state:function(){return{isFS:isFS,isRotated:isRotated,hasVideo:!!video}}};
+function togglePlay(){if(!video)return;try{if(video.paused){var p=video.play();if(p&&p.catch)p.catch(function(){})}else video.pause()}catch(_){}}function seekTo(sec){if(!video)return;try{var d=isFinite(video.duration)?video.duration:0;video.currentTime=Math.max(0,d>0?Math.min(d,Number(sec)||0):Number(sec)||0)}catch(_){}}function skip(delta){if(video)seekTo((Number(video.currentTime)||0)+(Number(delta)||0))}function toggleMute(){if(!video)return;video.muted=!video.muted;reportState()}var stateTimer=null;function reportState(){if(!isFS||!video)return;var d=isFinite(video.duration)?video.duration:0,buf=0;try{if(video.buffered.length)buf=video.buffered.end(video.buffered.length-1)}catch(_){}postFS({type:'state',currentTime:Number(video.currentTime)||0,duration:d,paused:!!video.paused,muted:!!video.muted,buffered:buf})}function startStateReporting(){stopStateReporting();if(!video)return;['play','pause','timeupdate','durationchange','volumechange','ended','seeked'].forEach(function(n){video.addEventListener(n,reportState)});stateTimer=setInterval(reportState,250);reportState()}function stopStateReporting(){if(stateTimer!==null){clearInterval(stateTimer);stateTimer=null}if(video){['play','pause','timeupdate','durationchange','volumechange','ended','seeked'].forEach(function(n){video.removeEventListener(n,reportState)});video.removeEventListener('loadedmetadata',syncVideoOrientation);video.removeEventListener('resize',syncVideoOrientation)}}window.addEventListener('resize',function(){if(isFS){isRotated=window.innerWidth>window.innerHeight;postFS({type:'orientation-state',landscape:isRotated})}});function broadcastCommand(type,value){if(window!==window.top)return;Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:type,value:value},'*')}catch(_){}})}function togglePlayFromTop(){togglePlay();broadcastCommand('novasurf-play-request')}function seekFromTop(sec){seekTo(sec);broadcastCommand('novasurf-seek-request',sec)}function skipFromTop(delta){skip(delta);broadcastCommand('novasurf-skip-request',delta)}function muteFromTop(){toggleMute();broadcastCommand('novasurf-mute-request')}window.__novasurf={enter:enterFromTop,exit:exitFromTop,toggleRotate:rotateFromTop,togglePlay:togglePlayFromTop,seekTo:seekFromTop,skip:skipFromTop,toggleMute:muteFromTop,state:function(){return{isFS:isFS,isRotated:isRotated,hasVideo:!!video}}};
 function usable(v){if(v.loop)return false;var d=v.duration;if(isFinite(d)&&d>0&&d<3)return false;var r=v.getBoundingClientRect();return r.width>=120&&r.height>=70}
 function report(){timer=null;var a=collectVideos(document),p=null;for(var i=0;i<a.length;i++){var v=a[i];if(!v.paused&&!v.ended&&v.readyState>2&&usable(v)){p=v;break}}var sig=p?'1':'0';if(sig===lastSig)return;lastSig=sig;post({kind:'state',playing:!!p})}
 function sched(){if(!timer)timer=setTimeout(report,250)}
@@ -108,7 +110,11 @@ extension BrowserTab {
     }
 
     /// Enter CSS fullscreen from the main frame; the injected script broadcasts to child frames.
+    /// Enter the single app-managed fullscreen path and remember the orientation to restore on exit.
     func enterCSSFullscreen() {
+        if cssFullscreenEntryOrientation == nil, let scene = activeCSSFullscreenScene {
+            cssFullscreenEntryOrientation = scene.interfaceOrientation.isLandscape ? .landscape : .portrait
+        }
         webView.evaluateJavaScript("window.__novasurf && window.__novasurf.enter();") { _, error in
             if let error = error {
                 print("[NovaSurf] CSS fullscreen entry failed: \(error)")
@@ -119,8 +125,32 @@ extension BrowserTab {
     func exitCSSFullscreen() {
         webView.evaluateJavaScript("window.__novasurf && window.__novasurf.exit();", completionHandler: nil)
     }
+    /// Rotation is a real iOS interface-orientation change; the video is never CSS-rotated independently.
     func rotateCSSFullscreen() {
-        webView.evaluateJavaScript("window.__novasurf && window.__novasurf.toggleRotate();", completionHandler: nil)
+        let currentLandscape = activeCSSFullscreenScene?.interfaceOrientation.isLandscape ?? isCSSVideoRotated
+        requestCSSFullscreenOrientation(landscape: !currentLandscape)
+    }
+    private var activeCSSFullscreenScene: UIWindowScene? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+    }
+    private func requestCSSFullscreenOrientation(landscape: Bool) {
+        guard let scene = activeCSSFullscreenScene else { return }
+        isCSSVideoRotated = landscape
+        let mask: UIInterfaceOrientationMask = landscape ? .landscape : .portrait
+        guard scene.interfaceOrientation.isLandscape != landscape else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isCSSVideoRotated = scene.interfaceOrientation.isLandscape
+            }
+        }
+    }
+    private func restoreCSSFullscreenOrientation() {
+        guard let entry = cssFullscreenEntryOrientation else { return }
+        cssFullscreenEntryOrientation = nil
+        requestCSSFullscreenOrientation(landscape: entry == .landscape)
     }
     func togglePlayCSSFullscreen() {
         runCSSFullscreenJS("window.__novasurf && window.__novasurf.togglePlay();")
@@ -146,9 +176,17 @@ extension BrowserTab {
     func receiveCSSFullscreenMessage(_ body: [String: Any]) {
         DispatchQueue.main.async {
             switch body["type"] as? String ?? "" {
-            case "fs-entered": self.isCSSVideoFullscreen = true; self.isCSSVideoRotated = false
-            case "fs-exited": self.isCSSVideoFullscreen = false; self.isCSSVideoRotated = false
-            case "rotation-changed": self.isCSSVideoRotated = body["rotated"] as? Bool ?? false
+            case "fs-entered":
+                self.isCSSVideoFullscreen = true
+                self.requestCSSFullscreenOrientation(landscape: body["landscape"] as? Bool ?? false)
+            case "fs-exited":
+                self.isCSSVideoFullscreen = false
+                self.isCSSVideoRotated = false
+                self.restoreCSSFullscreenOrientation()
+            case "orientation-request":
+                self.requestCSSFullscreenOrientation(landscape: body["landscape"] as? Bool ?? false)
+            case "orientation-state":
+                self.isCSSVideoRotated = body["landscape"] as? Bool ?? false
             case "state":
                 self.cssCurrentTime = (body["currentTime"] as? NSNumber)?.doubleValue ?? 0
                 self.cssDuration = (body["duration"] as? NSNumber)?.doubleValue ?? 0
@@ -164,6 +202,7 @@ extension BrowserTab {
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
+        if isCSSVideoFullscreen { restoreCSSFullscreenOrientation() }
         isCSSVideoFullscreen = false
         isCSSVideoRotated = false
         cssCurrentTime = 0
