@@ -211,7 +211,24 @@ extension BrowserTab {
     }
 
     /// Bar Expand: keep playback in WebKit and change only presentation.
-    func expandPlaying() { cssFullscreenExpandRequest += 1 }
+    func expandPlaying() {
+        // Request native WebKit fullscreen for the active page video.
+        // Playback stays in the webpage; no custom CSS fullscreen overlay is opened.
+        let script = """
+        (function() {
+            var videos = Array.from(document.querySelectorAll('video'));
+            var active = videos.find(function(v) { return !v.paused && !v.ended; }) ||
+                         videos.find(function(v) { return v.readyState > 2; });
+            if (!active) return;
+            if (typeof active.webkitEnterFullscreen === 'function') {
+                try { active.webkitEnterFullscreen(); } catch (_) {}
+            } else if (typeof active.requestFullscreen === 'function') {
+                try { active.requestFullscreen(); } catch (_) {}
+            }
+        })();
+        """
+        webView.evaluateJavaScript(script, completionHandler: nil)
+    }
 
     /// Download the highest quality of the video on the page (the bar / player control also lists the other qualities).
     func downloadPlaying() {
