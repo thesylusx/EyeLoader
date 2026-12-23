@@ -188,17 +188,29 @@ struct StartPageView: View {
     // Library cards -----------------------------------------------------------------------------------
 
     private var quickLinks: some View {
-        HStack(spacing: 10) {
-            quickCard("Downloads", downloadsSubtitle, icon: "arrow.down.circle.fill", tint: Theme.success) {
-                onLibrary(.downloads)
+        VStack(alignment: .leading, spacing: Theme.Space.s) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("YOUR LIBRARY")
+                    .font(Theme.Typo.micro)
+                    .tracking(0.8)
+                    .foregroundColor(heroSecondary)
+                Spacer()
+                Text("Saved for later")
+                    .font(Theme.Typo.caption)
+                    .foregroundColor(heroSecondary.opacity(0.8))
             }
-            quickCard("History", history.entries.isEmpty ? "Empty" : "\(history.entries.count) pages",
-                      icon: "clock.fill", tint: Color.blue) {
-                onLibrary(.history)
-            }
-            quickCard("Bookmarks", bookmarks.items.isEmpty ? "None yet" : "\(bookmarks.items.count) saved",
-                      icon: "star.fill", tint: Color.orange) {
-                onLibrary(.bookmarks)
+            HStack(spacing: 10) {
+                quickCard("Downloads", downloadsSubtitle, icon: "arrow.down.circle.fill", tint: Theme.success) {
+                    onLibrary(.downloads)
+                }
+                quickCard("History", history.entries.isEmpty ? "Empty" : "\(history.entries.count) pages",
+                          icon: "clock.fill", tint: Color.blue) {
+                    onLibrary(.history)
+                }
+                quickCard("Bookmarks", bookmarks.items.isEmpty ? "None yet" : "\(bookmarks.items.count) saved",
+                          icon: "star.fill", tint: Color.orange) {
+                    onLibrary(.bookmarks)
+                }
             }
         }
     }
