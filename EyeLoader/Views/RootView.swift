@@ -191,8 +191,20 @@ struct RootView: View {
 /// Persistent native controls for CSS fullscreen.
 private struct FullscreenOverlay: View {
     let rotated: Bool
+    let isPaused: Bool
+    let isMuted: Bool
+    let currentTime: Double
+    let duration: Double
     let onRotate: () -> Void
     let onExit: () -> Void
+    let onPlayPause: () -> Void
+    let onSkipBack: () -> Void
+    let onSkipForward: () -> Void
+    let onMute: () -> Void
+    let onSeek: (Double) -> Void
+
+    @State private var scrubberValue: Double = 0
+    @State private var isScrubbing = false
 
     var body: some View {
         ZStack {
@@ -201,45 +213,87 @@ private struct FullscreenOverlay: View {
                 .gesture(DragGesture(minimumDistance: 50).onEnded { value in
                     if value.translation.height > 100 { onExit() }
                 })
-            VStack {
+
+            VStack(spacing: 0) {
                 HStack {
-                    Button(action: onExit) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Exit fullscreen")
-
+                    controlButton("xmark", action: onExit, label: "Exit fullscreen")
                     Spacer()
-
-                    Button(action: onRotate) {
-                        Image(systemName: rotated ? "rotate.left" : "rotate.right")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .contentShape(Circle())
-                    }
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Rotate video")
+                    controlButton(rotated ? "rotate.left" : "rotate.right",
+                                  action: onRotate, label: "Rotate video")
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
+
                 Spacer()
+
+                VStack(spacing: 12) {
+                    Slider(
+                        value: $scrubberValue,
+                        in: 0...max(duration.isFinite ? duration : 0, 1),
+                        onEditingChanged: { editing in
+                            isScrubbing = editing
+                            if !editing { onSeek(scrubberValue) }
+                        }
+                    )
+                    .tint(.white)
+
+                    HStack {
+                        Text(timeText(isScrubbing ? scrubberValue : currentTime))
+                        Spacer()
+                        Text(timeText(duration))
+                    }
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .foregroundStyle(.white)
+
+                    HStack(spacing: 30) {
+                        controlButton("gobackward.10", action: onSkipBack, label: "Back 10 seconds")
+                        controlButton(isPaused ? "play.fill" : "pause.fill",
+                                      action: onPlayPause,
+                                      label: isPaused ? "Play" : "Pause")
+                        controlButton("goforward.10", action: onSkipForward, label: "Forward 10 seconds")
+                        controlButton(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                                      action: onMute, label: isMuted ? "Unmute" : "Mute")
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 14)
+                .padding(.bottom, 18)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18))
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .onAppear { scrubberValue = max(0, currentTime) }
+        .onChange(of: currentTime) { value in
+            if !isScrubbing { scrubberValue = max(0, value) }
+        }
+        .onChange(of: duration) { value in
+            if !isScrubbing { scrubberValue = min(max(0, currentTime), max(value, 0)) }
+        }
+    }
+
+    private func controlButton(_ symbol: String, action: @escaping () -> Void, label: String) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.ultraThinMaterial, in: Circle())
+                .contentShape(Circle())
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(Circle())
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    private func timeText(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let total = Int(seconds.rounded(.down))
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 }
-
 /// One tab's screen. Web content on top, then (bottom-up) address bar and the bottom bar for thumb reach.
 private struct BrowserScreen: View {
     @ObservedObject var tab: BrowserTab
@@ -277,9 +331,20 @@ private struct BrowserScreen: View {
                 }
             }
             if tab.isCSSVideoFullscreen {
-                FullscreenOverlay(rotated: tab.isCSSVideoRotated,
-                                  onRotate: { tab.rotateCSSFullscreen() },
-                                  onExit: { tab.exitCSSFullscreen() })
+                FullscreenOverlay(
+                    rotated: tab.isCSSVideoRotated,
+                    isPaused: tab.cssPaused,
+                    isMuted: tab.cssMuted,
+                    currentTime: tab.cssCurrentTime,
+                    duration: tab.cssDuration,
+                    onRotate: { tab.rotateCSSFullscreen() },
+                    onExit: { tab.exitCSSFullscreen() },
+                    onPlayPause: { tab.togglePlayCSSFullscreen() },
+                    onSkipBack: { tab.skipCSSFullscreen(-10) },
+                    onSkipForward: { tab.skipCSSFullscreen(10) },
+                    onMute: { tab.toggleMuteCSSFullscreen() },
+                    onSeek: { tab.seekCSSFullscreen(to: $0) }
+                )
                     .zIndex(100)
             }
             if snapshotVisible, let image = snapshotImage {
