@@ -49,3 +49,10 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 
 ## Exact next step
 Run the manual unsigned IPA workflow for the feature-branch commit, then test: (1) large page download + Airplane Mode interruption + Retry, (2) Pause/Resume, (3) repeated interruption, (4) Remove during pause/resume, (5) app background, (6) app termination/relaunch, (7) final file size/openability and duplicate/temp-file cleanup. Only after Phase 1 device tests pass should the next download-engine audit begin. Full plan: `DEVELOPMENT_ROADMAP.md`.
+
+
+## 2026-12-24 branding checkpoint
+- NovaSurf AppIcon PNG is now installed at `EyeLoader/Assets.xcassets/AppIcon.appiconset/icon-1024.png` (1024×1024; Contents.json already references it).
+- Shared brand palette now exposes semantic blue, cyan, violet and gold tokens; Settings hub and Start Page shortcut accents use these tokens.
+- This is a source/documentation checkpoint only. Xcode build and iPhone visual verification are still pending. The full UI theme audit remains open; do not mark the UI/UX phase device-complete.
+- See `docs/WORK_LOG.md` and `docs/NovaSurf_REMAINING_WORK.md`.
