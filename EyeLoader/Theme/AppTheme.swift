@@ -74,7 +74,7 @@ enum Theme {
     static let surfaceStroke = dynamic(light: 0xE4E2F0, dark: 0x2C2C38)
     static let textPrimary   = dynamic(light: 0x15141C, dark: 0xF5F5F8)
     static let textSecondary = dynamic(light: 0x6E6B80, dark: 0x9C9AAE)
-    static let accent        = dynamic(light: 0x6C47FF, dark: 0x8F73FF)
+    static let accent        = dynamic(light: 0x087EDB, dark: 0x55CFFF)
 
     // Status colors
     static let success       = dynamic(light: 0x1E9E63, dark: 0x3DD68C)
@@ -85,11 +85,11 @@ enum Theme {
     static var accentSoft: Color { accent.opacity(0.14) }
 
     // Start-page hero gradient (used when no custom wallpaper is set)
-    static let heroTop       = dynamic(light: 0xD9D0FF, dark: 0x2A1A5E)
+    static let heroTop       = dynamic(light: 0xCDEFFF, dark: 0x102D57)
     static let heroBottom    = dynamic(light: 0xF4F3FA, dark: 0x0E0E12)
 
     static let accentGradient = LinearGradient(
-        colors: [Color(uiColor: UIColor(hex: 0x8F73FF)), Color(uiColor: UIColor(hex: 0x5B3BEF))],
+        colors: [Color(uiColor: UIColor(hex: 0x38D8F5)), Color(uiColor: UIColor(hex: 0x246BEB)), Color(uiColor: UIColor(hex: 0x794BEE))],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
