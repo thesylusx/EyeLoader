@@ -5,6 +5,7 @@ import SwiftUI
 struct TabSwitcherView: View {
     @EnvironmentObject private var browser: BrowserManager
     @Environment(\.dismiss) private var dismiss
+    @State private var isListLayout = false
 
     private let columns = [
         GridItem(.flexible(), spacing: 12),
@@ -14,35 +15,73 @@ struct TabSwitcherView: View {
     var body: some View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        // With an odd count the empty cell goes first, so the grid is packed from the bottom:
-                        // closing a tab never moves the tabs after it, and older tabs only move right or down.
-                        if browser.tabs.count % 2 == 1 {
-                            Color.clear
-                                .frame(height: TabCard.height)
-                                .accessibilityHidden(true)
-                                .transition(.identity)
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        HStack(alignment: .center) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Tabs")
+                                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                                    .foregroundColor(Theme.textPrimary)
+                                Text(browser.tabs.count == 1 ? "1 open page" : "\(browser.tabs.count) open pages")
+                                    .font(Theme.Typo.footnote)
+                                    .foregroundColor(Theme.textSecondary)
+                            }
+                            Spacer()
+                            Picker("Tab layout", selection: $isListLayout) {
+                                Image(systemName: "square.grid.2x2").tag(false)
+                                Image(systemName: "list.bullet").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 112)
+                            .accessibilityLabel("Tab layout")
                         }
-                        ForEach(browser.tabs) { tab in
-                            TabCard(
-                                tab: tab,
-                                isActive: tab.id == browser.activeTabID,
-                                onSelect: {
-                                    browser.select(tab)
-                                    dismiss()
-                                },
-                                onClose: { browser.closeTab(tab) }
-                            )
-                            .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        if isListLayout {
+                            LazyVStack(spacing: 10) {
+                                ForEach(browser.tabs) { tab in
+                                    TabListRow(
+                                        tab: tab,
+                                        isActive: tab.id == browser.activeTabID,
+                                        onSelect: {
+                                            browser.select(tab)
+                                            dismiss()
+                                        },
+                                        onClose: { browser.closeTab(tab) }
+                                    )
+                                    .id(tab.id)
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                                }
+                            }
+                        } else {
+                            LazyVGrid(columns: columns, spacing: 12) {
+                                // Keep the newest tab nearest the bottom for one-handed use.
+                                if browser.tabs.count % 2 == 1 {
+                                    Color.clear
+                                        .frame(height: TabCard.height)
+                                        .accessibilityHidden(true)
+                                        .transition(.identity)
+                                }
+                                ForEach(browser.tabs) { tab in
+                                    TabCard(
+                                        tab: tab,
+                                        isActive: tab.id == browser.activeTabID,
+                                        onSelect: {
+                                            browser.select(tab)
+                                            dismiss()
+                                        },
+                                        onClose: { browser.closeTab(tab) }
+                                    )
+                                    .id(tab.id)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 16)
-                    .padding(.bottom, 12)
-                    // Few tabs: the grid is pinned to the bottom (thumb side). Many tabs: it scrolls normally.
+                    .padding(.top, 18)
+                    .padding(.bottom, 16)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
                     .animation(Motion.standard, value: browser.tabs.map { $0.id })
+                    .animation(Motion.standard, value: isListLayout)
                 }
                 .onAppear {
                     DispatchQueue.main.async { scrollToActive(proxy) }
@@ -116,6 +155,61 @@ struct TabSwitcherView: View {
             .frame(width: 44, height: 44)
             .background(Circle().fill(Theme.fill))
             .contentShape(Circle())
+    }
+}
+
+private struct TabListRow: View {
+    @ObservedObject var tab: BrowserTab
+    let isActive: Bool
+    let onSelect: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if !tab.isHome, let url = tab.url {
+                SiteIcon(url: url, title: tab.title, size: 38)
+            } else {
+                NovaLogoMark(size: 38)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tab.isHome ? "New Tab" : tab.title)
+                    .font(Theme.Typo.subheadlineStrong)
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(tab.isHome ? "Start page" : (tab.url?.host ?? ""))
+                    .font(Theme.Typo.caption)
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if isActive {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+            }
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Theme.fill))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Tab")
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .background(
+            RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
+                .fill(isActive ? Theme.accentSoft : Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
+                .strokeBorder(isActive ? Theme.accent : Theme.surfaceStroke, lineWidth: isActive ? 1.5 : 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
+        .onTapGesture(perform: onSelect)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
 
