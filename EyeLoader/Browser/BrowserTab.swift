@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import WebKit
 
 /// Remembers when (and where) the user last touched a page or loaded an address. Page downloads are only
@@ -70,6 +71,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     @Published var cssDuration: Double = 0
     @Published var cssPaused: Bool = true
     @Published var cssMuted: Bool = false
+    /// Interface orientation to restore after the WebView's CSS fullscreen presentation ends.
+    var cssFullscreenEntryOrientation: UIInterfaceOrientationMask?
     /// Set when the page's video should open in the custom player (shown by the tab's screen).
     @Published var playRequest: StreamPlayRequest?
     var playingFrames: [String: WKFrameInfo] = [:]
