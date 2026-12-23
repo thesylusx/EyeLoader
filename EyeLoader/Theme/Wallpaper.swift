@@ -43,7 +43,7 @@ private extension UIImage {
     }
 }
 
-/// Start-page background: custom wallpaper (darkened) or the purple gradient.
+/// Start-page background: custom wallpaper (darkened) or the NovaSurf ocean gradient.
 struct HeroBackground: View {
     @EnvironmentObject private var wallpaper: WallpaperStore
 
