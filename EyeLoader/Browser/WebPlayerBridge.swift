@@ -139,7 +139,7 @@ extension BrowserTab {
     private func runCSSFullscreenJS(_ script: String) {
         webView.evaluateJavaScript(script, completionHandler: { _, error in
             if let error = error {
-                print("[NovaSurf] Fullscreen control command failed: \\(error)")
+                print("[NovaSurf] Fullscreen control command failed: \(error)")
             }
         })
     }
