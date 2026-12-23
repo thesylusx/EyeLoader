@@ -122,12 +122,38 @@ extension BrowserTab {
     func rotateCSSFullscreen() {
         webView.evaluateJavaScript("window.__novasurf && window.__novasurf.toggleRotate();", completionHandler: nil)
     }
+    func togglePlayCSSFullscreen() {
+        runCSSFullscreenJS("window.__novasurf && window.__novasurf.togglePlay();")
+    }
+    func seekCSSFullscreen(to seconds: Double) {
+        let value = max(0, seconds.isFinite ? seconds : 0)
+        runCSSFullscreenJS("window.__novasurf && window.__novasurf.seekTo(\(value));")
+    }
+    func skipCSSFullscreen(_ delta: Double) {
+        let value = delta.isFinite ? delta : 0
+        runCSSFullscreenJS("window.__novasurf && window.__novasurf.skip(\(value));")
+    }
+    func toggleMuteCSSFullscreen() {
+        runCSSFullscreenJS("window.__novasurf && window.__novasurf.toggleMute();")
+    }
+    private func runCSSFullscreenJS(_ script: String) {
+        webView.evaluateJavaScript(script, completionHandler: { _, error in
+            if let error = error {
+                print("[NovaSurf] Fullscreen control command failed: \\(error)")
+            }
+        })
+    }
     func receiveCSSFullscreenMessage(_ body: [String: Any]) {
         DispatchQueue.main.async {
             switch body["type"] as? String ?? "" {
             case "fs-entered": self.isCSSVideoFullscreen = true; self.isCSSVideoRotated = false
             case "fs-exited": self.isCSSVideoFullscreen = false; self.isCSSVideoRotated = false
             case "rotation-changed": self.isCSSVideoRotated = body["rotated"] as? Bool ?? false
+            case "state":
+                self.cssCurrentTime = (body["currentTime"] as? NSNumber)?.doubleValue ?? 0
+                self.cssDuration = (body["duration"] as? NSNumber)?.doubleValue ?? 0
+                self.cssPaused = body["paused"] as? Bool ?? true
+                self.cssMuted = body["muted"] as? Bool ?? false
             case "fs-error": DownloadManager.shared.showToast("Could not enter video fullscreen")
             default: break
             }
@@ -140,6 +166,10 @@ extension BrowserTab {
         if isVideoPlaying { isVideoPlaying = false }
         isCSSVideoFullscreen = false
         isCSSVideoRotated = false
+        cssCurrentTime = 0
+        cssDuration = 0
+        cssPaused = true
+        cssMuted = false
     }
 
     /// Bar Expand: keep playback in WebKit and change only presentation.
