@@ -27,7 +27,7 @@ struct BrowserContentView: View {
         .animation(Motion.standard, value: tab.isHome)
         .animation(Motion.standard, value: tab.errorMessage)
         .overlay(alignment: .top) {
-            if tab.isLoading && !tab.isHome {
+            if tab.isLoading && !tab.isHome && !tab.isCSSVideoFullscreen {
                 GeometryReader { geo in
                     Rectangle()
                         .fill(Theme.accent)
@@ -42,7 +42,7 @@ struct BrowserContentView: View {
         .overlay(alignment: .leading) {
             // Left-edge swipe for popup tabs that have no page history left: closes the tab and returns to the
             // opener. While the page has history, the web view's own swipe-back works as before.
-            if tab.isSpawned && !tab.canGoBack {
+            if tab.isSpawned && !tab.canGoBack && !tab.isCSSVideoFullscreen {
                 Color.clear
                     .frame(width: 24)
                     .contentShape(Rectangle())
