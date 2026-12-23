@@ -16,19 +16,19 @@ struct SettingsView: View {
                     NavigationLink {
                         GeneralSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "gearshape.fill", color: .gray,
+                        SettingsHubRow(icon: "gearshape.fill", color: Theme.textSecondary,
                                        title: "General", subtitle: "Theme, search engine, desktop sites")
                     }
                     NavigationLink {
                         StartPageSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "house.fill", color: .purple,
+                        SettingsHubRow(icon: "house.fill", color: Theme.brandViolet,
                                        title: "Start Page", subtitle: "Wallpaper and shortcuts")
                     }
                     NavigationLink {
                         MediaSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "play.rectangle.fill", color: .pink,
+                        SettingsHubRow(icon: "play.rectangle.fill", color: Theme.brandCyan,
                                        title: "Player & Media", subtitle: "Autoplay, Picture in Picture, AirPlay")
                     }
                 }
@@ -38,31 +38,31 @@ struct SettingsView: View {
                     NavigationLink {
                         AdBlockSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "shield.lefthalf.filled", color: .red,
+                        SettingsHubRow(icon: "shield.lefthalf.filled", color: Theme.danger,
                                        title: "Ad Blocking", subtitle: "Ads, pop-ups, banners, allowed sites")
                     }
                     NavigationLink {
                         PrivacySettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "hand.raised.fill", color: .blue,
+                        SettingsHubRow(icon: "hand.raised.fill", color: Theme.brandBlue,
                                        title: "Privacy & Data", subtitle: "History, cookies, cache")
                     }
                     NavigationLink {
                         DownloadsSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "arrow.down.circle.fill", color: .green,
+                        SettingsHubRow(icon: "arrow.down.circle.fill", color: Theme.success,
                                        title: "Downloads", subtitle: "Clipboard, notifications, files")
                     }
                     NavigationLink {
                         UserscriptsSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "curlybraces", color: .orange,
+                        SettingsHubRow(icon: "curlybraces", color: Theme.brandGold,
                                        title: "Userscripts", subtitle: "Tampermonkey-style scripts")
                     }
                     NavigationLink {
                         ToolboxSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "wrench.and.screwdriver.fill", color: .teal,
+                        SettingsHubRow(icon: "wrench.and.screwdriver.fill", color: Theme.brandCyan,
                                        title: "Toolbox", subtitle: "Quick switches and clean-up")
                     }
                 }
@@ -72,7 +72,7 @@ struct SettingsView: View {
                     NavigationLink {
                         AboutSettingsPage()
                     } label: {
-                        SettingsHubRow(icon: "info.circle.fill", color: .indigo,
+                        SettingsHubRow(icon: "info.circle.fill", color: Theme.brandViolet,
                                        title: "About", subtitle: "Version and reset")
                     }
                 }
@@ -134,7 +134,7 @@ struct SettingsHubRow: View {
             NovaIconTile(symbol: icon, tint: color, size: 32)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.Typo.body)
-                Text(subtitle).font(Theme.Typo.footnote).foregroundColor(.secondary)
+                Text(subtitle).font(Theme.Typo.footnote).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.vertical, 4)
