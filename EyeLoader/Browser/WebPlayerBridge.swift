@@ -38,7 +38,7 @@ function enter(target){var v=target||findActiveVideo();if(!v||isFS||!v.parentNod
 function exit(){if(!isFS||!video)return;stopStateReporting();var old=video;old.classList.remove(FS,ROT);if(originalParent){try{originalParent.insertBefore(old,originalNextSibling&&originalNextSibling.parentNode===originalParent?originalNextSibling:null)}catch(_){}}if(root&&root.parentNode)root.parentNode.removeChild(root);if(savedStyle!==null)old.setAttribute('style',savedStyle);else old.removeAttribute('style');document.documentElement.classList.remove(FS);if(document.body)document.body.classList.remove(FS);restoreSiteUI();restoreFrames();restoreViewportFit();try{if(window!==window.top)window.parent.postMessage({type:'novasurf-restore-iframe'},'*')}catch(_){};video=null;root=null;originalParent=null;originalNextSibling=null;isFS=false;isRotated=false;savedStyle=null;postFS({type:'fs-exited'})}
 function toggleRotate(){if(!isFS||!video)return;var landscape=window.innerWidth>window.innerHeight;postFS({type:'orientation-request',landscape:!landscape})}
 function videoIn(el){if(!el)return null;if(el.tagName==='VIDEO')return el;var a=collectVideos(el),p=visible(a.filter(function(v){return !v.paused&&!v.ended}));if(p.length)return p[0].v;var s=visible(a);return s.length?s[0].v:(a[0]||null)}
-function wrapFullscreen(proto,name){var orig;try{orig=proto[name]}catch(_){return}if(typeof orig!=='function'||orig.__novasurfWrapped)return;var fn=function(){var v=videoIn(this);if(v){if(name==='webkitEnterFullscreen'||name==='webkitEnterFullScreen'){if(!v.videoWidth||!v.videoHeight)return orig.apply(this,arguments)}enter(v);return /requestFullscreen/i.test(name)?Promise.resolve():undefined}return orig.apply(this,arguments)};fn.__novasurfWrapped=true;try{proto[name]=fn}catch(_){}}
+function wrapFullscreen(proto,name){var orig;try{orig=proto[name]}catch(_){return}if(typeof orig!=='function'||orig.__novasurfWrapped)return;var fn=function(){var v=videoIn(this);if(v){enter(v);return /requestFullscreen/i.test(name)?Promise.resolve():undefined}return orig.apply(this,arguments)};fn.__novasurfWrapped=true;try{proto[name]=fn}catch(_){}}
 try{wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullscreen');wrapFullscreen(HTMLVideoElement.prototype,'webkitEnterFullScreen');wrapFullscreen(Element.prototype,'requestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullscreen');wrapFullscreen(Element.prototype,'webkitRequestFullScreen')}catch(_){}
 function enterFromTop(){enter();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-enter-request'},'*')}catch(_){}})}
 function exitFromTop(){exit();if(window===window.top)Array.from(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage({type:'novasurf-exit-request'},'*')}catch(_){}})}
@@ -109,7 +109,6 @@ extension BrowserTab {
         }
     }
 
-    /// Enter CSS fullscreen from the main frame; the injected script broadcasts to child frames.
     /// Enter the single app-managed fullscreen path and remember the orientation to restore on exit.
     func enterCSSFullscreen() {
         if cssFullscreenEntryOrientation == nil, let scene = activeCSSFullscreenScene {
