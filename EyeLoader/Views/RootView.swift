@@ -375,6 +375,8 @@ private struct BrowserScreen: View {
                                 tab.resumeInlineVideo(at: seconds, playing: playing && browser.activeTab === tab)
                             })
         }
+        .statusBarHidden(tab.isCSSVideoFullscreen)
+        .persistentSystemOverlays(tab.isCSSVideoFullscreen ? .hidden : .automatic)
     }
 
     private func enterFullscreenWithFade() {
