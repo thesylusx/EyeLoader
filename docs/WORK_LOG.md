@@ -119,3 +119,31 @@ Scope: UI/visual work plus external subtitle support in the player. No download-
 
 ### Next
 Build and device-test these commits, then choose the next player task (swipe brightness/volume, long-press 2x, Picture in Picture feasibility).
+
+
+## 2026-12-24 — NovaSurf brand theme alignment + iOS AppIcon
+
+Branch: `feat/ui-ux-premium`
+
+### Changes
+- [x] Added centralized semantic brand tokens for blue, cyan, violet and gold in `Theme/AppTheme.swift`.
+- [x] Updated the Settings hub icon palette to use semantic NovaSurf theme tokens instead of unrelated system colors.
+- [x] Updated Start Page shortcut accents to use the shared brand palette.
+- [x] Updated stale purple-branding comments to describe the NovaSurf ocean palette.
+- [x] Replaced `EyeLoader/Assets.xcassets/AppIcon.appiconset/icon-1024.png` with the new NovaSurf globe-and-wave artwork (1024×1024 PNG); existing `Contents.json` already references this filename.
+
+### Verification
+- [x] Local PNG inspected; PNG format and 1024×1024 dimensions confirmed.
+- [x] GitHub branch ref updated with the AppIcon asset and verified commit.
+- [ ] Xcode/iOS Release build not run.
+- [ ] iPhone Home Screen icon, Settings screens, Start Page and light/dark visual regression pending.
+
+### Files
+- `EyeLoader/Theme/AppTheme.swift`
+- `EyeLoader/Views/SettingsView.swift`
+- `EyeLoader/Browser/StartPageView.swift`
+- `EyeLoader/Theme/Wallpaper.swift`
+- `EyeLoader/Assets.xcassets/AppIcon.appiconset/icon-1024.png`
+
+### Boundary
+This batch aligns the shared palette and the named surfaces above. It is not a claim that every screen has passed a full visual audit or device test. Continue auditing remaining UI surfaces for stray hard-coded colors and inconsistent spacing before marking the overall UI/UX phase complete.
