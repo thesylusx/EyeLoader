@@ -77,7 +77,7 @@ struct RootView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .top) {
-            if let text = downloads.toast {
+            if let text = downloads.toast, browser.activeTab?.isCSSVideoFullscreen != true {
                 Button {
                     libraryStart = .downloads
                     showLibrary = true
@@ -101,14 +101,16 @@ struct RootView: View {
         }
         .animation(Motion.standard, value: downloads.toast)
         .overlayPreferenceValue(DownloadIconAnchorKey.self) { anchor in
-            GeometryReader { geo in
-                DownloadFlightLayer(
-                    flights: flights,
-                    target: anchor.map { geo[$0] },
-                    frame: geo.frame(in: .global)
-                )
+            if browser.activeTab?.isCSSVideoFullscreen != true {
+                GeometryReader { geo in
+                    DownloadFlightLayer(
+                        flights: flights,
+                        target: anchor.map { geo[$0] },
+                        frame: geo.frame(in: .global)
+                    )
+                }
+                .allowsHitTesting(false)
             }
-            .allowsHitTesting(false)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
