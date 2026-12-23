@@ -90,34 +90,43 @@ struct NovaLogoMark: View {
         ZStack {
             shape.fill(
                 LinearGradient(
-                    colors: [Color(uiColor: UIColor(hex: 0x07112F), Color(uiColor: UIColor(hex: 0x111B4B), Color(uiColor: UIColor(hex: 0x24124C)],
+                    colors: [
+                        Color(red: 7/255, green: 17/255, blue: 47/255),
+                        Color(red: 17/255, green: 27/255, blue: 75/255),
+                        Color(red: 36/255, green: 18/255, blue: 76/255)
+                    ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
             )
             Circle()
-                .fill(LinearGradient(colors: [Color(uiColor: UIColor(hex: 0x55E8FF), Color(uiColor: UIColor(hex: 0x1769E8)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .fill(
+                    LinearGradient(
+                        colors: [Color(red: 85/255, green: 232/255, blue: 1), Color(red: 23/255, green: 105/255, blue: 232/255)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
                 .frame(width: size * 0.48, height: size * 0.48)
                 .overlay(Circle().stroke(Color.white.opacity(0.65), lineWidth: max(0.6, size * 0.018)))
                 .offset(x: size * 0.07, y: size * 0.02)
             Image(systemName: "water.waves")
                 .font(.system(size: size * 0.57, weight: .black))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(Color.white, Color(uiColor: UIColor(hex: 0x5DEBFF))
-                .shadow(color: Color(uiColor: UIColor(hex: 0x16B9FF).opacity(0.7), radius: size * 0.12, x: 0, y: 0)
+                .foregroundStyle(Color.white, Color(red: 93/255, green: 235/255, blue: 1))
+                .shadow(color: Color(red: 22/255, green: 185/255, blue: 1).opacity(0.7), radius: size * 0.12)
                 .rotationEffect(.degrees(-24))
                 .offset(x: -size * 0.01, y: size * 0.04)
             Circle()
-                .fill(Color(uiColor: UIColor(hex: 0xFFD36A))
+                .fill(Color(red: 1, green: 211/255, blue: 106/255))
                 .frame(width: size * 0.075, height: size * 0.075)
-                .shadow(color: Color(uiColor: UIColor(hex: 0xFFB347), radius: size * 0.1)
+                .shadow(color: Color(red: 1, green: 179/255, blue: 71/255), radius: size * 0.1)
                 .offset(x: size * 0.34, y: -size * 0.29)
         }
         .frame(width: size, height: size)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 0.7))
-        .shadow(color: Color(uiColor: UIColor(hex: 0x167CFF).opacity(0.28), radius: size * 0.22, x: 0, y: size * 0.08)
+        .shadow(color: Color(red: 22/255, green: 124/255, blue: 1).opacity(0.28), radius: size * 0.22, x: 0, y: size * 0.08)
         .accessibilityLabel("NovaSurf")
     }
 }
