@@ -112,6 +112,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
     private var appliedPopupGuard = false
     private var appliedCleanup = false
+    private var appliedPlayerHook = false
     /// Page of a tab restored after a relaunch; loaded lazily (see `resumeRestoredIfNeeded`).
     private var pendingRestoreURL: URL?
 
@@ -121,7 +122,9 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Rebuilds the page scripts when the pop-up guard / banner cleanup wanted for the next page differs from the
     /// ones the web view holds (Settings switch or per-site override).
     func refreshScriptsIfNeeded() {
-        if appliedPopupGuard != popupGuardWanted || appliedCleanup != BrowserSettings.hideBanners {
+        if appliedPopupGuard != popupGuardWanted
+            || appliedCleanup != BrowserSettings.hideBanners
+            || appliedPlayerHook != WebPlayerHook.isEnabled {
             rebuildScripts()
         }
     }
@@ -315,6 +318,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         controller.removeAllUserScripts()
         appliedPopupGuard = popupGuardWanted
         appliedCleanup = BrowserSettings.hideBanners
+        appliedPlayerHook = WebPlayerHook.isEnabled
         if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
         if BrowserSettings.detectMedia {
