@@ -121,3 +121,11 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - The download-resume branch changes `DownloadManager.swift` substantially, including background URLSession task suspension and range-validator handling; it also adds fields to `DownloadModels.swift` and stale WebKit temp cleanup.
 - Do not merge the download branch wholesale into the UI branch without reviewing API and behavior compatibility. Port the download-engine changes deliberately, then create the combined build only when the owner starts the test cycle.
 - Seven UI/Settings source batches are currently accumulated on `fix/tab-switcher-stable-layout`; no new IPA/build or device verification is claimed.
+
+
+## 2026-12-25 — Download engine reliability port (source committed; build/device check pending)
+- Ported the three download-engine files from fix/webkit-download-resume after confirming the public DownloadManager API remained compatible with the current UI branch.
+- Normal URLSession Pause now suspends existing background tasks instead of cancelling them for resume data; Resume reattaches to suspended tasks and safely recreates missing unfinished parts.
+- Added range validators (strong ETag / Last-Modified with If-Range), strict Content-Range and validator checks, part-file size validation, unique task identities, and orphan artifact cleanup.
+- Kept WKDownload resume-data behavior and same-process originating-WebView retention. No branch-wide merge was performed.
+- Xcode build and iPhone interruption/relaunch tests remain pending.
