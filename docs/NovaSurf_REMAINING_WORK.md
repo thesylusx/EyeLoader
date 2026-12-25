@@ -100,3 +100,7 @@ PR #6 (`integration/download-stability`) is the clean current-main candidate: 3 
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Settings follow-up
+- [IN CODE - NOT BUILT] Customised website settings overview implemented on `feat/custom-site-settings-overview`.
+- Remaining: exact-branch XcodeGen/iOS Release build and iPhone checks for empty state, saved overrides, live count and reset behavior.

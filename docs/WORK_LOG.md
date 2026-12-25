@@ -109,3 +109,23 @@ Download reliability → tab management → consolidated browser regression → 
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+
+Branch: `feat/custom-site-settings-overview`
+Base: current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`
+
+### Changes
+- Added a Website settings entry under Settings > General > Browsing, with a live count of saved per-site overrides.
+- Added an overview of saved site domains and their active overrides: desktop/mobile mode, page zoom, JavaScript and pop-up guard.
+- Added a per-site Reset action using the existing `SiteSettingsStore.reset(host:)`; no new persistence key or settings engine was introduced.
+- Empty state explains how to add a site's settings from Menu > Site.
+
+### Verification
+- [x] Source changes reviewed against the existing `SiteSettingsStore` model and persistence behavior.
+- [ ] Swift syntax / XcodeGen / iOS Release build not run.
+- [ ] iPhone navigation, live count, empty state, override labels and reset behavior not tested.
+
+### Scope
+- One focused Settings feature only. No Player, download engine, HLS, tab manager or Userscripts source changes.
+- No GitHub Actions workflow was triggered; no PR was merged.

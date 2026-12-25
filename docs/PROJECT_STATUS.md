@@ -104,3 +104,8 @@ After the main-only documentation updates, live compare now reports `integration
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+- [IN CODE - NOT BUILT] Settings now has a Website settings overview under General. It lists saved per-site desktop/mobile, zoom, JavaScript and pop-up guard overrides, with an individual Reset action.
+- Uses the existing SiteSettingsStore and persistence key; no migration or duplicate settings store.
+- Xcode build and iPhone verification are pending. No Actions workflow was triggered.

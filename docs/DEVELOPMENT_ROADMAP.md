@@ -42,7 +42,7 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 - Evaluate PiP, subtitles, swipe brightness/volume, and long-press 2x independently; do not promise DRM or unsupported codecs.
 
 ## Phase 3 — Browser UI/UX and settings
-- Finish customised-sites overview in Settings.
+- [IN CODE - NOT BUILT] Customised-sites overview in Settings is implemented on `feat/custom-site-settings-overview`; build and device verification remain pending.
 - Refine address bar, bottom bar, tab switcher, menu, downloads list, and start page against existing purple native design references.
 - Improve Dynamic Type, VoiceOver, contrast, 44 pt controls, and keyboard behavior.
 - No wholesale redesign without screen-by-screen specification and owner screenshots.
@@ -121,3 +121,6 @@ The active download candidate is Draft PR #6 on `integration/download-stability`
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+### 2026-12-26 Settings progress
+The customised-sites overview is source-implemented on `feat/custom-site-settings-overview`. It reuses the existing per-site settings store and does not change stored data formats. Build and device checks remain outstanding.

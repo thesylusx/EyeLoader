@@ -5,7 +5,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
 - [DONE] Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset
-- [PENDING] Overview list of all customised sites in Settings
+- [IN CODE - NOT BUILT] Overview list of customised sites in Settings (live count, per-site override summary and reset)
 
 ## B. Browser
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
@@ -72,3 +72,7 @@ All project documentation is canonical on `main`; implementation may remain on f
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+- [IN CODE - NOT BUILT] Added Settings > General > Browsing > Website settings. Lists saved per-site overrides and supports resetting one site's overrides through the existing store.
+- Build and iPhone verification remain pending; no workflow was triggered.
