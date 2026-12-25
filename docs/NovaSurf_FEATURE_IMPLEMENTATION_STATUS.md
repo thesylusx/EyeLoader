@@ -22,7 +22,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 9 | Force Dark Mode for webpages | DONE | Per-tab `Dark page` / `forceDark` filter exists and is injected on subsequent page loads. Optional improvement: persist the choice per site and improve inversion exclusions. Do not duplicate it. |
 | 10 | Custom User-Agent switcher | IN PROGRESS | Added General > User-Agent presets (Default Safari, Chrome on iOS, Firefox on iOS, Desktop Safari) for new tabs, plus a per-site custom User-Agent field in Site Settings. Per-site Desktop/Mobile content mode determines whether Desktop Safari overrides the custom/preset string. Custom values persist by site and are capped at 512 characters. Live UA-version validation, build and device verification remain. |
 | 11 | Background audio playback | DONE | Player uses the playback audio session, Now Playing / remote controls and background audio capability in the app configuration. Preserve this implementation. |
-| 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Double-tap ±10-second seek and external SRT/WebVTT subtitle import/display exist. Speed choices currently top out at 2.0x, not 4.0x. Player branch build/device regression is pending. |
+| 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Added speed choices from 0.5x through 4.0x (including 1.75x, 2.5x, 3x and 3.5x) using the existing AVPlayer rate controller. Existing double-tap ±10-second seek and external SRT/WebVTT subtitle support are retained. Playback quality/sync at high rates and build/device regression remain to be verified. |
 | 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
 | 14 | Audio-only mode | IN PROGRESS | Audio playback and an audio-only player presentation/artwork exist. A dedicated, clearly controllable audio-only mode for eligible video streams is not confirmed. |
 | 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Background URLSession multipart/range engine and pause/resume source exist. Download-resume work is on a separate branch/PR and requires the combined iPhone test gate, including Airplane Mode and file integrity. |
@@ -194,3 +194,11 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 - The navigation policy applies the current site's User-Agent before the main-frame navigation is allowed. The effective per-site Desktop/Mobile choice determines precedence: Desktop Safari wins in desktop mode; otherwise the site custom string wins over the tab's global preset.
 - Reset this site clears the custom User-Agent with the other site settings.
 - Source committed; no Xcode/iOS build or iPhone device test has been run.
+
+
+## Implementation note — item #12 (playback speed range)
+
+- Extended the existing player speed menu from a 2.0x maximum to 4.0x.
+- Added 1.75x, 2.5x, 3.0x and 3.5x choices while retaining the existing 0.5x, 0.75x, 1.0x, 1.25x, 1.5x and 2.0x choices.
+- Reused the existing AVPlayer rate controller; no alternate playback engine or subtitle path was introduced.
+- No Xcode/iOS build or iPhone runtime test has been run. Audio pitch, buffering and sync at higher rates need device verification.
