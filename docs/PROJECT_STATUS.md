@@ -90,3 +90,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Each row shows the active overrides and offers a per-domain reset that clears both SiteSettings and the ad-blocking exemption.
 - Individual settings remain editable from the existing browser Menu > Site sheet; no new storage format or settings key was introduced.
 - Xcode build and iPhone verification remain pending.
+
+
+## 2026-12-25 — Browser Menu theme consistency (source committed; build/device check pending)
+- Standardized the Browser Menu grid spacing, sheet insets, script-command row spacing, badge typography, and tile-label typography on shared Theme tokens.
+- Kept icon glyph sizes, 44 pt New Tab control, 48 pt tile touch area, action order, sheet behavior, and all browser actions unchanged.
+- This is presentation-only; Xcode build and Light/Dark, Dynamic Type, and touch-target checks remain pending.
