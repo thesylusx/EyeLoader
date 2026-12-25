@@ -44,6 +44,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     let urlLog: UrlLogStore
 
     @Published private(set) var title: String = "New Tab"
+    /// Pinned tabs stay at the front of the tab list and are protected from close actions.
+    @Published var isPinned = false
     @Published private(set) var url: URL?
     @Published private(set) var isLoading = false
     @Published private(set) var progress: Double = 0
