@@ -508,7 +508,8 @@ final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     var isPictureInPictureActive: Bool { pictureInPictureController?.isPictureInPictureActive ?? false }
 
     func configurePictureInPicture() {
-        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+        guard BrowserSettings.pictureInPicture,
+              AVPictureInPictureController.isPictureInPictureSupported() else {
             onPictureInPictureStateChange?(false, false, false)
             return
         }
