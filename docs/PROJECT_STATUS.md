@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-20. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
+Updated: 2026-12-25. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -45,3 +45,26 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 
 ## Exact next step
 Run the manual unsigned IPA workflow for the feature-branch commit, then test: (1) large page download + Airplane Mode interruption + Retry, (2) Pause/Resume, (3) repeated interruption, (4) Remove during pause/resume, (5) app background, (6) app termination/relaunch, (7) final file size/openability and duplicate/temp-file cleanup. Only after Phase 1 device tests pass should the next download-engine audit begin. Full plan: `DEVELOPMENT_ROADMAP.md`.
+
+## Current integration status — 2026-12-25
+
+The earlier sections describe the 2026-12-20 baseline. The authoritative current feature-by-feature status is `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md`; branch and merge decisions are in `BRANCH_INTEGRATION_TRACKER.md`.
+
+### Source work since the 2026-12-20 baseline
+- Cumulative branch `feat/browser-gestures`: tracking cleanup, per-site media permissions, Prefer HTTPS, pinned tabs, Recently Closed, pull-to-refresh, Reader Mode with text-size/appearance controls, User-Agent presets plus per-site custom value, and playback speed choices through 4x.
+- This cumulative branch has no Xcode/iOS build or iPhone device verification. It compares as 164 commits ahead and 9 commits behind main from a shared merge base; reconcile with main before PR/merge.
+- Draft PR #2 (`fix/webkit-download-resume`): extensive source hardening for WebKit and URLSession downloads; exact latest full build and owner device test remain pending.
+- Draft PR #3 (`feat/advanced-tab-management`): Tab Groups/reordering/session persistence. Actions run #41 passed and owner installed the IPA; grouped-tab device regression remains pending.
+
+### Release discipline
+- Main is the canonical documentation baseline. All roadmap, status, checklist, work log, changelog, feature inventory, remaining-work and branch-tracker documents must be present and updated on main.
+- Source branches are not automatically production-ready. Do not merge a Draft PR or claim a feature complete before its build and required device checks.
+- No GitHub Actions run was triggered during this documentation update.
+
+### Immediate priority
+1. Download reliability and its critical Airplane Mode regression.
+2. Tab Groups / tab-management device regression.
+3. One consolidated build and browser-feature regression.
+4. Userscript bridge security audit.
+5. Customised-sites overview and backup/restore.
+6. HLS feasibility/implementation after the above gates.
