@@ -225,7 +225,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         pendingRestoreURL = nil
         errorMessage = nil
         isHome = false
-        webView.load(URLRequest(url: TrackingProtection.clean(url)))
+        webView.load(URLRequest(url: url))
     }
 
     /// Fills in a tab from the saved session without loading anything. `startOnHome` keeps the clean start page
@@ -245,7 +245,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         pendingRestoreURL = nil
         errorMessage = nil
         isHome = false
-        webView.load(URLRequest(url: TrackingProtection.clean(target)))
+        webView.load(URLRequest(url: target))
     }
 
     func goBack() {
