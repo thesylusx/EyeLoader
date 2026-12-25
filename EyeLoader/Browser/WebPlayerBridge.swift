@@ -326,7 +326,7 @@ extension BrowserTab {
 extension MediaDetector {
     private static let notNative: Set<String> = [
         "webm", "mkv", "ogv", "flv", "avi", "wmv", "mpg", "mpeg", "3gp", "3g2",
-        "ogg", "oga", "opus", "wma", "mka", "amr", "mpd", "ism", "isml", "f4m"
+        "ogg", "oga", "opus", "wma", "mka", "amr", "mpd", "ism", "isml", "f4m", "m3u", "m4s", "ts"
     ]
 
     private static func canPlayNatively(_ url: URL) -> Bool {
