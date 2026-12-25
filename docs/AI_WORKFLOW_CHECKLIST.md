@@ -107,6 +107,16 @@ This checklist is a coordination record, not proof that builds or device tests p
 - Claude has exhausted its available usage and has no active assignment. Do not create new Claude tasks until the owner says it is available again.
 - Kilo's Userscripts work remains a read-only architecture review; named `WKContentWorld` isolation has not been approved for implementation.
 - ChatGPT is currently coordinating repository inspection, focused source review, implementation sequencing and main-branch documentation updates.
-- Use `integration/stability-next` for the active download/stability batch. Do not add Player/HLS work while the critical download and Tab Groups verification gates remain open.
-- Current GitHub state: PR #4 is 24 ahead / 15 behind main with three download source files; PR #3 has a successful previous build/install but device regression pending; `feat/browser-gestures` is 164 ahead / 33 behind main and must not be merged directly.
+- Use `integration/download-stability` for the active download/stability batch. Do not add Player/HLS work while the critical download and Tab Groups verification gates remain open.
+- Current GitHub state: PR #6 is 3 ahead / 0 behind main with three download source files; PR #3 has a successful previous build/install but device regression pending; `feat/browser-gestures` is 164 ahead / 33 behind main and must not be merged directly.
 - Never trigger the manual IPA workflow without explicit owner authorization.
+
+
+## 2026-12-26 — Active branch correction
+
+The active integration branch is now `integration/download-stability`, with Draft PR #6 (3 ahead / 0 behind main; exactly three source files; mergeable=true). PR #4 and PR #2 are closed as superseded, not merged. No build/device verification has occurred. Continue to defer Player/HLS implementation until the download and tab-management gates clear.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
