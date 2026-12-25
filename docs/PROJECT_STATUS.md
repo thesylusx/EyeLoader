@@ -82,3 +82,11 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Do not start the next Tab Switcher or theme visual test yet.
 - Continue accumulating approximately 3–4 coherent completed batches, then prepare the combined IPA/build and run the grouped device regression.
 - Current Tab Switcher and theme/Downloads presentation changes remain source-committed only; no new build or device pass is claimed.
+
+
+## 2026-12-25 — Customised Sites overview (source committed; build/device check pending)
+- Added a Settings hub entry for Customised Sites.
+- The overview combines domains with saved SiteSettings overrides and domains exempted from ad blocking.
+- Each row shows the active overrides and offers a per-domain reset that clears both SiteSettings and the ad-blocking exemption.
+- Individual settings remain editable from the existing browser Menu > Site sheet; no new storage format or settings key was introduced.
+- Xcode build and iPhone verification remain pending.
