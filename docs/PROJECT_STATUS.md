@@ -119,7 +119,7 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 ## Branch integration warning — 2026-12-25
 - `fix/tab-switcher-stable-layout` and `fix/webkit-download-resume` are diverged branches, not a simple fast-forward pair.
 - The download-resume branch changes `DownloadManager.swift` substantially, including background URLSession task suspension and range-validator handling; it also adds fields to `DownloadModels.swift` and stale WebKit temp cleanup.
-- Do not merge the download branch wholesale into the UI branch without reviewing API and behavior compatibility. Port the download-engine changes deliberately, then create the combined build only when the owner starts the test cycle.
+- No branch-wide merge was performed. The three download source files were ported after API compatibility review; the remaining branch divergence is documentation/history and should not be merged wholesale. Build and device-test only when the owner starts the grouped test cycle.
 - Seven UI/Settings source batches are currently accumulated on `fix/tab-switcher-stable-layout`; no new IPA/build or device verification is claimed.
 
 
