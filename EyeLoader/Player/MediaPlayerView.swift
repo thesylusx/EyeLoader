@@ -698,7 +698,7 @@ struct MediaPlayerView: View {
     @State private var isLandscapeUI = false
     @State private var entryWasLandscape: Bool?
 
-    // Vertical swipe: side zones = brightness (left) / volume (right), center = swipe down to close the player.
+    // Player gestures: side-zone vertical = brightness/volume, center horizontal = seek, center downward = close.
     @State private var swipeMode: SwipeMode = .undecided
     @State private var hud: PlayerHUD?
     @State private var hudTask: DispatchWorkItem?
@@ -928,8 +928,8 @@ struct MediaPlayerView: View {
         }
     }
 
-    /// Tap toggles the controls, double-tap the left / right half skips 10 s. Vertical swipes depend on where
-    /// they start: left side = brightness, right side = volume, center = swipe down to close the player.
+    /// Tap toggles controls; double-tap skips 10 s; long-press temporarily switches to 2x. Side vertical swipes
+    /// adjust brightness/volume, center horizontal swipes seek, and center downward swipes close the player.
     private var tapLayer: some View {
         GeometryReader { geo in
             let halfSize = CGSize(width: geo.size.width / 2, height: geo.size.height)
@@ -1219,7 +1219,7 @@ struct MediaPlayerView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: work)
     }
 
-    // MARK: Swipes (brightness / volume / swipe down to exit)
+    // MARK: Player gestures (brightness / volume / horizontal seek / swipe down to exit)
 
     private var playerScreen: UIScreen {
         UIApplication.shared.connectedScenes
@@ -1227,7 +1227,7 @@ struct MediaPlayerView: View {
             .first(where: { $0.activationState == .foregroundActive })?.screen ?? UIScreen.main
     }
 
-    /// Routes one drag by where it started: side zones adjust brightness / volume, the center zone can close the player.
+    /// Routes one drag by where it started: side zones adjust brightness / volume; center horizontal seeks and downward closes.
     private func handleDrag(_ value: DragGesture.Value, kind: PlayerHUD.Kind, size: CGSize) {
         guard !isDismissing else { return }
 
