@@ -71,6 +71,7 @@ private let playerHookScript = #"""
     if (!v) return -1;
     var t = -1;
     try { t = v.currentTime || 0; } catch (e) {}
+    try { if (v.dataset) v.dataset.elHeld = '1'; } catch (e) {}
     try { v.pause(); } catch (e) {}
     try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
     try {
@@ -201,6 +202,7 @@ extension BrowserTab {
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
+        playerSourceFrame = nil
         // A new document invalidates the old page's media URL and its retained AVPlayer session.
         playRequest = nil
         releasePlayerModel()
@@ -283,11 +285,13 @@ extension BrowserTab {
                     return
                 }
 
-                // Only now pause the page and capture its final position. This prevents double audio and avoids
-                // freezing the webpage while the native stream is still loading.
+                // Only now pause the page and capture its final position. Retain the source frame so a tab switch
+                // during this short handoff can release the held webpage video.
+                self.playerSourceFrame = frame
                 self.takePageVideo(in: frame) { pageTime in
                     guard self.isOpeningPlayer else { return }
                     guard let pageTime else {
+                        self.resumeInlineVideo(at: start, playing: true)
                         self.releasePlayerModel()
                         if by == "bar" {
                             DownloadManager.shared.showToast("The webpage video could not be handed off safely")
