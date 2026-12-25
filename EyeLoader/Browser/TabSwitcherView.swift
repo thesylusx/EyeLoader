@@ -69,7 +69,8 @@ struct TabSwitcherView: View {
                                             browser.select(tab)
                                             dismiss()
                                         },
-                                        onClose: { browser.closeTab(tab) }
+                                        onClose: { browser.closeTab(tab) },
+                                        onTogglePin: { browser.togglePin(tab) }
                                     )
                                     .id(tab.id)
                                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
