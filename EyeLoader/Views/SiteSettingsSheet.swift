@@ -19,6 +19,7 @@ struct SiteSettingsSheet: View {
     }
 
     private var host: String? { tab.url?.host }
+    private var origin: String? { tab.url.flatMap { SiteSettingsStore.originKey(for: $0) } }
     private var site: String? { host.map { PageGuard.site($0) } }
 
     private var adExempt: Bool {
@@ -28,7 +29,7 @@ struct SiteSettingsSheet: View {
 
     private var hasChanges: Bool {
         guard let host = host else { return false }
-        return store.settings(for: host) != nil || adExempt
+        return store.settings(for: host) != nil || adExempt || origin.map { !store.mediaPermissions(forOrigin: $0).isDefault } == true
     }
 
     var body: some View {
@@ -63,6 +64,15 @@ struct SiteSettingsSheet: View {
                     }
 
                     Section {
+                        permissionRow("Camera", keyPath: \\.camera)
+                        permissionRow("Microphone", keyPath: \\.microphone)
+                    } header: {
+                        Text("Device permissions")
+                    } footer: {
+                        Text("Choices apply only to this exact website origin (including HTTP/HTTPS and port). Ask uses WebKit's permission prompt. iOS may still require system-level access.")
+                    }
+
+                    Section {
                         Button("Reset this site", role: .destructive) { reset() }
                             .disabled(!hasChanges)
                     }
@@ -89,6 +99,30 @@ struct SiteSettingsSheet: View {
     }
 
     // MARK: Rows
+
+    private func permissionRow(_ title: String,
+                               keyPath: WritableKeyPath<SiteMediaPermissions, SitePermissionSetting>) -> some View {
+        Picker(title, selection: mediaPermissionBinding(keyPath)) {
+            ForEach(SitePermissionSetting.allCases, id: \\.self) { choice in
+                Text(choice.title).tag(choice)
+            }
+        }
+    }
+
+    private func mediaPermissionBinding(
+        _ keyPath: WritableKeyPath<SiteMediaPermissions, SitePermissionSetting>
+    ) -> Binding<SitePermissionSetting> {
+        Binding(
+            get: {
+                guard let origin = origin else { return .ask }
+                return store.mediaPermissions(forOrigin: origin)[keyPath: keyPath]
+            },
+            set: { value in
+                guard let origin = origin else { return }
+                store.updateMediaPermissions(forOrigin: origin) { $0[keyPath: keyPath] = value }
+            }
+        )
+    }
 
     private func choiceRow(_ title: String, _ keyPath: WritableKeyPath<SiteSettings, Bool?>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -158,6 +192,7 @@ struct SiteSettingsSheet: View {
     private func reset() {
         guard let host = host else { return }
         store.reset(host: host)
+        if let origin = origin { store.resetMediaPermissions(forOrigin: origin) }
         let site = PageGuard.site(host)
         var list = AdBlocker.domains(from: exemptText)
         list.removeAll { $0 == site }
