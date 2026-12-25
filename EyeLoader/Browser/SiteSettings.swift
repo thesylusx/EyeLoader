@@ -35,8 +35,9 @@ enum SitePermissionSetting: String, Codable, CaseIterable {
 struct SiteMediaPermissions: Codable, Equatable {
     var camera: SitePermissionSetting = .ask
     var microphone: SitePermissionSetting = .ask
+    var location: SitePermissionSetting = .ask
 
-    var isDefault: Bool { camera == .ask && microphone == .ask }
+    var isDefault: Bool { camera == .ask && microphone == .ask && location == .ask }
 }
 
 /// Saved per-site settings, keyed by the site's registrable domain (m.example.com and www.example.com share
