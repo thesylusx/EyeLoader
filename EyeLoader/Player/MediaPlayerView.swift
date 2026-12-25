@@ -571,7 +571,8 @@ final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     /// Re-binds the player to the layer. A layer that lost its video output keeps the audio running while the
     /// screen stays black; binding again when the view re-enters the window (or the app returns) restores the picture.
     private func rebind() {
-        guard let player = playerLayer.player else { return }
+        // PiP owns this layer while active; rebinding it can interrupt the system presentation.
+        guard !isPictureInPictureActive, let player = playerLayer.player else { return }
         playerLayer.player = nil
         playerLayer.player = player
     }
