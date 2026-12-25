@@ -81,3 +81,13 @@ The first implementation is on `feat/privacy-tracking-protection`:
 - POST requests and WebKit downloads already recognized by WebKit's navigation-action policy are left untouched.
 - Non-tracking query items, duplicate ordinary query items and fragments are retained.
 - Isolated Swift URL-cleaning checks passed; full iOS build and iPhone verification remain outstanding.
+
+## Implementation note — item #2 (camera and microphone slice)
+
+The permission work is on `feat/site-permissions`:
+- Added exact-origin (scheme + host + effective port) camera and microphone permission storage to `SiteSettingsStore`.
+- Added Ask / Allow / Block controls to the existing Site Settings sheet.
+- Added the iOS 15+ `WKUIDelegate` media-capture permission callback. Only top-level requests from the same exact origin are eligible; cross-origin iframe requests are denied.
+- Added camera and microphone usage-description strings to `project.yml`.
+- Existing per-site JavaScript and pop-up controls remain in the existing store. Location permission and per-site autoplay are not implemented in this slice.
+- Full iOS build and device verification have not been run. Do not mark item #2 Done until location/autoplay handling and runtime permission behavior are completed.
