@@ -44,7 +44,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 1. Build + test WKDownload resume on iPhone (critical owner-reported failure).
 2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
 3. Audit actual multipart Range/206 behavior and background recovery.
-4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
+4. Build and test the Settings overview + JSON backup/restore candidate; then Downloads search/filter/rename.
 5. Media player extras and HLS merge feasibility audit; codec-library work last.
 6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
 
