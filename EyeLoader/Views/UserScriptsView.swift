@@ -21,19 +21,20 @@ struct UserScriptsView: View {
             } footer: {
                 Text("Scripts run in the main frame of matching pages and apply from the next page load. Understood header keys: @name, @match, @include, @exclude, @run-at (document-start / document-end). Available helpers: GM_addStyle, GM_getValue, GM_setValue, GM_deleteValue, GM_log, unsafeWindow. Other GM_ APIs (for example GM_xmlhttpRequest) are not available. A script without @match runs on every page.")
             }
+            .novaRows()
 
             Section("Scripts") {
                 if store.scripts.isEmpty {
                     Text("No scripts yet. Add one with +, or tap a .user.js link (for example the Install button on Greasy Fork) in the browser.")
-                        .font(.system(size: 14))
+                        .font(Theme.Typo.subheadline)
                         .foregroundColor(Theme.textSecondary)
                 }
                 ForEach(store.scripts) { script in
                     row(script)
-                        .listRowBackground(Theme.surface)
                 }
                 .onDelete { store.remove(at: $0) }
             }
+            .novaRows()
         }
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
@@ -78,17 +79,17 @@ struct UserScriptsView: View {
     }
 
     private func row(_ script: UserScript) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Space.m) {
             Button {
                 editing = script
             } label: {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                     Text(script.name)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(Theme.Typo.subheadlineStrong)
                         .foregroundColor(Theme.textPrimary)
                         .lineLimit(1)
                     Text(script.scopeText)
-                        .font(.system(size: 12))
+                        .font(Theme.Typo.caption)
                         .foregroundColor(Theme.textSecondary)
                         .lineLimit(1)
                 }
@@ -146,14 +147,14 @@ struct UserScriptEditor: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
+            VStack(spacing: Theme.Space.m) {
                 TextField("Name (optional, taken from @name)", text: $name)
-                    .font(.system(size: 16))
+                    .font(Theme.Typo.body)
                     .foregroundColor(Theme.textPrimary)
                     .tint(Theme.accent)
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, Theme.Space.m)
                     .frame(height: 44)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface))
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous).fill(Theme.surface))
 
                 TextEditor(text: $code)
                     .font(.system(size: 13, design: .monospaced))
@@ -162,10 +163,10 @@ struct UserScriptEditor: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled(true)
                     .scrollContentBackground(.hidden)
-                    .padding(8)
+                    .padding(Theme.Space.s)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.surface))
             }
-            .padding(16)
+            .padding(Theme.Space.l)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(original == nil ? "New Userscript" : "Edit Userscript")
             .navigationBarTitleDisplayMode(.inline)
