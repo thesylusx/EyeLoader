@@ -103,7 +103,7 @@ struct LibraryView: View {
         .padding(.horizontal, Theme.Space.m)
         .frame(height: 44)
         .novaSurface(shape, stroke: searchFocused ? Theme.accent : Theme.surfaceStroke)
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Theme.Space.l)
         .padding(.bottom, 4)
     }
 
