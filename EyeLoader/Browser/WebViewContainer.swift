@@ -5,6 +5,7 @@ import WebKit
 struct WebViewContainer: UIViewRepresentable {
     let webView: WKWebView
     let isLoading: Bool
+    let isRefreshEnabled: Bool
     let onRefresh: () -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -14,6 +15,7 @@ struct WebViewContainer: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         context.coordinator.onRefresh = onRefresh
+        context.coordinator.refreshControl.isEnabled = isRefreshEnabled
         attach(to: container)
         installRefreshControl(using: context.coordinator)
         return container
@@ -21,6 +23,7 @@ struct WebViewContainer: UIViewRepresentable {
 
     func updateUIView(_ container: UIView, context: Context) {
         context.coordinator.onRefresh = onRefresh
+        context.coordinator.refreshControl.isEnabled = isRefreshEnabled
         if webView.superview !== container {
             attach(to: container)
         }
