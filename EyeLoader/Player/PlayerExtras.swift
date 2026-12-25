@@ -135,7 +135,10 @@ final class PlayerExtras {
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
         while let view = pending.popLast() {
-            if let layer = (view as? PlayerLayerView)?.playerLayer, layer.player === player {
+            if let playerView = view as? PlayerLayerView, playerView.playerLayer.player === player {
+                // Do not detach the source layer while PiP owns it.
+                if playerView.isPictureInPictureActive { continue }
+                let layer = playerView.playerLayer
                 layer.player = nil
                 detachedLayers.append(layer)
             }
