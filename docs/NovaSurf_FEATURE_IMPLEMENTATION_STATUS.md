@@ -15,7 +15,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 2 | Per-site camera, microphone, location, JavaScript and autoplay permissions | IN PROGRESS | Exact-origin camera/microphone Ask-Allow-Block storage and Site Settings controls are implemented; media-capture delegate is iOS 15+. Geolocation delegate/control is gated to iOS 27+. Cross-origin frames are denied. Per-site autoplay remains unresolved because WebKit exposes the setting at WKWebViewConfiguration scope, not per navigation. Build/device verification remains. |
 | 3 | HTTPS-Only mode and phishing guard | IN PROGRESS | Added opt-in Prefer HTTPS setting: main-frame HTTP(S) GET navigation policy upgrades HTTP to HTTPS, removes explicit port 80, and then applies tracking cleanup. POST and WebKit-recognized downloads are excluded; no automatic downgrade is performed. A maintained phishing-reputation source, warning UI, and build/device verification are still missing. |
 | 4 | Tab Groups / Workspaces | IN PROGRESS | PR #3 contains group create/rename/reorder/collapse/move/delete and persistence source. Run #41 built an IPA; real-device group/session regression remains pending. |
-| 5 | Pinned tabs and suspended tabs | MISSING | No verified pin state or memory-saving WKWebView suspension lifecycle. Group collapse is not tab suspension. |
+| 5 | Pinned tabs and suspended tabs | IN PROGRESS | Pin/unpin state, pinned-first ordering, session persistence (including old-session decode compatibility), and close protection are implemented in the tab manager/switcher. Close All preserves pinned tabs. Memory suspension is not implemented; build/device verification remains. |
 | 6 | Reopen closed tab / undo close / closed-tab history | IN PROGRESS | PR #3 adds persistent Recently Closed snapshots (up to 20). Build succeeded in Run #41; device restore/order/group behavior remains pending. |
 | 7 | Gesture navigation: back/forward, address-bar tab switching, pull-to-refresh | IN PROGRESS | WKWebView back/forward gestures and address-bar tab gestures exist in source. Pull-to-refresh is not verified/implemented. Combined build/device regression remains pending. |
 | 8 | Reader mode | MISSING | No reader extraction, typography, or distraction-free reading view is present in the inspected source. |
@@ -105,3 +105,16 @@ The first HTTPS-upgrade slice is on `feat/https-upgrade`:
 - This is not a complete HTTPS-Only security boundary: subresource requests and HTTP redirects that WebKit does not expose as main-frame navigation actions are not comprehensively enforced.
 - Phishing protection is not implemented. No maintained threat-intelligence feed, reputation check, or phishing warning UI has been added.
 - No Xcode/iOS build or iPhone device test has been run. Item #3 remains In Progress.
+
+
+## Implementation note — item #5 (pinned tabs slice)
+
+The pinned-tab source implementation is on `feat/pinned-tabs`:
+- Added observable per-tab pin state.
+- Added Pin / Unpin actions to both grid and list layouts in the tab switcher, with a visible pin marker.
+- Pinned tabs are moved ahead of regular tabs; unpinning moves the tab to the end of the regular list.
+- Pinned state is saved with the existing session payload and restored after relaunch. The new Codable field is optional so older saved sessions remain decodable.
+- Pinned tabs cannot be closed by the close button, swipe-to-close, browser back-to-parent close callback, or Close All. Close All removes only regular tabs.
+- Start-page tabs also restore their pin state even when they have no saved URL.
+- Memory suspension is deliberately not part of this slice. It needs a separate WKWebView lifecycle design so active playback, downloads, forms, and session restoration are not disrupted.
+- No Xcode/iOS build or iPhone device test has been run. Item #5 remains In Progress.
