@@ -128,7 +128,7 @@ extension BrowserTab {
             if let wanted = site?.desktop { desktop = wanted }
             preferences.allowsContentJavaScript = site?.javaScript ?? true
             siteOverridePopup = site?.popupGuard
-            applyUserAgent(forHost: host)
+            applyUserAgent(forHost: host, desktopOverride: desktop)
             refreshScriptsIfNeeded()
         }
         preferences.preferredContentMode = desktop ? .desktop : .mobile
