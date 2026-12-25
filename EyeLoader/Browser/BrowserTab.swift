@@ -613,4 +613,52 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         }
         return nil
     }
+
+    /// Camera and microphone are permissioned per exact origin. Third-party iframe requests are denied
+    /// so an embedded origin cannot inherit the top-level site's permission.
+    @available(iOS 15.0, *)
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard frame.isMainFrame,
+              let pageURL = webView.url,
+              let pageOrigin = SiteSettingsStore.originKey(for: pageURL) else {
+            decisionHandler(.deny)
+            return
+        }
+
+        let requestedOrigin = SiteSettingsStore.originKey(
+            scheme: origin.protocol,
+            host: origin.host,
+            port: origin.port
+        )
+        guard requestedOrigin == pageOrigin else {
+            decisionHandler(.deny)
+            return
+        }
+
+        let saved = SiteSettingsStore.shared.mediaPermissions(forOrigin: requestedOrigin)
+        let choices: [SitePermissionSetting]
+        switch type {
+        case .camera:
+            choices = [saved.camera]
+        case .microphone:
+            choices = [saved.microphone]
+        case .cameraAndMicrophone:
+            choices = [saved.camera, saved.microphone]
+        @unknown default:
+            decisionHandler(.deny)
+            return
+        }
+
+        if choices.contains(.block) {
+            decisionHandler(.deny)
+        } else if choices.allSatisfy({ $0 == .allow }) {
+            decisionHandler(.grant)
+        } else {
+            decisionHandler(.prompt)
+        }
+    }
 }
