@@ -100,3 +100,13 @@ Kilo owns documentation maintenance after ChatGPT verifies the source commit and
 
 ---
 This checklist is a coordination record, not proof that builds or device tests passed. Update it after each meaningful batch and keep the latest status explicit.
+
+
+## 2026-12-26 operating update
+
+- Claude has exhausted its available usage and has no active assignment. Do not create new Claude tasks until the owner says it is available again.
+- Kilo's Userscripts work remains a read-only architecture review; named `WKContentWorld` isolation has not been approved for implementation.
+- ChatGPT is currently coordinating repository inspection, focused source review, implementation sequencing and main-branch documentation updates.
+- Use `integration/stability-next` for the active download/stability batch. Do not add Player/HLS work while the critical download and Tab Groups verification gates remain open.
+- Current GitHub state: PR #4 is 19 ahead / 0 behind main with three download source files; PR #3 has a successful previous build/install but device regression pending; `feat/browser-gestures` is 164 ahead / 33 behind main and must not be merged directly.
+- Never trigger the manual IPA workflow without explicit owner authorization.
