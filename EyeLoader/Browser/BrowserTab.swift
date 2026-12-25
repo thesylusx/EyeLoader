@@ -313,6 +313,52 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView.evaluateJavaScript(forceDark ? Self.darkSource : Self.undarkSource, completionHandler: nil)
     }
 
+    /// Extracts readable article text from the current page for the native Reader view.
+    func extractReaderArticle(completion: @escaping (ReaderArticle?) -> Void) {
+        guard !isHome, url?.scheme?.hasPrefix("http") == true else {
+            completion(nil)
+            return
+        }
+
+        let script = """
+        (() => {
+            const root = document.querySelector('article,[role="main"],main') || document.body;
+            if (!root) return null;
+            const clone = root.cloneNode(true);
+            clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,iframe,svg,canvas,[hidden],[aria-hidden="true"],[role="navigation"],[role="banner"],[role="complementary"]').forEach(node => node.remove());
+            const paragraphs = Array.from(clone.querySelectorAll('h1,h2,h3,p,blockquote,li'))
+                .map(node => (node.innerText || node.textContent || '').replace(/\\s+/g, ' ').trim())
+                .filter(text => text.length >= 28)
+                .filter((text, index, all) => all.indexOf(text) === index)
+                .slice(0, 250);
+            const title = (document.querySelector('h1')?.textContent || document.title || location.hostname).trim();
+            return { title, paragraphs };
+        })();
+        """
+
+        webView.evaluateJavaScript(script) { [weak self] result, error in
+            guard let self = self,
+                  error == nil,
+                  let payload = result as? [String: Any],
+                  let paragraphs = payload["paragraphs"] as? [String],
+                  !paragraphs.isEmpty else {
+                completion(nil)
+                return
+            }
+
+            let title = (payload["title"] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let article = ReaderArticle(
+                title: (title?.isEmpty == false ? title! : (self.url?.host ?? "Reader")),
+                paragraphs: paragraphs,
+                sourceURL: self.url
+            )
+            DispatchQueue.main.async {
+                completion(article)
+            }
+        }
+    }
+
     /// Native find-in-page bar above the keyboard.
     func showFindBar() {
         guard !isHome else { return }
