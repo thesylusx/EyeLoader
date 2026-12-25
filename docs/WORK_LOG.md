@@ -38,3 +38,21 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 1. Build the feature branch through the manual unsigned IPA workflow and test the matrix above.
 2. If successful, audit normal URLSession multipart Range/206 behavior, merge, and background relaunch.
 3. If unsuccessful, fix the failing WKDownload lifecycle case before moving to another feature.
+
+## 2026-12-25 — Main documentation consolidation and branch governance
+
+### Main-branch documentation
+- Added the canonical 24-feature inventory, remaining-work list, AI workflow checklist, master feature list, branch integration tracker, and tab-management progress record to main.
+- Updated roadmap, master checklist, project status and work log to record the actual state of feature branches and verification gates.
+- Confirmed the detailed feature status existed only on a feature branch; copied it to main so progress is not hidden outside the default branch.
+
+### Branch integration audit
+- Current main head at audit: `3c6a01dd4bf1a116ce44346f368ca51e26aa8150`.
+- `feat/browser-gestures` compares as 164 ahead / 9 behind main from the shared merge base; it must be reconciled before PR review.
+- `fix/webkit-download-resume` compares as 78 ahead / 9 behind main; Draft PR #2 still requires exact-branch build and device verification.
+- `feat/advanced-tab-management` compares as 33 ahead / 9 behind main; Draft PR #3 has a recorded successful run #41 and owner installation, but grouped-tab device regression remains pending.
+- Claude's User-Agent work has been ported into `feat/browser-gestures`; it will not be merged as a separate duplicate branch.
+- No feature branch or PR was merged in this pass. No workflow was triggered.
+
+### Next implementation order
+Download reliability → tab management → consolidated browser regression → userscript bridge security → customised-sites overview and backup/restore → HLS feasibility. Player-only work is paused unless a critical defect is found.
