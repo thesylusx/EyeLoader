@@ -110,10 +110,10 @@ struct DownloadsListView: View {
     // MARK: Pieces
 
     private var addRow: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
+        HStack(spacing: Theme.Space.m) {
+            HStack(spacing: Theme.Space.s) {
                 Image(systemName: "link")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(Theme.textSecondary)
                 TextField("Paste a direct file link", text: $linkText)
                     .keyboardType(.URL)
@@ -121,7 +121,7 @@ struct DownloadsListView: View {
                     .autocorrectionDisabled(true)
                     .submitLabel(.go)
                     .onSubmit { addLink() }
-                    .font(.system(size: 15))
+                    .font(Theme.Typo.body)
                     .foregroundColor(Theme.textPrimary)
                     .tint(Theme.accent)
                 if linkText.isEmpty {
@@ -129,14 +129,14 @@ struct DownloadsListView: View {
                         if let pasted = UIPasteboard.general.string { linkText = pasted }
                     } label: {
                         Image(systemName: "doc.on.clipboard")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(Theme.Typo.subheadlineStrong)
                             .foregroundColor(Theme.accent)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Paste")
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Theme.Space.m)
             .frame(height: 44)
             .novaSurface(Capsule())
 
@@ -151,13 +151,13 @@ struct DownloadsListView: View {
             .opacity(linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
             .accessibilityLabel("Download link")
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 10)
+        .padding(.horizontal, Theme.Space.l)
+        .padding(.bottom, Theme.Space.m)
     }
 
     /// "2 active \u{2022} 5 completed" + Select, or "N selected" + Select All / Done.
     private var selectHeader: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Theme.Space.m) {
             Text(selecting ? "\(selected.count) selected" : summaryText)
                 .font(Theme.Typo.captionStrong)
                 .foregroundColor(Theme.textSecondary)
@@ -252,7 +252,7 @@ struct DownloadsListView: View {
         HStack(spacing: 10) {
             ShareLink(items: shareURLs) {
                 Label("Share", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(shareURLs.isEmpty ? Theme.textSecondary.opacity(0.5) : Theme.textPrimary)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
@@ -271,9 +271,9 @@ struct DownloadsListView: View {
             .buttonStyle(.plain)
             .disabled(selected.isEmpty)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .novaGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .padding(.horizontal, Theme.Space.m)
+        .padding(.vertical, Theme.Space.xs)
+        .novaGlass(RoundedRectangle(cornerRadius: Theme.Radius.xl, style: .continuous))
         .novaShadow(.floating)
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
@@ -447,17 +447,17 @@ private struct DownloadRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Theme.Space.m) {
             if selecting {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
+                    .font(Theme.Typo.title)
                     .foregroundColor(isSelected ? Theme.accent : Theme.textSecondary)
                     .transition(.opacity)
             }
 
             fileTile
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: Theme.Space.xs) {
                 Text(DisplayName.clean(item.fileName))
                     .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(Theme.textPrimary)
@@ -512,7 +512,7 @@ private struct DownloadRow: View {
             .font(.system(size: 19, weight: .semibold))
             .foregroundColor(tint)
             .frame(width: 42, height: 42)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.14)))
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous).fill(tint.opacity(0.14)))
     }
 
     @ViewBuilder
