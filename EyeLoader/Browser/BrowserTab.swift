@@ -615,7 +615,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     /// Geolocation follows the same exact-origin rule as camera and microphone.
-    @available(iOS 15.4, *)
+    @available(iOS 27.0, *)
     func webView(_ webView: WKWebView,
                  requestGeolocationPermissionFor origin: WKSecurityOrigin,
                  initiatedByFrame frame: WKFrameInfo,
