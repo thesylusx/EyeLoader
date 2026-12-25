@@ -9,6 +9,7 @@ Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Customised Sites overview in Settings: merged per-site overrides + ad-block exemptions, details per domain, reset per domain; verify list updates and persistence.
 
 ## B. Browser
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Browser Menu theme consistency: shared typography and spacing tokens for tile labels, badges, grid and script-command rows; verify Light/Dark, Dynamic Type and touch targets.
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
 - [DONE] Userscripts engine v2 (GM_ bridge), pop-up / ad-redirect guard, banner cleanup
 - [DONE] Cleaner start page + toggles, tab restore
