@@ -20,7 +20,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 7 | Gesture navigation: back/forward, address-bar tab switching, pull-to-refresh | IN PROGRESS | Existing WKWebView back/forward and address-bar tab gestures are retained. A native UIRefreshControl is connected to BrowserTab.reload() and waits for the loading cycle to finish. Build/device regression remains pending. |
 | 8 | Reader mode | IN PROGRESS | Page-menu Reader action, heuristic article extraction and a native text-first reading sheet are implemented. Added adjustable text size (15–26 pt) and System/Light/Dark appearance controls. Extraction quality, accessibility/layout checks, build and device verification remain. |
 | 9 | Force Dark Mode for webpages | DONE | Per-tab `Dark page` / `forceDark` filter exists and is injected on subsequent page loads. Optional improvement: persist the choice per site and improve inversion exclusions. Do not duplicate it. |
-| 10 | Custom User-Agent switcher | MISSING | A Safari-like User-Agent is configured statically for new WKWebViews; no user-facing preset/custom switcher or per-site override is verified. |
+| 10 | Custom User-Agent switcher | IN PROGRESS | Added General > User-Agent presets (Default Safari, Chrome on iOS, Firefox on iOS, Desktop Safari) for newly created tabs. Per-tab Desktop Mode overrides the selected mobile preset and restores it when switched off. Custom string entry and per-site persistence/override remain missing; fixed profile version strings and runtime behavior are not verified. |
 | 11 | Background audio playback | DONE | Player uses the playback audio session, Now Playing / remote controls and background audio capability in the app configuration. Preserve this implementation. |
 | 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Double-tap ±10-second seek and external SRT/WebVTT subtitle import/display exist. Speed choices currently top out at 2.0x, not 4.0x. Player branch build/device regression is pending. |
 | 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
@@ -172,3 +172,15 @@ Follow-up on `feat/browser-gestures`:
 - Kept the original browser page and tab navigation untouched; Done dismisses the Reader sheet.
 - Reader content remains a heuristic extraction from the page DOM, not a full Readability parser. No remote service or page modification is introduced.
 - Source committed; no Xcode/iOS build or iPhone runtime test has been run.
+
+
+## Implementation note — item #10 (User-Agent presets, first integrated slice)
+
+Integrated from the completed Claude feature branch into `feat/browser-gestures`, preserving this branch's newer HTTPS, tab-management, gesture and Reader Mode work:
+- Added Default Safari, Chrome on iOS, Firefox on iOS and Desktop Safari presets under Settings > General.
+- New tabs capture the selected preset. The default Safari choice leaves WKWebView's built-in User-Agent unchanged.
+- Per-tab Desktop Mode explicitly overrides the selected mobile profile with Desktop Safari; switching Desktop Mode off restores the tab's captured preset and reloads the current page through the existing reload path.
+- Added the preset key to Reset Settings.
+- Chrome/Firefox selections change only the User-Agent string. The browser engine remains WebKit.
+- This is a first slice, not the full roadmap requirement: custom User-Agent entry and per-site persistence/overrides are not implemented. The fixed profile version strings have not been validated against live browser releases.
+- Source committed; no Xcode/iOS build or iPhone device test has been run.
