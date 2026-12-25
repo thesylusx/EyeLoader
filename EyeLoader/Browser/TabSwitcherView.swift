@@ -45,7 +45,7 @@ struct TabSwitcherView: View {
                                             browser.select(tab)
                                             dismiss()
                                         },
-                                        onClose: { browser.closeTab(tab) }
+                                        onClose: { withAnimation(Motion.standard) { browser.closeTab(tab) } }
                                     )
                                     .id(tab.id)
                                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -53,13 +53,6 @@ struct TabSwitcherView: View {
                             }
                         } else {
                             LazyVGrid(columns: columns, spacing: 12) {
-                                // Keep the newest tab nearest the bottom for one-handed use.
-                                if browser.tabs.count % 2 == 1 {
-                                    Color.clear
-                                        .frame(height: TabCard.height)
-                                        .accessibilityHidden(true)
-                                        .transition(.identity)
-                                }
                                 ForEach(browser.tabs) { tab in
                                     TabCard(
                                         tab: tab,
@@ -68,7 +61,7 @@ struct TabSwitcherView: View {
                                             browser.select(tab)
                                             dismiss()
                                         },
-                                        onClose: { browser.closeTab(tab) }
+                                        onClose: { withAnimation(Motion.standard) { browser.closeTab(tab) } }
                                     )
                                     .id(tab.id)
                                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
@@ -80,7 +73,6 @@ struct TabSwitcherView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 16)
                     .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .bottom)
-                    .animation(Motion.standard, value: browser.tabs.map { $0.id })
                     .animation(Motion.standard, value: isListLayout)
                 }
                 .onAppear {
@@ -210,6 +202,7 @@ private struct TabListRow: View {
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
         .onTapGesture(perform: onSelect)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+        .animation(Motion.standard, value: isActive)
     }
 }
 
@@ -281,6 +274,7 @@ private struct TabCard: View {
         .simultaneousGesture(swipeToClose)
         .allowsHitTesting(!isClosing)
         .accessibilityAddTraits(isActive ? .isSelected : [])
+        .animation(Motion.standard, value: isActive)
     }
 
     private var swipeToClose: some Gesture {

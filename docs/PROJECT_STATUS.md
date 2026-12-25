@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-21. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
+Updated: 2026-12-25. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -15,6 +15,13 @@ Updated: 2026-12-21. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: 
 - Start page search suggestions (ea8a059): typing in the start page search bar lists matching bookmarks + history under it (same `AddressSuggestionEngine` as the address bar, up to 6; tap = open, arrow = copy into field). Only `Browser/StartPageView.swift` changed; local data only, no network.
 - Download auto-resume on network drop (ea8a059): new `Downloads/NetworkAutoResume.swift` (NWPathMonitor, started in `EyeLoaderApp.swift`). When the connection returns, items that FAILED only for connectivity ("No internet connection." / "The connection timed out." / "The connection was lost." / "Could not reach the server.") are resumed via `DownloadManager.resume` (uses resume data), max 5 auto-resumes per item, toast "Network is back: resuming N downloads". Web (page-click) and HLS rows are skipped. Engine file itself unchanged.
 - Premium Player/UI branch (commit `bc0fb0f`): portrait-first player entry; in-player Portrait/Landscape toggle; restore the orientation shape present on player entry; center-zone swipe-down dismissal; left/right side-zone brightness/volume. Existing seek/drag-seek, ±10 s/double-tap seeking, speed and external SRT/WebVTT subtitle controls remain in source. Only `Player/MediaPlayerView.swift` changed in this commit. Xcode build and iPhone device testing are pending.
+
+## Tab Switcher P0 fix — source committed, build/device verification pending
+- Branch: `fix/tab-switcher-stable-layout` (based on `feat/ui-ux-premium` at `d32d2984`).
+- Removed the odd-tab-count spacer responsible for parity-based left/right column shifts.
+- Replaced broad whole-grid implicit animation with explicit close transitions and local active-selection animation.
+- Preserved bottom alignment, two-column Grid, List view, and BrowserManager tab ordering/selection.
+- Build and device tests are not yet verified. Required: 3→2, 5→4, 10+ tabs, close first/middle/last, Grid/List, portrait/landscape, active/non-active close.
 
 ## Dropped on purpose
 Private tab, DNS section, Live Activity / widget extension, extended clipboard auto-detection (out of scope or risk the unsigned build).

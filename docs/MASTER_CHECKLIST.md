@@ -1,6 +1,6 @@
 # EyeLoader - Master Feature Checklist
 
-Updated: 2026-12-21. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
+Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
 
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
@@ -11,6 +11,7 @@ Updated: 2026-12-21. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
 - [DONE] Userscripts engine v2 (GM_ bridge), pop-up / ad-redirect guard, banner cleanup
 - [DONE] Cleaner start page + toggles, tab restore
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] P0 Tab Switcher fix: remove odd-count spacer that caused parity-based column shifts; explicit close transitions and local active-state animation. Test 3→2, 5→4, 10+ tabs, Grid/List, and both orientations.
 - [DONE] Link long-press menu: Open in New Tab, Download Link, Copy Link, Download Image
 - [IN CODE - NOT BUILT] Tab gestures: address bar swipe (previous tab / new tab), long-press address = Copy Link / Share / Paste & Go; long-press tab count = new tab
 - [IN CODE - NOT BUILT] Page tools: save as PDF / screenshot (visible viewport screenshot only; video/DRM regions may be black)

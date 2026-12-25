@@ -147,3 +147,30 @@ Branch: `feat/ui-ux-premium`
 
 ### Boundary
 This batch aligns the shared palette and the named surfaces above. It is not a claim that every screen has passed a full visual audit or device test. Continue auditing remaining UI surfaces for stray hard-coded colors and inconsistent spacing before marking the overall UI/UX phase complete.
+
+
+## 2026-12-25 — P0: Tab Switcher close/layout stability
+
+Branch: `fix/tab-switcher-stable-layout`
+Baseline: `feat/ui-ux-premium` / `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`
+
+### Source finding
+- The Grid inserted a leading `Color.clear` cell whenever the tab count was odd. That changed every card's column when a close changed the count parity (for example, 3 → 2 or 5 → 4).
+- A parent-wide implicit animation was attached to the complete tab-ID array, animating all grid reflow at once.
+- The tab array itself retains deterministic order; the parity-dependent spacer was the avoidable source of horizontal reshuffling.
+
+### Changes
+- [x] Removed the parity-dependent leading spacer. The two-column grid now follows the stable `browser.tabs` order; newest tabs remain in the last/bottom row without forcing every existing card to swap columns.
+- [x] Removed the broad parent animation keyed to the entire tab-ID array.
+- [x] Made close operations explicitly animate the card's removal in both Grid and List layouts.
+- [x] Animated active/selected state locally on each card/row; preserved the accent border and selected accessibility trait.
+- [x] Kept the bottom-aligned content frame, existing two-column grid, List view, tab selection, and BrowserManager close behavior unchanged.
+
+### Verification
+- [x] Source-level cause identified in `EyeLoader/Browser/TabSwitcherView.swift`.
+- [x] Targeted source and documentation changes committed on this fix branch.
+- [ ] XcodeGen + iOS Release build: pending (manual workflow_dispatch required).
+- [ ] iPhone: 3 → 2, 5 → 4, 10+ tabs; close first/middle/last; Grid/List toggle; portrait/landscape rotation; active border after closing active/non-active tabs.
+
+### Boundary
+No claim of build success or device verification until the manual IPA workflow and iPhone tests complete.
