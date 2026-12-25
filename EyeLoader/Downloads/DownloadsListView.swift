@@ -263,7 +263,7 @@ struct DownloadsListView: View {
                 confirmDelete = true
             } label: {
                 Label("Delete", systemImage: "trash")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(Theme.Typo.subheadlineStrong)
                     .foregroundColor(selected.isEmpty ? Theme.textSecondary.opacity(0.5) : Theme.danger)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
