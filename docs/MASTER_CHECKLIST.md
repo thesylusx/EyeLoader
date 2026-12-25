@@ -15,7 +15,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 - [IN CODE - NOT BUILT] Tab gestures: address bar swipe (previous tab / new tab), long-press address = Copy Link / Share / Paste & Go; long-press tab count = new tab
 - [IN CODE - NOT BUILT] Page tools: save as PDF / screenshot (visible viewport screenshot only; video/DRM regions may be black)
 - [IN CODE - NOT BUILT] Start page search suggestions (local bookmarks/history data only)
-- [PENDING] Backup / restore (JSON via Files)
+- [IN CODE - NOT BUILT] Versioned JSON backup/restore via Files: bookmarks, history, shortcuts, userscripts, per-site settings and supported preferences; import validation, preview and read-back rollback are implemented. Build/device test pending.
 - [DROPPED] Private tab, DNS section
 
 ## C. Video detection & HLS
@@ -76,3 +76,10 @@ Main documentation is being finalized before creating the next source-only integ
 ## 2026-12-26 — Customised website settings overview
 - [IN CODE - NOT BUILT] Added Settings > General > Browsing > Website settings. Lists saved per-site overrides and supports resetting one site's overrides through the existing store.
 - Build and iPhone verification remain pending; no workflow was triggered.
+
+
+## 2026-12-26 — Backup & Restore candidate
+- [IN CODE - NOT BUILT] Added Settings > Backup & Restore with JSON export/import, version and size validation, preview, executable-userscript warning, and read-back verification with rollback on mismatch.
+- Data covered: bookmarks, history, shortcuts, userscripts, GM values, customised-site settings, and supported browser preferences. Cookies, cache, downloaded files, active tasks and custom wallpaper images are excluded.
+- Restore writes validated data to the existing persistence keys; close and reopen the app to reload in-memory stores.
+- No build, Actions run or iPhone test has been performed.
