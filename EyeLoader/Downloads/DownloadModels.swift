@@ -40,6 +40,9 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     var totalBytes: Int64 = -1
     /// true = parts are fetched with Range requests; false = one plain GET
     var ranged: Bool = false
+    /// Strong ETag or Last-Modified captured by the probe; used with If-Range for multipart consistency.
+    var rangeValidator: String? = nil
+    var rangeValidatorHeader: String? = nil
     var parts: [DownloadPart] = []
     var status: DownloadStatus = .queued
     var errorMessage: String?
