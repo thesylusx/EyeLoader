@@ -53,7 +53,7 @@ struct ThemeModePicker: View {
                     .foregroundColor(selected ? Color.white : Theme.textPrimary)
                     .background(
                         RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
-                            .fill(selected ? Theme.accentGradient : Theme.surface)
+                            .fill(selected ? Theme.accent : Theme.surface)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
