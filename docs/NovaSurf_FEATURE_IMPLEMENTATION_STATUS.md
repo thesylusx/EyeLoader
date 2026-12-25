@@ -1,7 +1,7 @@
 # NovaSurf — Full Feature Implementation Status
 
 **Repository:** `thesylusx/EyeLoader`  
-**Current integration branch:** `integration/stability-current` (download reliability candidate); cumulative browser feature work remains on `feat/browser-gestures`  
+**Current integration branch:** `integration/download-stability` (download reliability candidate); cumulative browser feature work remains on `feat/browser-gestures`  
 **Baseline commit:** `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`  
 **Status date:** 2026-12-25
 
@@ -25,7 +25,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Added speed choices from 0.5x through 4.0x (including 1.75x, 2.5x, 3x and 3.5x) using the existing AVPlayer rate controller. Existing double-tap ±10-second seek and external SRT/WebVTT subtitle support are retained. Playback quality/sync at high rates and build/device regression remain to be verified. |
 | 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
 | 14 | Audio-only mode | IN PROGRESS | Audio playback and an audio-only player presentation/artwork exist. A dedicated, clearly controllable audio-only mode for eligible video streams is not confirmed. |
-| 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Ported the download-reliability source from Draft PR #2 into `integration/stability-current` based on current main: in-place background-task suspension/resume, task identity isolation, ETag/Last-Modified + If-Range, strict Content-Range/206/416 checks, completed-part size validation, and stale artifact cleanup. Xcode build and iPhone interruption/integrity matrix remain pending. |
+| 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Ported the download-reliability source from Draft PR #2 into `integration/download-stability` based on current main: in-place background-task suspension/resume, task identity isolation, ETag/Last-Modified + If-Range, strict Content-Range/206/416 checks, completed-part size validation, and stale artifact cleanup. Xcode build and iPhone interruption/integrity matrix remain pending. |
 | 16 | Wi-Fi-only downloads and download speed limit | MISSING | No verified Wi-Fi-only policy or configurable bandwidth cap is present. |
 | 17 | Built-in file viewer and ZIP/RAR/PDF/media archive handling | IN PROGRESS | Quick Look preview and the NovaSurf media player exist; PDF viewing is available through system preview. ZIP/RAR/7z extraction and in-app archive browsing are not implemented/verified. |
 | 18 | Batch downloader and media sniffer | IN PROGRESS | Page media detection/sniffing and Downloads multi-select actions exist. A complete multi-URL batch-add/queue workflow is not confirmed. |
@@ -206,12 +206,12 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 
 ## Implementation note — item #15 (current-main integration)
 
-The download reliability source from `fix/webkit-download-resume` was ported into `integration/stability-current`, created from current main. The integration changes `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` only. Direct URLSession pause/resume, unique task identity, range/validator checks, 416 fallback, part-size validation and stale artifact cleanup are included. WKDownload and HLS remain separate paths. No Xcode build or iPhone test has been run; item #15 remains In Progress.
+The download reliability source from `fix/webkit-download-resume` was ported into `integration/download-stability`, created from current main. The integration changes `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` only. Direct URLSession pause/resume, unique task identity, range/validator checks, 416 fallback, part-size validation and stale artifact cleanup are included. WKDownload and HLS remain separate paths. No Xcode build or iPhone test has been run; item #15 remains In Progress.
 
 
 ## Continuation note — 2026-12-26
 
-- `integration/stability-current` is 3 commits ahead / 0 behind (diverged after main-only documentation updates) main and changes only the three download source files listed in PR #5. Source review is underway; no Xcode build or iPhone verification has occurred.
+- `integration/download-stability` is 3 commits ahead / 0 behind (diverged after main-only documentation updates) main and changes only the three download source files listed in PR #6. Source review is underway; no Xcode build or iPhone verification has occurred.
 - `feat/browser-gestures` is 164 ahead / 33 behind main. Its features remain source-only and must be reconciled and tested as a batch before integration.
 - PR #3 Tab Groups remains device-regression pending despite the recorded successful build/install.
 - HLS muxing is intentionally deferred. Download reliability and tab-management gates take precedence.
@@ -219,4 +219,9 @@ The download reliability source from `fix/webkit-download-resume` was ported int
 
 ## Download integration candidate — 2026-12-26
 
-The active candidate is Draft PR #5 on `integration/stability-current`, 3 ahead / 0 behind main with exactly three source files changed. It is mergeable but not built or device-tested. PR #4 and PR #2 are closed as superseded, not merged. Do not mark item #15 complete until the exact PR #5 head passes build and iPhone regression.
+The active candidate is Draft PR #6 on `integration/download-stability`, 3 ahead / 0 behind main with exactly three source files changed. It is mergeable but not built or device-tested. PR #4 and PR #2 are closed as superseded, not merged. Do not mark item #15 complete until the exact PR #6 head passes build and iPhone regression.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
