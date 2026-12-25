@@ -181,9 +181,10 @@ Complete the device-safe design and implementation for item #2: per-site camera,
 
 ## 2026-12-25 — Per-site camera and microphone permissions
 
-- Added origin-scoped camera/microphone choices (Ask / Allow / Block) to `SiteSettingsStore`.
-- Added the Site Settings controls and iOS 15+ WKWebView media-capture delegate handling.
-- Deny media-capture requests from cross-origin frames; do not allow a subframe to inherit the top-level site's permission.
-- Added `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` to the XcodeGen project configuration.
-- Location permission and per-site autoplay are still pending; this is only a partial implementation of feature #2.
+- Added origin-scoped camera, microphone and location choices (Ask / Allow / Block) to `SiteSettingsStore`.
+- Added Site Settings controls and the iOS 15+ WKWebView media-capture delegate callback.
+- Added the public geolocation delegate callback with iOS 27.0 availability gating; earlier iOS versions show the native/system prompt state instead of a nonfunctional per-site selector.
+- Deny camera/microphone/geolocation requests from cross-origin frames; a subframe cannot inherit the top-level site's permission.
+- Added `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` and `NSLocationWhenInUseUsageDescription` to the XcodeGen project configuration.
+- Per-site autoplay remains pending because the supported autoplay setting is on `WKWebViewConfiguration` and cannot be changed per navigation through `WKWebpagePreferences`; do not fake this with a JavaScript shim.
 - No Xcode/iOS build or device test has been run yet.
