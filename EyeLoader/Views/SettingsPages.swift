@@ -149,6 +149,7 @@ private enum PrivacyAction: String, Identifiable {
 struct PrivacySettingsPage: View {
     @EnvironmentObject private var history: HistoryStore
     @AppStorage(BrowserSettings.saveHistoryKey) private var saveHistory: Bool = true
+    @AppStorage(BrowserSettings.preferHTTPSKey) private var preferHTTPS: Bool = false
 
     @State private var confirm: PrivacyAction?
     @State private var info: String?
@@ -165,6 +166,15 @@ struct PrivacySettingsPage: View {
                 Text("History")
             } footer: {
                 Text("With history off, visited pages are no longer added to the History list.")
+            }
+            .novaRows()
+
+            Section {
+                Toggle("Prefer HTTPS", isOn: $preferHTTPS)
+            } header: {
+                Text("Connection security")
+            } footer: {
+                Text("Upgrades top-level HTTP page loads to HTTPS. HTTP-only sites may fail to load; turn this off for those sites. NovaSurf never silently downgrades an HTTPS failure to HTTP. This does not replace a phishing-protection service.")
             }
             .novaRows()
 
