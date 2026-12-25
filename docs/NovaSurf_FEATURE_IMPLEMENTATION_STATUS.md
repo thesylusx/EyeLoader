@@ -151,3 +151,14 @@ The first gesture-navigation addition is on `feat/browser-gestures`:
 - The refresh indicator remains visible until the WebView reports a loading cycle has started and then ended; short pages allow vertical bounce so the gesture is available there too. The control is disabled on the Start Page.
 - Existing navigation gestures remain: WKWebView's built-in back/forward swipe, plus address-bar horizontal swipe to open a new tab or select the previous tab.
 - No Xcode/iOS build or iPhone device test has been run. Item #7 remains In Progress pending regression checks and any remaining gesture requirements.
+
+
+## Implementation note — item #8 (Reader Mode first slice)
+
+The first Reader Mode implementation is on `feat/browser-gestures`:
+- Added a Reader action to the page menu for HTTP(S) pages.
+- Extracts text from the page's `article`, main landmark, `main`, or body using a read-only JavaScript evaluation; it removes common navigation, form, script, style, iframe, and decorative elements from a cloned DOM before extracting headings and text blocks.
+- Displays extracted text in a native, text-first Reader sheet. The original page and its navigation are not replaced.
+- Extraction is capped at 250 text blocks and is discarded if the tab navigates before the result returns.
+- This is a heuristic first slice, not a full Mozilla Readability-equivalent parser; some complex or script-rendered pages may produce incomplete text or no result.
+- No Xcode/iOS build or iPhone device test has been run. Item #8 remains In Progress pending readability tuning and runtime verification.
