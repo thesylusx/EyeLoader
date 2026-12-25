@@ -304,15 +304,26 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Switches between mobile and desktop site and reloads the page so the change shows.
     func toggleDesktopMode() {
         desktopMode.toggle()
-        applyUserAgent()
+        applyUserAgent(forHost: url?.host)
         // A site with its own desktop setting follows the button (otherwise the button would do nothing there).
         if let host = url?.host { SiteSettingsStore.shared.noteDesktopToggle(host: host, desktop: desktopMode) }
         if !isHome && url != nil { reload() }
     }
 
-    /// Desktop mode overrides the mobile preset; switching it off restores the tab's selected preset.
-    private func applyUserAgent() {
-        webView.customUserAgent = userAgentPreset.userAgent(desktopMode: desktopMode)
+    /// Desktop Mode takes priority; otherwise a site-specific custom string wins over the global preset.
+    func applyUserAgent(forHost host: String? = nil) {
+        if desktopMode {
+            webView.customUserAgent = UserAgentPreset.desktopSafari.userAgent
+            return
+        }
+        if let host = host ?? url?.host,
+           let custom = SiteSettingsStore.shared.settings(for: host)?.userAgent?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+           !custom.isEmpty {
+            webView.customUserAgent = custom
+            return
+        }
+        webView.customUserAgent = userAgentPreset.userAgent
     }
 
     /// Force-dark filter: applied right now and to every following page load of this tab.
