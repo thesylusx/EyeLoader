@@ -1,5 +1,12 @@
 import SwiftUI
 
+struct ReaderArticle: Identifiable {
+    let id = UUID()
+    let title: String
+    let paragraphs: [String]
+    let sourceURL: URL?
+}
+
 /// A clean, text-first reading surface. It does not replace or navigate the original webpage.
 struct ReaderModeView: View {
     let article: ReaderArticle
