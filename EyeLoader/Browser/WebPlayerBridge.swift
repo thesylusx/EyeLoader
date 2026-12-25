@@ -267,18 +267,44 @@ extension BrowserTab {
         requestContext { [weak self] ctx in
             guard let self = self else { return }
             let headers = ctx.headers(for: target, referer: frameURL)
-            // Pauses the page video and leaves any native fullscreen; its exact position becomes the start time.
-            self.takePageVideo(in: frame) { pageTime in
-                let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
-                                                startAt: pageTime ?? start,
-                                                pageSrc: src, pageDuration: duration)
-                if by == "native", #available(iOS 16.0, *) {
-                    // The native control button already started WebKit's own fullscreen: close it for good.
-                    self.webView.closeAllMediaPresentations(completionHandler: {})
+            // Prepare the native item first while the webpage continues playing. Do not activate the audio
+            // session or pause the page until AVPlayerItem is ready.
+            let model = self.preparePlayerModel(url: target, headers: headers)
+            model.prepareForHandoff { [weak self, weak model] ready in
+                guard let self, let model, self.isOpeningPlayer else { return }
+                guard ready else {
+                    self.releasePlayerModel()
+                    if by == "bar" {
+                        DownloadManager.shared.showToast("This video could not be prepared in the player")
+                    } else if by == "fs" {
+                        self.runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
+                    }
+                    return
                 }
-                let delay: TimeInterval = by == "native" ? 0.45 : 0
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    self.presentPlayer(request, from: frame)
+
+                // Only now pause the page and capture its final position. This prevents double audio and avoids
+                // freezing the webpage while the native stream is still loading.
+                self.takePageVideo(in: frame) { pageTime in
+                    guard self.isOpeningPlayer, let pageTime else {
+                        self.releasePlayerModel()
+                        if by == "bar" {
+                            DownloadManager.shared.showToast("The webpage video could not be handed off safely")
+                        } else if by == "fs" {
+                            self.runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
+                        }
+                        return
+                    }
+
+                    let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
+                                                    startAt: pageTime, pageSrc: src, pageDuration: duration)
+                    if by == "native", #available(iOS 16.0, *) {
+                        self.webView.closeAllMediaPresentations(completionHandler: {})
+                    }
+                    let delay: TimeInterval = by == "native" ? 0.45 : 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard self.isOpeningPlayer else { return }
+                        self.presentPlayer(request, from: frame)
+                    }
                 }
             }
         }
@@ -288,7 +314,10 @@ extension BrowserTab {
 // MARK: - Which address to play
 
 extension MediaDetector {
-    private static let notNative: Set<String> = ["webm", "mkv", "ogv", "flv", "avi", "wmv"]
+    private static let notNative: Set<String> = [
+        "webm", "mkv", "ogv", "flv", "avi", "wmv", "mpg", "mpeg", "3gp", "3g2",
+        "ogg", "oga", "opus", "wma", "mka", "amr"
+    ]
 
     private static func canPlayNatively(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
