@@ -31,7 +31,7 @@ struct BrowserBottomBar: View {
             tabsButton
             barButton("ellipsis", label: "Menu", enabled: true, action: onMenu)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, Theme.Space.s)
         .background(
             Capsule()
                 .fill(Theme.surface)
@@ -59,7 +59,7 @@ struct BrowserBottomBar: View {
 
     private var tabsButton: some View {
         Text("\(browser.tabs.count)")
-            .font(.system(size: 12, weight: .bold))
+            .font(Theme.Typo.captionStrong)
             .foregroundColor(Theme.textPrimary)
             .frame(width: 24, height: 24)
             .overlay(
