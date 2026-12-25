@@ -572,7 +572,7 @@ struct MediaPlayerView: View {
     @State private var showSubtitleImporter = false
     @State private var subtitleError: String?
 
-    private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+    private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0]
 
     /// What the current finger drag does. Decided once per drag from where it started, so a drag never changes role.
     private enum SwipeMode { case undecided, adjust, dismiss, ignored }
