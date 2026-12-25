@@ -72,6 +72,27 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// A custom-player request is being prepared: a second open request is ignored meanwhile.
     var isOpeningPlayer = false
 
+    /// One native AVPlayer session per tab. It survives fullscreen dismissal for same-stream reopen.
+    private var keptPlayer: MediaPlayerModel?
+
+    func preparePlayerModel(url: URL, headers: [String: String]) -> MediaPlayerModel {
+        if let keptPlayer, keptPlayer.matches(url: url, headers: headers) { return keptPlayer }
+        keptPlayer?.stop()
+        let model = MediaPlayerModel(url: url, headers: headers, startAt: 0, restoresSavedPosition: false)
+        keptPlayer = model
+        return model
+    }
+
+    func playerModel(for request: StreamPlayRequest) -> MediaPlayerModel {
+        preparePlayerModel(url: request.url, headers: request.headers)
+    }
+
+    func releasePlayerModel() {
+        isOpeningPlayer = false
+        keptPlayer?.stop()
+        keptPlayer = nil
+    }
+
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
     var parentID: UUID?
@@ -164,6 +185,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     deinit {
+        keptPlayer?.stop()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: UrlLogStore.handlerName)
     }
 
