@@ -31,7 +31,7 @@ EyeLoader/
    |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; binds isEditing; shows the suggestion list above the field while typing
    |  |- AddressSuggestions.swift   AddressSuggestionEngine (matches typed words against bookmarks + history: bookmarks first, prefix matches first, de-duplicated, max 6) + AddressSuggestionList row view (tap opens, arrow copies the address into the field)
    |  |- BrowserBottomBar.swift     Floating pill: back / forward / home / downloads (ring + badge) / tabs / menu, with the DownloadLiveStrip above it while downloads run
-   |  |- BrowserMenuSheet.swift     Aloha-style menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data) + "Script commands" list (GM_registerMenuCommand entries of the current page)
+   |  |- BrowserMenuSheet.swift     Theme-token menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data) + "Script commands" list (GM_registerMenuCommand entries of the current page)
    |  |- BrowserContentView.swift   Web view + start page + error page + progress bar (+ fades) + left-edge swipe strip for popup tabs
    |  |- WebViewContainer.swift     UIViewRepresentable host for WKWebView
    |  |- StartPageView.swift        Start page: hero, big search, quick links (Downloads/History/Bookmarks), favicon shortcut grid, Add tile
