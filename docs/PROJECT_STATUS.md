@@ -70,3 +70,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Standardized Userscripts list rows, empty-state typography, and editor field/surface spacing on the same shared tokens; kept the code editor monospaced.
 - No settings keys, userscript parsing, import, save, enable/disable, or runtime behavior was intentionally changed.
 - This is a targeted consistency pass, not completion of the full screen-by-screen UI audit. Build and Light/Dark device review remain pending.
+
+
+## 2026-12-25 — Downloads UI consistency checkpoint
+- Standardized Downloads screen text styles, common spacing and card/tile radii on shared NovaSurf Theme tokens.
+- Deliberately sized SF Symbol glyphs and all download state/action behavior were preserved.
+- Presentation-only source change; Xcode build and iPhone visual review remain pending.
