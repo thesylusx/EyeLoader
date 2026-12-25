@@ -20,7 +20,7 @@
 
 ### 2. Native Media Player / fullscreen — source implementation complete; verification gate remains
 - The candidate uses native AVPlayer only for NovaSurf's custom player. It does not import the stale branch's CSS fullscreen implementation or Aloha player.
-- Implemented: per-tab AVPlayer ownership/reuse; release on tab switch/navigation; conditional prewarm while the page continues playing; safe position/audio handoff; readiness/retry handling; background audio and Now Playing; native PiP; SRT/WebVTT file import, overlay and delay; 0.5x–4x speed; double-tap ±10 s; press-and-hold 2x; scrubber; orientation/portrait-first entry; swipe-down dismissal; brightness/volume gestures; buffering/failure UI.
+- Implemented: per-tab AVPlayer ownership/reuse; release on tab switch/navigation; conditional prewarm while the page continues playing; safe position/audio handoff; readiness/retry handling; background audio and Now Playing; native PiP; SRT/WebVTT file import, overlay and delay; 0.5x–4x speed; double-tap ±10 s; press-and-hold 2x; horizontal swipe-to-seek with live preview; scrubber; orientation/portrait-first entry; swipe-down dismissal; brightness/volume gestures; buffering/failure UI.
 - Unsupported containers are no longer advertised as native AVPlayer formats; they remain available through Quick Look.
 - **Remaining is verification only:** exact-branch XcodeGen/iOS Release build and owner iPhone regression. No build, Actions run or iPhone test has been performed for this candidate.
 - Do not merge or mark released until the exact candidate builds and the iPhone matrix passes. HLS download audio rendition/muxing is a separate task, not a Native Player blocker.
