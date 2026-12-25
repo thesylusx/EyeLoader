@@ -58,9 +58,12 @@ struct RootView: View {
         .onChange(of: browser.activeTabID) { _ in
             // The custom player belongs to its tab: leaving the tab must not leave a pending request that
             // re-opens a detached player later, and the page video there is released (stays paused).
-            if let old = lastActiveTab, old !== browser.activeTab, old.playRequest != nil {
-                old.playRequest = nil
-                old.resumeInlineVideo(at: -1, playing: false)
+            if let old = lastActiveTab, old !== browser.activeTab {
+                if old.playRequest != nil {
+                    old.playRequest = nil
+                    old.resumeInlineVideo(at: -1, playing: false)
+                }
+                old.releasePlayerModel()
             }
             lastActiveTab = browser.activeTab
         }
@@ -241,6 +244,7 @@ private struct BrowserScreen: View {
                             title: request.title,
                             headers: request.headers,
                             startAt: request.startAt,
+                            model: tab.playerModel(for: request),
                             downloadSource: PlayerDownloadSource(detector: tab.detector,
                                                                  src: request.pageSrc,
                                                                  duration: request.pageDuration),
