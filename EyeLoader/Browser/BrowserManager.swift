@@ -6,6 +6,8 @@ import WebKit
 private struct SavedTab: Codable {
     var url: URL?
     var title: String
+    /// Optional so sessions written by older app versions still decode.
+    var isPinned: Bool?
 }
 
 private struct SavedSession: Codable {
@@ -138,8 +140,23 @@ final class BrowserManager: ObservableObject {
         if changed { tab.resumeRestoredIfNeeded() }
     }
 
-    func closeTab(_ tab: BrowserTab) {
+    /// Pin/unpin a tab. Pinned tabs are kept before regular tabs without changing their relative order.
+    func togglePin(_ tab: BrowserTab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
+        tab.isPinned.toggle()
+        tabs.remove(at: index)
+        if tab.isPinned {
+            let insertionIndex = tabs.firstIndex(where: { !$0.isPinned }) ?? tabs.endIndex
+            tabs.insert(tab, at: insertionIndex)
+        } else {
+            tabs.append(tab)
+        }
+        saveSession()
+    }
+
+    func closeTab(_ tab: BrowserTab) {
+        guard !tab.isPinned,
+              let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let wasActive = tab.id == activeTabID
         let parentID = tab.parentID
         tab.playRequest = nil
@@ -162,15 +179,23 @@ final class BrowserManager: ObservableObject {
         }
     }
 
+    /// Close regular tabs only. Pinned tabs are intentionally preserved by Close All.
     func closeAll() {
-        tabs.forEach {
-            $0.playRequest = nil
-            $0.releasePlayerModel()
-            $0.webView.stopLoading()
-            UserScriptBridge.shared.detach($0.webView)
+        let pinned = tabs.filter { $0.isPinned }
+        let removable = tabs.filter { !$0.isPinned }
+        for tab in removable {
+            tab.playRequest = nil
+            tab.releasePlayerModel()
+            tab.webView.stopLoading()
+            UserScriptBridge.shared.detach(tab.webView)
         }
-        tabs.removeAll()
-        newTab()
+        tabs = pinned
+        if pinned.isEmpty {
+            newTab()
+        } else if !pinned.contains(where: { $0.id == activeTabID }) {
+            activeTabID = pinned.first?.id
+            activeTab?.resumeRestoredIfNeeded()
+        }
     }
 
     // MARK: Tab persistence
@@ -185,6 +210,7 @@ final class BrowserManager: ObservableObject {
             let tab = makeTab(parent: nil)
             if let url = item.url {
                 tab.restore(url: url, title: item.title, startOnHome: index == active)
+                tab.isPinned = item.isPinned ?? false
             }
             if index == active { activeTabID = tab.id }
         }
@@ -195,7 +221,7 @@ final class BrowserManager: ObservableObject {
         let items = tabs.map { tab -> SavedTab in
             let scheme = tab.url?.scheme?.lowercased() ?? ""
             let url = ["http", "https"].contains(scheme) ? tab.url : nil
-            return SavedTab(url: url, title: tab.title)
+            return SavedTab(url: url, title: tab.title, isPinned: tab.isPinned)
         }
         let index = tabs.firstIndex(where: { $0.id == activeTabID }) ?? 0
         Persistence.save(SavedSession(tabs: items, activeIndex: index), key: Self.sessionKey)
@@ -209,6 +235,7 @@ final class BrowserManager: ObservableObject {
                 Publishers.MergeMany(tabs.map { tab in
                     tab.$url.map { _ in () }
                         .merge(with: tab.$title.map { _ in () })
+                        .merge(with: tab.$isPinned.map { _ in () })
                         .eraseToAnyPublisher()
                 })
                 .eraseToAnyPublisher()
