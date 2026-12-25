@@ -25,7 +25,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Added speed choices from 0.5x through 4.0x (including 1.75x, 2.5x, 3x and 3.5x) using the existing AVPlayer rate controller. Existing double-tap ±10-second seek and external SRT/WebVTT subtitle support are retained. Playback quality/sync at high rates and build/device regression remain to be verified. |
 | 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
 | 14 | Audio-only mode | IN PROGRESS | Audio playback and an audio-only player presentation/artwork exist. A dedicated, clearly controllable audio-only mode for eligible video streams is not confirmed. |
-| 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Background URLSession multipart/range engine and pause/resume source exist. Download-resume work is on a separate branch/PR and requires the combined iPhone test gate, including Airplane Mode and file integrity. |
+| 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Ported the download-reliability source from Draft PR #2 into `integration/stability-next` based on current main: in-place background-task suspension/resume, task identity isolation, ETag/Last-Modified + If-Range, strict Content-Range/206/416 checks, completed-part size validation, and stale artifact cleanup. Xcode build and iPhone interruption/integrity matrix remain pending. |
 | 16 | Wi-Fi-only downloads and download speed limit | MISSING | No verified Wi-Fi-only policy or configurable bandwidth cap is present. |
 | 17 | Built-in file viewer and ZIP/RAR/PDF/media archive handling | IN PROGRESS | Quick Look preview and the NovaSurf media player exist; PDF viewing is available through system preview. ZIP/RAR/7z extraction and in-app archive browsing are not implemented/verified. |
 | 18 | Batch downloader and media sniffer | IN PROGRESS | Page media detection/sniffing and Downloads multi-select actions exist. A complete multi-URL batch-add/queue workflow is not confirmed. |
@@ -202,3 +202,12 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 - Added 1.75x, 2.5x, 3.0x and 3.5x choices while retaining the existing 0.5x, 0.75x, 1.0x, 1.25x, 1.5x and 2.0x choices.
 - Reused the existing AVPlayer rate controller; no alternate playback engine or subtitle path was introduced.
 - No Xcode/iOS build or iPhone runtime test has been run. Audio pitch, buffering and sync at higher rates need device verification.
+
+
+## Implementation note — item #15 (download reliability integration)
+
+- Created `integration/stability-next` from the current main head and ported the three source files from `fix/webkit-download-resume`: `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
+- Direct URLSession downloads now suspend existing background tasks for Pause rather than depending on a cancel-produced resume token; Resume reattaches to retained tasks and recreates only missing parts.
+- Added unique task identities to isolate late callbacks, strong ETag/Last-Modified capture with If-Range, strict Content-Range and validator checks for 206 responses, safe 416 fallback, rejection of late 206 bodies for full-file requests, completed-part byte-count validation, and stale artifact cleanup.
+- WebKit page-click downloads remain a separate WKDownload path; HLS remains separate and foreground-oriented.
+- Source integration only. No XcodeGen/iOS Release build or iPhone test has been run. The Airplane Mode/Pause/Resume/relaunch/file-integrity test matrix is still required.
