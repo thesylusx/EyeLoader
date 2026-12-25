@@ -12,8 +12,12 @@ struct SiteSettings: Codable, Equatable {
     var javaScript: Bool?
     /// true / false = pop-up guard always on / off here; nil = follow Settings > Ad Blocking.
     var popupGuard: Bool?
+    /// Optional site-specific User-Agent. Empty / nil follows the global preset.
+    var userAgent: String?
 
-    var isEmpty: Bool { desktop == nil && zoom == nil && javaScript == nil && popupGuard == nil }
+    var isEmpty: Bool {
+        desktop == nil && zoom == nil && javaScript == nil && popupGuard == nil && userAgent == nil
+    }
 }
 
 /// Per-site media permission choice. Ask delegates to WebKit's native permission prompt.
@@ -124,6 +128,7 @@ extension BrowserTab {
             if let wanted = site?.desktop { desktop = wanted }
             preferences.allowsContentJavaScript = site?.javaScript ?? true
             siteOverridePopup = site?.popupGuard
+            applyUserAgent(forHost: host)
             refreshScriptsIfNeeded()
         }
         preferences.preferredContentMode = desktop ? .desktop : .mobile
