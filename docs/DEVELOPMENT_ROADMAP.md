@@ -96,4 +96,4 @@ fix/webkit-download-resume — WKDownload resume data, bounded originating-WebVi
 
 ## Current batch
 
-Documentation consolidation on main is complete. Next code batch: reconcile the critical download-resume branch with current main, inspect its diff and prepare the combined build/device test gate. Do not merge or trigger Actions until the exact branch is reconciled and the owner authorizes the build.
+Documentation consolidation on main is complete. The critical download-resume source has now been ported into `integration/stability-next`, created from current main. Next: finish source-level review of the download lifecycle, then prepare one combined XcodeGen/iOS Release build and owner device test gate. Do not trigger Actions until the owner authorizes the build.
