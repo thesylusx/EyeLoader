@@ -114,3 +114,10 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Aligned Library search-field, list-row and common horizontal spacing on shared Theme tokens.
 - Bookmark/history/download data, search matching, context menus, delete actions and navigation are unchanged.
 - Build and Light/Dark, Dynamic Type, keyboard and list-interaction checks remain pending.
+
+
+## Branch integration warning — 2026-12-25
+- `fix/tab-switcher-stable-layout` and `fix/webkit-download-resume` are diverged branches, not a simple fast-forward pair.
+- The download-resume branch changes `DownloadManager.swift` substantially, including background URLSession task suspension and range-validator handling; it also adds fields to `DownloadModels.swift` and stale WebKit temp cleanup.
+- Do not merge the download branch wholesale into the UI branch without reviewing API and behavior compatibility. Port the download-engine changes deliberately, then create the combined build only when the owner starts the test cycle.
+- Seven UI/Settings source batches are currently accumulated on `fix/tab-switcher-stable-layout`; no new IPA/build or device verification is claimed.
