@@ -292,3 +292,20 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 Presentation-only source change. No build or device verification is claimed.
+
+
+## 2026-12-25 — Settings Hub spacing consistency
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Changes
+- [x] Standardized spacing in the Settings brand card and SettingsHubRow on shared Theme spacing tokens.
+- [x] Preserved the section order, labels, NavigationLink destinations, icon sizes and brand colors.
+
+### Verification
+- [x] Source diff reviewed; only `SettingsView.swift` changed in this batch.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Light/Dark, Dynamic Type, scrolling and Settings navigation checks: pending.
+
+### Boundary
+Layout-only source change. No build or device verification is claimed.
