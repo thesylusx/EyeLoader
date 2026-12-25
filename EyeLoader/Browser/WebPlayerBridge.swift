@@ -153,9 +153,7 @@ private let playerHookScript = #"""
 enum WebPlayerHook {
     static let handlerName = "eyePlayer"
     /// Hidden switch (no Settings row yet): defaults to on.
-    static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: "eyeloader.playInApp") as? Bool ?? true
-    }
+    static var isEnabled: Bool { BrowserSettings.playInApp }
     static var script: WKUserScript {
         WKUserScript(source: playerHookScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
     }
