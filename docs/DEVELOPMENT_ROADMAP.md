@@ -1,6 +1,6 @@
 # NovaSurf — Master Development Roadmap
 
-Updated: 2026-12-20
+Updated: 2026-12-25
 Repository: thesylusx/EyeLoader · App: NovaSurf · Bundle ID: com.novasurf.app
 Baseline: main at 8360e0d58a04ca6fa6c69af60f9711e96295a3ee · Minimum iOS: 16.0
 
@@ -82,3 +82,18 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 
 ## Current batch
 fix/webkit-download-resume — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration, and synchronized project records. Swift syntax parsing passed; Xcode build and iPhone test remain pending.
+
+
+## Current integration snapshot — 2026-12-25
+
+- Canonical main at audit: `3c6a01dd4bf1a116ce44346f368ca51e26aa8150`.
+- Source implementation is spread across feature branches; see `BRANCH_INTEGRATION_TRACKER.md`. Several branches are 9 commits behind current main and must be reconciled before merge.
+- `feat/browser-gestures` contains tracking cleanup, site permissions, HTTPS preference, pinned/recently-closed tabs, pull-to-refresh, Reader Mode, User-Agent and player-speed changes. Source committed; no Xcode build or device verification.
+- `fix/webkit-download-resume` remains Draft PR #2; exact latest full build and owner device test remain pending.
+- `feat/advanced-tab-management` remains Draft PR #3; Actions run #41 passed and owner installed the IPA, but grouped-tab device regression remains pending.
+- Canonical feature inventory and remaining-work list are on main in `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md` and `NovaSurf_REMAINING_WORK.md`.
+- HLS muxing is not the next implementation task. Download reliability and tab-management regression have higher priority.
+
+## Current batch
+
+Documentation consolidation on main is complete. Next code batch: reconcile the critical download-resume branch with current main, inspect its diff and prepare the combined build/device test gate. Do not merge or trigger Actions until the exact branch is reconciled and the owner authorizes the build.
