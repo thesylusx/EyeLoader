@@ -258,3 +258,20 @@ Branch examined: `feat/recently-closed-tabs`
 ### Decision
 - Did not add a fake suspension flag or claim memory savings.
 - Item #5 remains In Progress until the lifecycle refactor can be implemented and verified.
+
+
+## 2026-12-25 — Gesture navigation, pull-to-refresh slice
+
+Branch: `feat/browser-gestures` (based on `feat/recently-closed-tabs`)
+
+### Changes
+- Added a native `UIRefreshControl` to the WKWebView scroll view.
+- Connected pull-to-refresh to the existing `BrowserTab.reload()` path.
+- Kept the refresh indicator active through the reload's loading cycle and enabled vertical bounce on short pages.
+- Confirmed existing source paths already provide WKWebView back/forward swipe and address-bar horizontal swipe for new/previous tab navigation.
+- Documented why Suspended Tabs needs a separate WebView lifecycle refactor rather than a stopLoading-only placeholder.
+
+### Verification boundary
+- Source changes and documentation are committed on the feature branch.
+- No Xcode/iOS build or iPhone device test has been run.
+- Gesture item #7 remains In Progress.
