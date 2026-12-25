@@ -3,6 +3,18 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Browser Menu theme consistency (2026-12-25)
+
+### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
+- Browser Menu tile labels and badges now use shared Dynamic Type typography tokens.
+- Grid, sheet insets, library rows and script-command spacing now use shared NovaSurf spacing tokens.
+- Fixed icon glyph sizes, 44 pt New Tab control, 48 pt tile icon area, menu action order and browser behavior are unchanged.
+
+### Verification status
+- Source diff reviewed; only `BrowserMenuSheet.swift` changed in this batch.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone Light/Dark, Dynamic Type, menu scrolling, touch targets and script commands: PENDING.
+
 ## Unreleased — Customised Sites overview (2026-12-25)
 
 ### Added (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
