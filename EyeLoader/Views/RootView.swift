@@ -248,6 +248,7 @@ private struct BrowserScreen: View {
                             headers: request.headers,
                             startAt: request.startAt,
                             model: tab.playerModel(for: request),
+                            autoplay: request.pageWasPlaying,
                             downloadSource: PlayerDownloadSource(detector: tab.detector,
                                                                  src: request.pageSrc,
                                                                  duration: request.pageDuration),
