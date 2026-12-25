@@ -47,17 +47,17 @@ struct AddressBar: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
                             .stroke(Theme.surfaceStroke, lineWidth: 1))
                 .novaShadow(.card)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .padding(.horizontal, Theme.Space.m)
+                .padding(.bottom, Theme.Space.s)
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.Space.m) {
                 field
 
                 if focused {
                     Button("Cancel") { focused = false }
-                        .font(.system(size: 16, weight: .medium))
+                        .font(Theme.Typo.subheadlineStrong)
                         .foregroundColor(Theme.accent)
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 } else {
@@ -68,7 +68,7 @@ struct AddressBar: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Theme.Space.m)
             .padding(.top, 6)
             .padding(.bottom, isEditing ? 8 : 2)
             .animation(Motion.standard, value: focused)
@@ -112,7 +112,7 @@ struct AddressBar: View {
                 .shadow(color: Theme.accent.opacity(0.35), radius: 8, x: 0, y: 3)
                 .overlay(alignment: .topTrailing) {
                     Text("\(tab.mediaCount)")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(Theme.Typo.micro)
                         .foregroundColor(.white)
                         .padding(.horizontal, 5)
                         .frame(minWidth: 16, minHeight: 16)
@@ -126,7 +126,7 @@ struct AddressBar: View {
     }
 
     private var field: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Theme.Space.s) {
             Image(systemName: leadingIcon)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(leadingTint)
@@ -138,7 +138,7 @@ struct AddressBar: View {
                 .autocorrectionDisabled(true)
                 .submitLabel(.go)
                 .onSubmit { submit() }
-                .font(.system(size: 16))
+                .font(Theme.Typo.body)
                 .foregroundColor(Theme.textPrimary)
                 .tint(Theme.accent)
                 // Not typing: a plain layer on top takes tap (start typing) and long-press (menu) itself.
