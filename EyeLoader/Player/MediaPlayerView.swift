@@ -506,8 +506,19 @@ final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     private(set) var pictureInPictureController: AVPictureInPictureController?
     private var pictureInPicturePossibleObservation: NSKeyValueObservation?
+    private var firstFrameObservation: NSKeyValueObservation?
     var onPictureInPictureStateChange: ((Bool, Bool, Bool) -> Void)?
+    var onFirstFrameReadyChange: ((Bool) -> Void)?
     var isPictureInPictureActive: Bool { pictureInPictureController?.isPictureInPictureActive ?? false }
+
+    func observeFirstFrameReadiness() {
+        guard firstFrameObservation == nil else { return }
+        firstFrameObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            DispatchQueue.main.async {
+                self?.onFirstFrameReadyChange?(layer.isReadyForDisplay)
+            }
+        }
+    }
 
     func configurePictureInPicture() {
         guard BrowserSettings.pictureInPicture,
@@ -591,6 +602,7 @@ final class PlayerSurfaceController: ObservableObject {
     @Published private(set) var isPiPAvailable = false
     @Published private(set) var isPiPActive = false
     @Published private(set) var isPiPPossible = false
+    @Published private(set) var isFirstFrameReady = false
     weak var view: PlayerLayerView?
 
     func attach(_ view: PlayerLayerView) {
@@ -602,6 +614,10 @@ final class PlayerSurfaceController: ObservableObject {
                 self?.isPiPPossible = possible
             }
         }
+        view.onFirstFrameReadyChange = { [weak self] ready in
+            DispatchQueue.main.async { self?.isFirstFrameReady = ready }
+        }
+        view.observeFirstFrameReadiness()
         view.configurePictureInPicture()
     }
 
@@ -728,6 +744,15 @@ struct MediaPlayerView: View {
             }
 
             tapLayer
+
+            // Keep the first fullscreen frame from appearing as an unexplained black screen.
+            if model.hasVideo, !surfaceController.isFirstFrameReady, !model.failed {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .scaleEffect(1.5)
+                    .allowsHitTesting(false)
+            }
 
             // External subtitles: above the picture, below the controls, never takes touches. Video only.
             if model.hasVideo, !model.failed {
