@@ -324,3 +324,20 @@ Branch: `feat/browser-gestures`
 - User-entered custom User-Agent and per-site overrides/persistence are not implemented.
 - Profile version strings have not been live-validated.
 - No XcodeGen/iOS build or iPhone runtime test has been run.
+
+
+## 2026-12-25 — Per-site custom User-Agent
+
+Branch: `feat/browser-gestures`
+
+### Changes
+- Extended the existing Codable SiteSettings record with an optional per-site custom User-Agent.
+- Added a custom User-Agent text editor to Menu > Site; blank inherits the General preset, and input is trimmed/capped at 512 characters.
+- Applied the per-site value during main-frame navigation policy.
+- Desktop content mode takes precedence and uses Desktop Safari; Mobile mode uses the per-site custom string or the tab's captured global preset.
+- Reset this site clears the custom value together with the rest of its settings.
+
+### Verification boundary
+- Source and documentation committed.
+- Older site-setting records remain compatible through the optional Codable field.
+- No XcodeGen/iOS build or iPhone device test has been run; User-Agent strings and live site behavior remain unverified.
