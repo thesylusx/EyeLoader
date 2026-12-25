@@ -22,7 +22,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 1. ~~Page tools~~ (in code)
 2. ~~Start page search suggestions~~ (in code)
 3. Overview list of customised sites in Settings (per-site settings).
-4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; HLS video + audio rendition/merge feasibility (separate from Native Player); optional video-to-audio-only mode; codec-library support only after a separate build-risk review. Native Player source completion is tracked on feat/native-player-completion; exact-build and iPhone acceptance remain.
+4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; HLS video + audio rendition/merge feasibility (separate from Native Player); codec-library support only after a separate build-risk review. Native Player source completion is tracked on feat/native-player-completion; exact-build and iPhone acceptance remain.
 
 ## Known limits (short)
 - Page-click downloads (WebKit) cannot pause and die when the app is killed.
