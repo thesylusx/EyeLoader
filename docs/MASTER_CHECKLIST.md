@@ -32,9 +32,11 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] WebKit page-download resume-data handling on `fix/webkit-download-resume`; same-process only, fallback may restart.
 - [PENDING] Search / filter / rename; verify actual multi-range behavior and background relaunch on device.
 
-## F. Player
-- [DONE] Custom player, background audio, rotate / fullscreen, Now Playing controls, remembered position
-- [PENDING] Swipe volume / brightness, long-press 2x, subtitles, Picture in Picture; mkv / webm via library (last, build-risk check)
+## F. Native Player
+- [DONE IN SOURCE] Native AVPlayer screen, audio-only stream presentation, Now Playing / remote commands, playback position, seek/scrubber, 0.5x–4x speed, double-tap ±10 s, brightness/volume gestures, orientation, portrait-first entry and swipe-down dismissal.
+- [IN CODE — NOT BUILT] Per-tab AVPlayer ownership/reuse, conditional prewarm, safe page/native handoff, background lifecycle, native PiP, SRT/WebVTT import/overlay/delay, press-and-hold 2x, visible Native Player setting, conservative supported-format handling.
+- [DEVICE TEST PENDING] MP4 + HLS, first fullscreen/first frame, close/reopen, seek race, double audio, PiP enter/exit, background/foreground, interruptions, orientation restore, subtitle sync/delay, 0.5x–4x sync, long-press release, tab switch and page navigation.
+- [DEFERRED — SEPARATE TASK] HLS download audio rendition/muxing and codec-library support for unsupported containers; neither is a Native Player UI dependency.
 
 ## G. Ad blocker
 - [DONE] M5 base blocker, Ad blocker v2 (downloadable lists, third-party-only rules, ad-slot hiding, fallback)
@@ -45,7 +47,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
 3. Audit actual multipart Range/206 behavior and background recovery.
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
-5. Media player extras and HLS merge feasibility audit; codec-library work last.
+5. Exact-build and owner iPhone verification for Native Player completion; HLS download merge feasibility remains a separate task.
 6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
 
 ## 2026-12-25 integration update
@@ -66,7 +68,8 @@ All project documentation is canonical on `main`; implementation may remain on f
 - [IN CODE - NOT BUILT] PR #6 download reliability candidate is 3 commits ahead / 0 behind (diverged after main-only documentation updates) main and changes exactly three download source files. Build and owner iPhone matrix are still pending.
 - [DEVICE TEST PENDING] PR #3 Tab Groups has a successful prior Actions run #41 and owner-installed IPA; actual group/session regression still needs confirmation.
 - [IN CODE - NOT BUILT] Cumulative browser batch remains on `feat/browser-gestures` (164 ahead / 33 behind main); do not merge directly.
-- [DEFERRED] Player-only additions and HLS muxing remain paused while download reliability, tab management, and consolidated browser regression are higher priority.
+- [IN CODE — NOT BUILT] Native Player completion candidate is on feat/native-player-completion; no build/Actions/merge/device test has been performed.
+- [DEFERRED] HLS download audio/video muxing and codec-library support remain separate from Native Player completion.
 
 
 ## 2026-12-26 — Final clean-branch preparation
