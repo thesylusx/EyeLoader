@@ -63,3 +63,10 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Shared brand palette now exposes semantic blue, cyan, violet and gold tokens; Settings hub and Start Page shortcut accents use these tokens.
 - This is a source/documentation checkpoint only. Xcode build and iPhone visual verification are still pending. The full UI theme audit remains open; do not mark the UI/UX phase device-complete.
 - See `docs/WORK_LOG.md` and `docs/NovaSurf_REMAINING_WORK.md`.
+
+
+## 2026-12-25 — Theme consistency batch 1 (source committed; build/device check pending)
+- Standardized the System / Light / Dark picker and quick theme sheet on shared NovaSurf typography, spacing, radius and gradient tokens.
+- Standardized Userscripts list rows, empty-state typography, and editor field/surface spacing on the same shared tokens; kept the code editor monospaced.
+- No settings keys, userscript parsing, import, save, enable/disable, or runtime behavior was intentionally changed.
+- This is a targeted consistency pass, not completion of the full screen-by-screen UI audit. Build and Light/Dark device review remain pending.
