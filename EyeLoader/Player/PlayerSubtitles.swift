@@ -1,12 +1,10 @@
 import SwiftUI
 
-// External subtitle foundation for the NovaSurf player (SRT + WebVTT files).
+// External subtitle support for the NovaSurf native player (SRT + WebVTT files).
 //
-// Self-contained and not wired into the player yet: the parser works on text / data, the controller answers
-// "which cue is active at this time" (with an adjustable delay) and the overlay draws that cue. A later change
-// connects it to `MediaPlayerView` (`controller.update(time: model.current)`). It does not touch AVPlayer, the
-// playback model or the page: it only handles subtitle files that are handed to it. Subtitles from websites are
-// not covered here.
+// MediaPlayerView imports subtitle files through the iOS Files picker, validates and parses them here, and
+// updates the overlay against the AVPlayer timeline. The controller supports enable/disable and adjustable delay.
+// It does not modify the media stream or page; website-provided subtitle tracks are not covered.
 
 // MARK: - Cue model
 
