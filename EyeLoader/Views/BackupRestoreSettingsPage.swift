@@ -123,7 +123,9 @@ private enum BackupRestoreService {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(backup)
+        let data = try encoder.encode(backup)
+        guard data.count <= 25 * 1024 * 1024 else { throw BackupError.fileTooLarge }
+        return data
     }
 
     static func decodeAndValidate(_ data: Data) throws -> (NovaSurfBackup, BackupPreview) {
@@ -212,7 +214,7 @@ private enum BackupRestoreService {
     }
 
     private static func isWebURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
+        guard let scheme = url.scheme?.lowercased(), url.host != nil else { return false }
         return scheme == "http" || scheme == "https"
     }
 }
@@ -273,13 +275,13 @@ struct BackupRestoreSettingsPage: View {
                     LabeledContent("Created", value: preview.createdAt.formatted(date: .abbreviated, time: .shortened))
                     LabeledContent("Bookmarks", value: "\(preview.bookmarkCount)")
                     LabeledContent("History entries", value: "\(preview.historyCount)")
-                    LabeledContent("Start-page shortcuts", value: "\(preview.shortcutCount)")
+                    LabeledContent("Saved start-page shortcuts", value: "\(preview.shortcutCount)")
                     LabeledContent("Userscripts", value: "\(preview.userScriptCount)")
                     LabeledContent("Customised websites", value: "\(preview.customisedSiteCount)")
                     Button("Restore This Backup", role: .destructive) { confirmRestore = true }
                 }
                 Section {
-                    Text("Userscripts contain executable code. Restore only a backup you trust. Restored data and settings become active after you close and reopen NovaSurf.")
+                    Text("Userscripts contain executable code. Restore only a backup you trust. If no saved shortcut list is present, NovaSurf uses its default shortcuts. Restored data and settings become active after you close and reopen NovaSurf.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
