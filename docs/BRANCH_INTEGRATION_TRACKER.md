@@ -12,7 +12,7 @@ Do not merge a branch solely because it contains source commits. Reconcile it wi
 
 | Branch | Current comparison / purpose | Status and decision |
 |---|---|---|
-| `integration/stability-next` | 19 commits ahead / 0 behind main; only three download source files differ | Active integration branch and PR #4 head. Source review underway; no Xcode build or owner device test. |
+| `integration/stability-next` | 24 commits ahead / 15 behind (diverged after main-only documentation updates) main; eight files differ from the merge base: three download source files and five documentation files | Active integration branch and PR #4 head. Source review underway; no Xcode build or owner device test. PR head is now diverged because main received documentation-only commits after PR creation; its documentation snapshots are stale and must not overwrite canonical main docs. |
 | `feat/browser-gestures` | 164 ahead / 33 behind main; cumulative tracking, site permissions, HTTPS, pinned/recently-closed tabs, pull-to-refresh, Reader Mode, UA controls and player speed | Source committed but not built/device-tested. Diverged; do not merge directly. Reconcile feature-by-feature after current stability gates. |
 | `feat/advanced-tab-management` | 33 ahead / 33 behind main; Tab Groups, reorder and session persistence | Draft PR #3. Actions run #41 succeeded and owner installed IPA; grouped-tab device regression remains pending. |
 | `fix/webkit-download-resume` | Historical source branch | Superseded by PR #4; PR #2 closed without merge. Keep as history. |
@@ -24,7 +24,7 @@ Do not merge a branch solely because it contains source commits. Reconcile it wi
 
 ## Open pull requests
 
-- **PR #4 — Download reliability:** Draft, `integration/stability-next` → `main`. GitHub compare currently reports 19 ahead / 0 behind and three changed source files: `DownloadManager.swift`, `DownloadModels.swift`, `WebDownloadHandler.swift`. No build or iPhone test has been run. Keep Draft.
+- **PR #4 — Download reliability:** Draft, `integration/stability-next` → `main`. GitHub compare currently reports 24 ahead / 15 behind and three changed source files plus five documentation files in the PR diff: `DownloadManager.swift`, `DownloadModels.swift`, `WebDownloadHandler.swift`. No build or iPhone test has been run. PR is currently not mergeable; synchronize/recreate the candidate so only the three reviewed source files remain. Keep Draft.
 - **PR #3 — Advanced Tab Management:** Draft, `feat/advanced-tab-management` → `main`. Build run #41 succeeded and owner installed the IPA; group create/move/delete/relaunch regression still needs owner confirmation.
 - **PR #2:** Closed as superseded, not merged. Its download source work was ported to PR #4.
 
