@@ -16,16 +16,71 @@ struct SiteSettings: Codable, Equatable {
     var isEmpty: Bool { desktop == nil && zoom == nil && javaScript == nil && popupGuard == nil }
 }
 
+/// Per-site media permission choice. Ask delegates to WebKit's native permission prompt.
+enum SitePermissionSetting: String, Codable, CaseIterable {
+    case ask
+    case allow
+    case block
+
+    var title: String {
+        switch self {
+        case .ask: return "Ask"
+        case .allow: return "Allow"
+        case .block: return "Block"
+        }
+    }
+}
+
+/// Camera and microphone choices are stored by exact web origin, not registrable domain.
+struct SiteMediaPermissions: Codable, Equatable {
+    var camera: SitePermissionSetting = .ask
+    var microphone: SitePermissionSetting = .ask
+
+    var isDefault: Bool { camera == .ask && microphone == .ask }
+}
+
 /// Saved per-site settings, keyed by the site's registrable domain (m.example.com and www.example.com share
 /// the settings of example.com). Ad blocking per site uses the "Allowed sites" list of Settings > Ad Blocking.
 final class SiteSettingsStore: ObservableObject {
     static let shared = SiteSettingsStore()
     private static let key = "eyeloader.siteSettings"
+    private static let mediaPermissionsKey = "novasurf.siteMediaPermissions"
 
     @Published private(set) var sites: [String: SiteSettings]
+    @Published private(set) var mediaPermissionsByOrigin: [String: SiteMediaPermissions]
 
     private init() {
         sites = Persistence.load([String: SiteSettings].self, key: Self.key) ?? [:]
+        mediaPermissionsByOrigin = Persistence.load([String: SiteMediaPermissions].self, key: Self.mediaPermissionsKey) ?? [:]
+    }
+
+    /// Stable origin key: scheme + host + effective port. Permissions never bleed across ports or HTTP/HTTPS.
+    static func originKey(scheme: String, host: String, port: Int) -> String {
+        "\\(scheme.lowercased())://\\(host.lowercased()):\\(port)"
+    }
+
+    static func originKey(for url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        let port = url.port ?? (scheme == "https" ? 443 : 80)
+        return originKey(scheme: scheme, host: host, port: port)
+    }
+
+    func mediaPermissions(forOrigin origin: String) -> SiteMediaPermissions {
+        mediaPermissionsByOrigin[origin] ?? SiteMediaPermissions()
+    }
+
+    func updateMediaPermissions(forOrigin origin: String, _ change: (inout SiteMediaPermissions) -> Void) {
+        var value = mediaPermissionsByOrigin[origin] ?? SiteMediaPermissions()
+        change(&value)
+        mediaPermissionsByOrigin[origin] = value.isDefault ? nil : value
+        Persistence.save(mediaPermissionsByOrigin, key: Self.mediaPermissionsKey)
+    }
+
+    func resetMediaPermissions(forOrigin origin: String) {
+        guard mediaPermissionsByOrigin[origin] != nil else { return }
+        mediaPermissionsByOrigin[origin] = nil
+        Persistence.save(mediaPermissionsByOrigin, key: Self.mediaPermissionsKey)
     }
 
     func settings(for host: String) -> SiteSettings? {
