@@ -97,3 +97,17 @@ fix/webkit-download-resume — WKDownload resume data, bounded originating-WebVi
 ## Current batch
 
 Documentation consolidation on main is complete. The critical download-resume source has now been ported into `integration/stability-next`, created from current main. Next: finish source-level review of the download lifecycle, then prepare one combined XcodeGen/iOS Release build and owner device test gate. Do not trigger Actions until the owner authorizes the build.
+
+
+## 2026-12-25 security audit checkpoint
+
+A source-level userscript bridge audit is recorded in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`. The current implementation registers `eyeloaderGM` in the page world and runs userscripts in that same world; the per-launch token is not a strong origin/authentication boundary. Native live-WebView, frame, `@match`/`@exclude`, `@noframes`, and content-world validation should be added, followed by a dedicated named `WKContentWorld` migration with an explicit `unsafeWindow` compatibility plan. No security code change was made in this audit. This is the next security batch after download and tab-management verification.
+
+
+## Live repository checkpoint — 2026-12-26
+
+- Current `main`: latest documentation commits follow baseline `534f452534003d11dd4bbe8585aca4140557e0e8`.
+- Draft PR #4 / `integration/stability-next`: 19 commits ahead / 0 behind main; only three download source files differ. Source review underway; build and iPhone matrix pending.
+- Draft PR #3 / `feat/advanced-tab-management`: prior Actions run #41 passed and owner installed the IPA; grouped-tab regression pending.
+- `feat/browser-gestures`: 164 ahead / 33 behind main; source-only cumulative browser batch, not safe for direct merge.
+- Next: finish PR #4 source review, obtain owner authorization for build/device tests, then Tab Groups regression and consolidated browser regression. Keep HLS muxing deferred.
