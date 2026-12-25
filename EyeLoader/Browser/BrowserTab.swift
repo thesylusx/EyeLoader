@@ -614,6 +614,39 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         return nil
     }
 
+    /// Geolocation follows the same exact-origin rule as camera and microphone.
+    @available(iOS 15.4, *)
+    func webView(_ webView: WKWebView,
+                 requestGeolocationPermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        guard frame.isMainFrame,
+              let pageURL = webView.url,
+              let pageOrigin = SiteSettingsStore.originKey(for: pageURL) else {
+            decisionHandler(.deny)
+            return
+        }
+
+        let requestedOrigin = SiteSettingsStore.originKey(
+            scheme: origin.protocol,
+            host: origin.host,
+            port: origin.port
+        )
+        guard requestedOrigin == pageOrigin else {
+            decisionHandler(.deny)
+            return
+        }
+
+        switch SiteSettingsStore.shared.mediaPermissions(forOrigin: requestedOrigin).location {
+        case .allow:
+            decisionHandler(.grant)
+        case .block:
+            decisionHandler(.deny)
+        case .ask:
+            decisionHandler(.prompt)
+        }
+    }
+
     /// Camera and microphone are permissioned per exact origin. Third-party iframe requests are denied
     /// so an embedded origin cannot inherit the top-level site's permission.
     @available(iOS 15.0, *)
