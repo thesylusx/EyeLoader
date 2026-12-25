@@ -47,6 +47,7 @@ struct WebViewContainer: UIViewRepresentable {
     }
 
     private func installRefreshControl(using coordinator: Coordinator) {
+        webView.scrollView.alwaysBounceVertical = true
         if webView.scrollView.refreshControl !== coordinator.refreshControl {
             webView.scrollView.refreshControl = coordinator.refreshControl
         }
