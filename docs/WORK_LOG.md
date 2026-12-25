@@ -217,3 +217,10 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 No download-engine behavior was changed. Build and device visual verification remain pending.
+
+
+## 2026-12-25 — Owner sequencing decision: defer combined build
+
+- Owner requested that additional coherent UI/theme and essential feature batches be completed before beginning the next test cycle.
+- Accumulate approximately 3–4 completed batches, then prepare the combined build and run the planned device matrix together.
+- No GitHub Actions build was triggered for the Tab Switcher or theme/UI commits in this checkpoint.
