@@ -84,3 +84,6 @@ EyeLoader/
 - Version / build number: `project.yml` defaults; CI overrides from the tag (base = top CHANGELOG version) and run number
 - Background audio flag, ATS, file sharing: `project.yml` -> `info.properties`
 - Release pipeline: `.github/workflows/build-ipa.yml`
+
+
+`docs/USERSCRIPT_BRIDGE_SECURITY_AUDIT.md` — userscript bridge trust-boundary findings, remediation sequence and security regression matrix.
