@@ -59,3 +59,6 @@ Keep these records on main and update them when their subject changes:
 - Claude is currently unavailable; do not depend on Claude tasks.
 - Keep source, build, and device verification states separate.
 - Do not trigger GitHub Actions, merge, release, or tag unless the owner explicitly authorizes it.
+
+
+Security audit note: the userscript bridge currently runs in the page world. A source-level audit and phased remediation plan are on main in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`; no partial security fix was shipped because it would not close the page-world trust boundary.
