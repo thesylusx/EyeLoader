@@ -123,6 +123,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     private var observers: [NSKeyValueObservation] = []
     private var userScripts: [WKUserScript] = []
+    /// Preset captured when this tab is created; desktop mode temporarily overrides it.
+    private let userAgentPreset = BrowserSettings.userAgentPreset
     /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
     private var appliedPopupGuard = false
     private var appliedCleanup = false
@@ -171,6 +173,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView.configuration.userContentController.add(CSSFullscreenMessageProxy(self), name: "novasurfFS")
 
         desktopMode = BrowserSettings.desktopByDefault
+        applyUserAgent()
 
         detector.onCountChange = { [weak self] count in self?.mediaCount = count }
         urlLog.onCountChange = { [weak self] count in self?.urlLogCount = count }
@@ -301,9 +304,15 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Switches between mobile and desktop site and reloads the page so the change shows.
     func toggleDesktopMode() {
         desktopMode.toggle()
+        applyUserAgent()
         // A site with its own desktop setting follows the button (otherwise the button would do nothing there).
         if let host = url?.host { SiteSettingsStore.shared.noteDesktopToggle(host: host, desktop: desktopMode) }
         if !isHome && url != nil { reload() }
+    }
+
+    /// Desktop mode overrides the mobile preset; switching it off restores the tab's selected preset.
+    private func applyUserAgent() {
+        webView.customUserAgent = userAgentPreset.userAgent(desktopMode: desktopMode)
     }
 
     /// Force-dark filter: applied right now and to every following page load of this tab.
