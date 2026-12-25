@@ -503,6 +503,7 @@ final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     private(set) var pictureInPictureController: AVPictureInPictureController?
+    private var pictureInPicturePossibleObservation: NSKeyValueObservation?
     var onPictureInPictureStateChange: ((Bool, Bool, Bool) -> Void)?
     var isPictureInPictureActive: Bool { pictureInPictureController?.isPictureInPictureActive ?? false }
 
@@ -515,6 +516,14 @@ final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
             pictureInPictureController = AVPictureInPictureController(playerLayer: playerLayer)
             pictureInPictureController?.delegate = self
             pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = true
+            pictureInPicturePossibleObservation = pictureInPictureController?.observe(
+                \.isPictureInPicturePossible, options: [.initial, .new]
+            ) { [weak self] controller, _ in
+                DispatchQueue.main.async {
+                    self?.onPictureInPictureStateChange?(true, controller.isPictureInPictureActive,
+                                                         controller.isPictureInPicturePossible)
+                }
+            }
         }
         let controller = pictureInPictureController
         onPictureInPictureStateChange?(true, controller?.isPictureInPictureActive ?? false,
