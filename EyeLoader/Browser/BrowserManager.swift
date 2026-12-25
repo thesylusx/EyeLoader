@@ -2,7 +2,7 @@ import SwiftUI
 import Combine
 import WebKit
 
-/// What is saved per tab so the session survives an app termination (URLs / titles / order / active tab only).
+/// What is saved per tab so the session survives an app termination (URLs / titles / pin state / order / active tab).
 private struct SavedTab: Codable {
     var url: URL?
     var title: String
@@ -208,9 +208,9 @@ final class BrowserManager: ObservableObject {
         let active = min(max(saved.activeIndex, 0), saved.tabs.count - 1)
         for (index, item) in saved.tabs.enumerated() {
             let tab = makeTab(parent: nil)
+            tab.isPinned = item.isPinned ?? false
             if let url = item.url {
                 tab.restore(url: url, title: item.title, startOnHome: index == active)
-                tab.isPinned = item.isPinned ?? false
             }
             if index == active { activeTabID = tab.id }
         }
