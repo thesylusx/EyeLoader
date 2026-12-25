@@ -13,7 +13,7 @@ GitHub compare shows the shared merge base is `9d07e3a7d0d96c7b80a79e516b0a32591
 | Branch | Purpose | Status / decision |
 |---|---|---|
 | `feat/browser-gestures` | Tracking cleanup, site permissions, HTTPS preference, pinned/recently-closed tabs, pull-to-refresh, Reader Mode, User-Agent, player speed 4x | Source committed; no Xcode build/device test. 164 ahead / 9 behind main; reconcile before PR. |
-| `integration/stability-next` | Current-main integration for download reliability and next stability batch | Created from current main; three download source files ported and reviewed. No build/device test yet. Use this as the single active integration branch. |\n| `fix/webkit-download-resume` | Original WKDownload and URLSession download reliability | Source ported into `integration/stability-next`; Draft PR #2 is now a historical source branch and should not be merged separately. |
+| `integration/stability-next` | Current-main integration for download reliability and next stability batch | Created from current main; three download source files ported and reviewed. No build/device test yet. Use this as the single active integration branch. |\n| `fix/webkit-download-resume` | Original WKDownload and URLSession download reliability | Source ported into `integration/stability-next`; PR #2 closed as superseded, not merged. Keep as history only. |
 | `feat/advanced-tab-management` | Tab Groups, reorder, session persistence | Draft PR #3; Actions run #41 passed and owner installed IPA; grouped-tab device regression pending. Do not merge yet. |
 | `claude/user-agent-switcher` | Initial global UA presets | Superseded by cumulative feature branch; do not merge separately. |
 | `claude/desktop-mode-user-agent` | Desktop Mode/UA precedence | Relevant code ported into cumulative feature branch; do not merge separately. |
@@ -24,7 +24,7 @@ GitHub compare shows the shared merge base is `9d07e3a7d0d96c7b80a79e516b0a32591
 
 ## Open PRs
 
-- PR #2 is Draft/open. The PR description says full-project parse, XcodeGen/iOS Release build and device testing of the latest exact source are pending.
+- PR #2 is closed as superseded (not merged). Its three download source files were ported to the current-main integration branch.
 - PR #3 is Draft/open. The PR description records successful Actions run #41 and owner installation, but grouped-tab device regression remains pending.
 
 ## Canonical documentation policy
