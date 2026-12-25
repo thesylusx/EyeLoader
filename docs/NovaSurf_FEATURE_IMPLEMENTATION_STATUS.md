@@ -1,7 +1,7 @@
 # NovaSurf — Full Feature Implementation Status
 
 **Repository:** `thesylusx/EyeLoader`  
-**Assessment branch:** `feat/privacy-tracking-protection` (based on `feat/ui-ux-premium`)  
+**Current implementation branch:** `feat/https-upgrade` (based on `feat/site-permissions`; includes the privacy work described below)  
 **Baseline commit:** `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`  
 **Status date:** 2026-12-25
 
@@ -12,8 +12,8 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | # | Feature | Status | Evidence / gap |
 |---:|---|---|---|
 | 1 | Tracking protection: remove `utm_*`, `fbclid`, and known campaign parameters | IN PROGRESS | EasyPrivacy tracker filtering already exists. New `TrackingProtection.clean(_:)` source removes known campaign parameters in the main-frame HTTP(S) GET navigation policy, including typed, new-tab and restored navigations. URL cleanup has isolated test coverage; iOS build/device test remains. This is not anti-fingerprinting. |
-| 2 | Per-site camera, microphone, location, JavaScript and autoplay permissions | IN PROGRESS | Per-site JavaScript, pop-up guard and ad-block controls exist. Camera/microphone/location and per-site autoplay controls are not yet present. |
-| 3 | HTTPS-Only mode and phishing guard | MISSING | No verified HTTPS-upgrade-only setting or maintained phishing reputation source is present. |
+| 2 | Per-site camera, microphone, location, JavaScript and autoplay permissions | IN PROGRESS | Exact-origin camera/microphone Ask-Allow-Block storage and Site Settings controls are implemented; media-capture delegate is iOS 15+. Geolocation delegate/control is gated to iOS 27+. Cross-origin frames are denied. Per-site autoplay remains unresolved because WebKit exposes the setting at WKWebViewConfiguration scope, not per navigation. Build/device verification remains. |
+| 3 | HTTPS-Only mode and phishing guard | IN PROGRESS | Added opt-in Prefer HTTPS setting: main-frame HTTP(S) GET navigation policy upgrades HTTP to HTTPS, removes explicit port 80, and then applies tracking cleanup. POST and WebKit-recognized downloads are excluded; no automatic downgrade is performed. A maintained phishing-reputation source, warning UI, and build/device verification are still missing. |
 | 4 | Tab Groups / Workspaces | IN PROGRESS | PR #3 contains group create/rename/reorder/collapse/move/delete and persistence source. Run #41 built an IPA; real-device group/session regression remains pending. |
 | 5 | Pinned tabs and suspended tabs | MISSING | No verified pin state or memory-saving WKWebView suspension lifecycle. Group collapse is not tab suspension. |
 | 6 | Reopen closed tab / undo close / closed-tab history | IN PROGRESS | PR #3 adds persistent Recently Closed snapshots (up to 20). Build succeeded in Run #41; device restore/order/group behavior remains pending. |
@@ -92,3 +92,16 @@ The permission work is on `feat/site-permissions`:
 - Added camera, microphone and location usage-description strings to `project.yml`.
 - Existing per-site JavaScript and pop-up controls remain in the existing store. Per-site autoplay is still pending: WebKit exposes the autoplay requirement on `WKWebViewConfiguration`, not a per-navigation `WKWebpagePreferences` setting, so no unreliable JavaScript workaround was added.
 - Full iOS build and device verification have not been run. Item #2 remains In Progress until permission flows and per-site autoplay behavior are resolved and runtime behavior is verified.
+
+
+## Implementation note — item #3 (HTTPS preference slice)
+
+The first HTTPS-upgrade slice is on `feat/https-upgrade`:
+- Added `novasurf.preferHTTPS` as an opt-in setting under Settings > Privacy & Data > Connection security.
+- Main-frame HTTP(S) GET navigations are upgraded from HTTP to HTTPS when enabled. An explicit port 80 is removed; custom ports are preserved.
+- Tracking-parameter cleanup runs on the upgraded URL in the same navigation interception.
+- POST requests and WebKit-recognized downloads are not rewritten.
+- No automatic HTTP fallback is attempted after an HTTPS failure. Users can disable Prefer HTTPS for HTTP-only sites.
+- This is not a complete HTTPS-Only security boundary: subresource requests and HTTP redirects that WebKit does not expose as main-frame navigation actions are not comprehensively enforced.
+- Phishing protection is not implemented. No maintained threat-intelligence feed, reputation check, or phishing warning UI has been added.
+- No Xcode/iOS build or iPhone device test has been run. Item #3 remains In Progress.
