@@ -929,7 +929,7 @@ struct MediaPlayerView: View {
                     scheduleHide()
                 }
             }, perform: {})
-            .gesture(
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { value in handleDrag(value, kind: kind, size: size) }
                     .onEnded { value in endDrag(value, size: size) }
