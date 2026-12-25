@@ -61,9 +61,14 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
     override init() {
         super.init()
+        let fm = FileManager.default
         // A restored process has no original WKWebView, so old WebKit resume data is not actionable.
-        try? FileManager.default.removeItem(at: Self.resumeDirectory)
-        try? FileManager.default.createDirectory(at: Self.resumeDirectory, withIntermediateDirectories: true)
+        try? fm.removeItem(at: Self.resumeDirectory)
+        try? fm.createDirectory(at: Self.resumeDirectory, withIntermediateDirectories: true)
+        // Any in-progress WebKit destination belongs to a dead process-local WKDownload.
+        // Remove the dedicated temp root so interrupted page downloads cannot leave orphan files.
+        let staleWebDownloads = fm.temporaryDirectory.appendingPathComponent("EyeLoaderWeb", isDirectory: true)
+        try? fm.removeItem(at: staleWebDownloads)
     }
 
     func canResume(_ id: UUID) -> Bool {
