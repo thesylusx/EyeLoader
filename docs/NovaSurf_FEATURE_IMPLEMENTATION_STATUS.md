@@ -88,6 +88,7 @@ The permission work is on `feat/site-permissions`:
 - Added exact-origin (scheme + host + effective port) camera and microphone permission storage to `SiteSettingsStore`.
 - Added Ask / Allow / Block controls to the existing Site Settings sheet.
 - Added the iOS 15+ `WKUIDelegate` media-capture permission callback. Only top-level requests from the same exact origin are eligible; cross-origin iframe requests are denied.
-- Added camera and microphone usage-description strings to `project.yml`.
-- Existing per-site JavaScript and pop-up controls remain in the existing store. Location permission and per-site autoplay are not implemented in this slice.
-- Full iOS build and device verification have not been run. Do not mark item #2 Done until location/autoplay handling and runtime permission behavior are completed.
+- Added the public geolocation permission callback behind `@available(iOS 27.0, *)`; the Site Settings location selector is shown only on iOS 27+. Earlier iOS versions retain WebKit's own permission prompt.
+- Added camera, microphone and location usage-description strings to `project.yml`.
+- Existing per-site JavaScript and pop-up controls remain in the existing store. Per-site autoplay is still pending: WebKit exposes the autoplay requirement on `WKWebViewConfiguration`, not a per-navigation `WKWebpagePreferences` setting, so no unreliable JavaScript workaround was added.
+- Full iOS build and device verification have not been run. Item #2 remains In Progress until permission flows and per-site autoplay behavior are resolved and runtime behavior is verified.
