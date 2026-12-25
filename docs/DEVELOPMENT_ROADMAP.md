@@ -1,6 +1,6 @@
 # NovaSurf — Master Development Roadmap
 
-Updated: 2026-12-21
+Updated: 2026-12-25
 Repository: thesylusx/EyeLoader · App: NovaSurf · Bundle ID: com.novasurf.app
 Baseline: main at 8360e0d58a04ca6fa6c69af60f9711e96295a3ee · Minimum iOS: 16.0
 
@@ -46,6 +46,7 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - [ ] Evaluate long-press 2x and PiP independently. MKV/WebM remains a separate last-priority build-risk investigation.
 
 ## Phase 3 — Browser UI/UX and settings
+- [IN CODE / BUILD PENDING] Theme consistency batch 1: Theme picker/quick sheet and Userscripts list/editor now use shared NovaSurf typography, spacing, radius and surface tokens. Verify Light/Dark and Dynamic Type in the next combined build.
 - Finish customised-sites overview in Settings.
 - Refine address bar, bottom bar, tab switcher, menu, downloads list, and start page against existing purple native design references.
 - Improve Dynamic Type, VoiceOver, contrast, 44 pt controls, and keyboard behavior.
