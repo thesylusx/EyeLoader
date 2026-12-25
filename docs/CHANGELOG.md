@@ -178,3 +178,14 @@ M2 Browser Core code, see v0.2.1.
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Native Player completion candidate (not released)
+
+- Added retained per-tab AVPlayer ownership and same-stream reuse; the model is released when the tab changes or navigates to a new page.
+- Added conditional AVPlayerItem prewarming while webpage playback continues, then a safe final-position handoff with no simultaneous page/native audio.
+- Added external SRT/WebVTT file import, subtitle overlay, enable/disable and delay adjustment.
+- Added native AVPlayer Picture in Picture, press-and-hold 2x playback, and background video-layer handling.
+- Exposed the Native Player enable switch under Settings > Player & Media; native PiP follows the existing PiP preference.
+- Limited native local-file playback to explicitly supported AVPlayer containers; unsupported formats remain available through Quick Look.
+- No Aloha player or CSS fullscreen implementation was imported. HLS download audio rendition/muxing remains separate.
+- Source-only candidate on feat/native-player-completion; no build, Actions run, merge or iPhone test has been performed.
