@@ -110,3 +110,10 @@ Personal-use native SwiftUI iOS app: browser + download engine + custom video pl
 - Page-click WKDownload, normal background URLSession/multipart downloads, and HLS downloads are separate paths. A fix in one path does not fix the others.
 - WebKit resume data is stored separately from items.json; the originating WKWebView is retained only in-process and bounded to three resumable entries. Relaunch resume is not promised. If WebKit supplies no resume data, a fresh URLSession retry may not preserve one-time URLs, cookies, referer, or POST semantics.
 - The CI workflow remains manual (workflow_dispatch) and publishes a tag/release. Do not run it as a side effect of code edits. Syntax parsing is not an Xcode build; device-only behavior remains pending until tested on the owner's iPhone.
+
+## 2026-12-25 — Branch and documentation rule
+
+- All project status, roadmap, work log, changelog, feature inventory, remaining-work, AI workflow and branch-integration records must exist on `main`, even while implementation code is on feature branches.
+- Do not merge branches solely because code was committed. Reconcile against current main, review changed files, build the exact merge candidate and complete the required iPhone regression.
+- Keep Player/HLS work behind download reliability, tab-management regression, browser stability and userscript security unless a critical playback defect blocks normal use.
+- The current branch/PR registry is `BRANCH_INTEGRATION_TRACKER.md`.
