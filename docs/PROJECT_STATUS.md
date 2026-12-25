@@ -53,7 +53,7 @@ The earlier sections describe the 2026-12-20 baseline. The authoritative current
 ### Source work since the 2026-12-20 baseline
 - Cumulative branch `feat/browser-gestures`: tracking cleanup, per-site media permissions, Prefer HTTPS, pinned tabs, Recently Closed, pull-to-refresh, Reader Mode with text-size/appearance controls, User-Agent presets plus per-site custom value, and playback speed choices through 4x.
 - This cumulative branch has no Xcode/iOS build or iPhone device verification. It diverges from main and is historical; do not merge it directly.
-- PR #2 (`fix/webkit-download-resume`) was closed as superseded, not merged. Its three download source files are now on `integration/stability-next`; active review is Draft PR #4.
+- PR #2 (`fix/webkit-download-resume`) was closed as superseded, not merged. Its three download source files are now on `integration/download-stability`; active review is Draft PR #6.
 - Draft PR #3 (`feat/advanced-tab-management`): Tab Groups/reordering/session persistence. Actions run #41 passed and owner installed the IPA; grouped-tab device regression remains pending.
 
 ### Release discipline
@@ -71,23 +71,36 @@ The earlier sections describe the 2026-12-20 baseline. The authoritative current
 
 ## 2026-12-25 — Active integration branch update
 
-Created `integration/stability-next` from current main and ported the download reliability implementation from the older Draft PR #2 branch into its three affected source files. This avoids integrating from a branch that is behind main. The implementation remains source-only; no Xcode build or iPhone test was run. Download reliability is still the first verification priority.
+Created `integration/download-stability` from current main and ported the download reliability implementation from the older Draft PR #2 branch into its three affected source files. This avoids integrating from a branch that is behind main. The implementation remains source-only; no Xcode build or iPhone test was run. Download reliability is still the first verification priority.
 
 
 ## 2026-12-25 — Active download integration PR
 
-Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. Live GitHub comparison on 2026-12-26 reports 24 commits ahead / 15 behind (diverged after main-only documentation updates); only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` differ from main. PR #2 was closed as superseded without merging. No Xcode build or owner iPhone test has been run.
+Draft PR #6 (`integration/download-stability` → `main`) is the active download reliability review target. Live GitHub comparison on 2026-12-26 reports 3 commits ahead / 0 behind (diverged after main-only documentation updates); only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` differ from main. PR #2 and PR #4 were closed as superseded without merging. No Xcode build or owner iPhone test has been run.
 
 
 ## 2026-12-26 — Current continuation checkpoint
 
 - Current main head: `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- Active code candidate: Draft PR #4 / `integration/stability-next`, 24 ahead / 15 behind main, three download source files only.
+- Active code candidate: Draft PR #6 / `integration/download-stability`, 3 ahead / 0 behind main, three download source files only.
 - Source-level review is in progress. It does not count as compilation, Xcode build, CI, or device verification.
 - Player-only implementation is paused. HLS audio/video muxing is deferred until download reliability and tab-management gates are cleared.
-- Next owner action, when ready: explicitly authorize the manual unsigned IPA workflow for PR #4 and run the documented download regression matrix on the iPhone.
+- Next owner action, when ready: explicitly authorize the manual unsigned IPA workflow for PR #6 and run the documented download regression matrix on the iPhone.
 
 
-## 2026-12-26 — PR #4 branch divergence correction
+## 2026-12-26 — PR #6 branch divergence correction
 
-After the main-only documentation updates, live compare now reports `integration/stability-next` 24 commits ahead / 15 behind main and eight files changed from the merge base: the three intended download source files plus five documentation files. GitHub reports the PR is not currently mergeable. Do not merge the stale documentation snapshots from the PR branch over canonical main docs. Reconcile the branch or recreate a current-main source-only candidate before any build/merge decision. The three download source files remain the intended code scope; no build/device test has run.
+After the main-only documentation updates, live compare now reports `integration/download-stability` 3 commits ahead / 0 behind main and eight files changed from the merge base: the three intended download source files plus five documentation files. GitHub reports the PR is mergeable. Do not merge the stale documentation snapshots from the PR branch over canonical main docs. Reconcile the branch or recreate a current-main source-only candidate before any build/merge decision. The three download source files remain the intended code scope; no build/device test has run.
+
+
+## 2026-12-26 — Clean download candidate
+
+- Created `integration/download-stability` from the latest main and ported only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` from the reviewed source candidate.
+- Opened Draft PR #6. Live compare: 3 commits ahead / 0 behind; exactly three source files changed; GitHub reports mergeable=true.
+- Closed PR #4 without merging because its branch diverged after main-only documentation commits and carried stale documentation snapshots. PR #2 remains closed as superseded.
+- No Xcode build, Actions run, or owner iPhone test has been performed. Do not merge until the exact PR #6 head passes the build and download regression matrix.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
