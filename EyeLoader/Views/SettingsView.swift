@@ -94,9 +94,9 @@ struct SettingsView: View {
     }
 
     private var brandCard: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Theme.Space.m) {
             NovaLogoMark(size: 58)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text("NovaSurf")
                     .font(Theme.Typo.title)
                     .foregroundColor(Theme.textPrimary)
@@ -112,10 +112,10 @@ struct SettingsView: View {
             Image(systemName: "sparkle")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(Theme.accent)
-                .padding(10)
+                .padding(Theme.Space.s)
                 .background(Circle().fill(Theme.accentSoft))
         }
-        .padding(14)
+        .padding(Theme.Space.m)
         .background(
             RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous)
                 .fill(Theme.surface)
@@ -138,12 +138,12 @@ struct SettingsHubRow: View {
     var body: some View {
         HStack(spacing: 14) {
             NovaIconTile(symbol: icon, tint: color, size: 32)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(title).font(Theme.Typo.body)
                 Text(subtitle).font(Theme.Typo.footnote).foregroundColor(Theme.textSecondary)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Theme.Space.xs)
     }
 }
 
