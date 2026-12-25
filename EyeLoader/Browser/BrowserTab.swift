@@ -119,8 +119,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Pop-up guard wanted for the next page: the site's own setting, else Settings > Ad Blocking.
     private var popupGuardWanted: Bool { siteOverridePopup ?? BrowserSettings.blockPopups }
 
-    /// Rebuilds the page scripts when the pop-up guard / banner cleanup wanted for the next page differs from the
-    /// ones the web view holds (Settings switch or per-site override).
+    /// Rebuilds page scripts when the pop-up guard, banner cleanup or Native Player preference differs from
+    /// the scripts currently installed in this WebView.
     func refreshScriptsIfNeeded() {
         if appliedPopupGuard != popupGuardWanted
             || appliedCleanup != BrowserSettings.hideBanners
