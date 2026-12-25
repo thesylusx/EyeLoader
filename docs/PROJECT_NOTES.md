@@ -117,3 +117,11 @@ Personal-use native SwiftUI iOS app: browser + download engine + custom video pl
 - Do not merge branches solely because code was committed. Reconcile against current main, review changed files, build the exact merge candidate and complete the required iPhone regression.
 - Keep Player/HLS work behind download reliability, tab-management regression, browser stability and userscript security unless a critical playback defect blocks normal use.
 - The current branch/PR registry is `BRANCH_INTEGRATION_TRACKER.md`.
+
+## 2026-12-26 — Current continuation state
+
+- Current main head is `534f452534003d11dd4bbe8585aca4140557e0e8` plus the documentation-only commits in this checkpoint.
+- PR #4 (`integration/stability-next`) is the active download reliability candidate: 19 ahead / 0 behind, three source files changed, no build/device test yet.
+- PR #3 Tab Groups: successful Actions run #41 and owner installation are recorded; grouped-tab regression remains pending.
+- `feat/browser-gestures` is 164 ahead / 33 behind main and is not to be merged directly.
+- Claude is unavailable; Player-only work and HLS muxing are paused. Do not trigger Actions or merge without owner approval.
