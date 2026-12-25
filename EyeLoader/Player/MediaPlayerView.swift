@@ -81,7 +81,11 @@ final class MediaPlayerModel: ObservableObject {
         observeItem()
         detectVideo()
         current = max(0, startAt.isFinite ? startAt : 0)
-        extras = PlayerExtras(model: self, url: url, restoresPosition: restoresSavedPosition)
+        // Web-stream models are created during prewarm while the webpage is still playing. Do not claim
+        // Now Playing or install remote commands until the native player is actually presented.
+        if restoresSavedPosition {
+            extras = PlayerExtras(model: self, url: url, restoresPosition: true)
+        }
         watchLoad()
     }
 
