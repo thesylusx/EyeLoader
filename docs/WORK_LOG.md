@@ -291,3 +291,19 @@ Branch: `feat/browser-gestures`
 - This is a heuristic extractor, not a full Readability parser; complex pages may be incomplete.
 - No Xcode/iOS build or iPhone device test has been run.
 - Item #8 remains In Progress.
+
+
+## 2026-12-25 — Reader Mode controls
+
+Branch: `feat/browser-gestures`
+
+### Changes
+- Added in-reader text-size controls with a bounded 15–26 pt range.
+- Added System, Light and Dark appearance selection scoped to the Reader presentation.
+- Preserved the source webpage and the existing sheet-dismiss behavior.
+- Updated the feature status table to reflect the already-committed pull-to-refresh and Reader implementation.
+
+### Verification boundary
+- Source and documentation changes committed.
+- No XcodeGen/iOS build or iPhone device test has been run.
+- Reader extraction remains heuristic; complex pages may still produce incomplete content.
