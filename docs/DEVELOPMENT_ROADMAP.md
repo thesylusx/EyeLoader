@@ -29,10 +29,11 @@ Build a dependable, fast, privacy-conscious native iOS browser with a capable do
 ## Phase 1 — Download engine reliability (highest priority)
 Goal: predictable behavior through network changes, retries, and app lifecycle events.
 1. WKDownload: preserve resumeData outside items.json; capture from cancel(completionHandler:) and didFailWithError; resume on the originating WKWebView; bound retained WebViews; clean state on removal/completion.
-2. Device matrix: large page download + Airplane Mode; Wi-Fi/cellular transition; Pause/Resume; repeated interruptions; Remove; background; terminate/relaunch; nil/invalid resume data; one-time/cookie/POST cases; final size/openability; no duplicate rows or temp leaks.
-3. Normal URLSession audit: verify Accept-Ranges, Content-Range, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, background relaunch recovery.
-4. Download UX: search/filter/rename only after file identity/state rules are stable; verify queue, speed/ETA, notifications, storage cleanup.
-5. HLS: feasibility audit first for muxing, codecs/containers, device memory, storage, and unsigned build impact. No implementation before that audit.
+2. URLSession reliability source batch: Pause suspends existing background tasks instead of cancelling them for resume data; Resume reattaches to suspended tasks and safely recreates missing unfinished parts. Strong ETag / Last-Modified validators with If-Range, exact Content-Range checks, part-size validation, unique task identities and orphan artifact cleanup are now in source. Build/device verification pending.
+3. Device matrix: large page download + Airplane Mode; Wi-Fi/cellular transition; Pause/Resume; repeated interruptions; Remove; background; terminate/relaunch; nil/invalid resume data; one-time/cookie/POST cases; final size/openability; no duplicate rows or temp leaks.
+4. Normal URLSession audit: verify Accept-Ranges, Content-Range, HTTP 206, actual 2–4 part count, merge integrity, server ignores Range, expired links, 401/403/404/410, background relaunch recovery.
+5. Download UX: search/filter/rename only after file identity/state rules are stable; verify queue, speed/ETA, notifications, storage cleanup.
+6. HLS: feasibility audit first for muxing, codecs/containers, device memory, storage, and unsigned build impact. No implementation before that audit.
 Exit gate: Xcode build passes and owner confirms the interruption/regression matrix on iPhone.
 Boundary: WebKit resume is same-process only in this design. If no resume data is returned, URLSession fallback may fail for one-time or POST-only links.
 
@@ -94,5 +95,5 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 ## Current active batches
 - Current owner sequencing: seven UI/Settings source batches have been accumulated on `fix/tab-switcher-stable-layout`; do not trigger the manual workflow until the owner begins the grouped build/test cycle.
 - `feat/ui-ux-premium` — Player/UI source through `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`; orientation, swipe-to-dismiss, seeking, speed and external subtitle work recorded above. Xcode build and iPhone tests pending.
-- `fix/webkit-download-resume` — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration, plus URLSession pause/range-validator changes. This branch has diverged from `fix/tab-switcher-stable-layout`; do not merge it wholesale. Review and port the download-engine changes deliberately before the eventual combined build. Xcode build and iPhone test remain pending.
-- `fix/tab-switcher-stable-layout` — Tab Switcher P0 source fix plus Theme/Settings/Browser presentation batches and Customised Sites overview. Source committed; Xcode build/device verification pending. It is based on `feat/ui-ux-premium`, not on the download-resume branch.
+- `fix/webkit-download-resume` — source branch for the download-engine changes. Its three source files have been deliberately ported to `fix/tab-switcher-stable-layout`; no branch-wide merge was performed.
+- `fix/tab-switcher-stable-layout` — Tab Switcher P0 source fix, Theme/Settings/Browser presentation batches, Customised Sites overview, and the three-file download reliability port. Source committed; Xcode build/device verification pending. It is based on `feat/ui-ux-premium`.
