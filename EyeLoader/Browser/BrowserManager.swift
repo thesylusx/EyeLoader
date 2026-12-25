@@ -15,10 +15,30 @@ private struct SavedSession: Codable {
     var activeIndex: Int
 }
 
+/// Lightweight snapshot for reopening a closed tab without retaining its WKWebView.
+struct RecentlyClosedTab: Codable, Identifiable {
+    let id: UUID
+    let url: URL?
+    let title: String
+    let wasHome: Bool
+    let closedAt: Date
+
+    init(id: UUID = UUID(), url: URL?, title: String, wasHome: Bool, closedAt: Date = Date()) {
+        self.id = id
+        self.url = url
+        self.title = title
+        self.wasHome = wasHome
+        self.closedAt = closedAt
+    }
+}
+
 final class BrowserManager: ObservableObject {
     private static let sessionKey = "eyeloader.tabs.session"
+    private static let recentlyClosedKey = "eyeloader.tabs.recentlyClosed"
+    private static let recentlyClosedLimit = 20
 
     @Published private(set) var tabs: [BrowserTab] = []
+    @Published private(set) var recentlyClosedTabs: [RecentlyClosedTab] = []
     @Published var activeTabID: UUID?
     /// A tapped .user.js link that waits for the install prompt (shown by RootView).
     @Published var pendingUserScriptURL: URL?
@@ -30,6 +50,7 @@ final class BrowserManager: ObservableObject {
     init(history: HistoryStore, userScripts: UserScriptStore) {
         self.history = history
         self.userScripts = userScripts
+        recentlyClosedTabs = Persistence.load([RecentlyClosedTab].self, key: Self.recentlyClosedKey) ?? []
 
         // Scripts or the master switch changed: refresh every open tab (applies from the next page load).
         Publishers.CombineLatest(userScripts.$scripts, userScripts.$enabled)
@@ -154,10 +175,44 @@ final class BrowserManager: ObservableObject {
         saveSession()
     }
 
+    /// Reopens the newest closed tab, or a selected entry from the Recently Closed list.
+    func restoreRecentlyClosed(_ id: UUID? = nil) {
+        let targetIndex = id.flatMap { target in recentlyClosedTabs.firstIndex(where: { $0.id == target }) }
+            ?? (id == nil && !recentlyClosedTabs.isEmpty ? 0 : nil)
+        guard let index = targetIndex else { return }
+
+        // Persist the reopened tab before removing its recovery entry. If the app exits between writes,
+        // a duplicate recovery entry is safer than losing the tab entirely.
+        let item = recentlyClosedTabs[index]
+        let tab = makeTab(parent: nil)
+        if let url = item.url {
+            tab.restore(url: url, title: item.title, startOnHome: item.wasHome)
+        }
+        activeTabID = tab.id
+        if !item.wasHome {
+            tab.resumeRestoredIfNeeded()
+        }
+        saveSession()
+        recentlyClosedTabs.remove(at: index)
+        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
+    }
+
+    private func rememberClosedTab(_ tab: BrowserTab) {
+        let scheme = tab.url?.scheme?.lowercased() ?? ""
+        let restorableURL = ["http", "https"].contains(scheme) ? tab.url : nil
+        let item = RecentlyClosedTab(url: restorableURL, title: tab.title, wasHome: tab.isHome)
+        recentlyClosedTabs.insert(item, at: 0)
+        if recentlyClosedTabs.count > Self.recentlyClosedLimit {
+            recentlyClosedTabs.removeLast(recentlyClosedTabs.count - Self.recentlyClosedLimit)
+        }
+        Persistence.save(recentlyClosedTabs, key: Self.recentlyClosedKey)
+    }
+
     func closeTab(_ tab: BrowserTab) {
         guard !tab.isPinned,
               let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         let wasActive = tab.id == activeTabID
+        rememberClosedTab(tab)
         let parentID = tab.parentID
         tab.playRequest = nil
         tab.releasePlayerModel()
