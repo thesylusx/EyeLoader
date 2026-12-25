@@ -365,3 +365,20 @@ Source branch: fix/webkit-download-resume
 
 ### Boundary
 Source port and API-level review only. No build or device verification is claimed.
+
+## 2026-12-25 — Start Page and Bottom Bar presentation consistency
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Changes
+- [x] Start Page: standardized common section spacing on Theme.Space tokens and search/shortcut text styles on Theme.Typo; preserved search suggestions, navigation, shortcut actions, wallpaper contrast, fixed icon sizes and control geometry.
+- [x] Bottom Bar: standardized tab-count typography and pill horizontal inset on shared Theme tokens; preserved all six actions, long-press new-tab behavior, download live strip, fixed glyph sizes and 50 pt control height.
+- [x] Audited Bottom Bar surfaces: existing semantic Theme colors and control geometry were already consistent, so no broad visual rewrite was made.
+
+### Verification
+- [x] Reviewed source changes against Theme token declarations and current action structure.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Light/Dark, Dynamic Type, wallpaper, suggestions, shortcut actions, tab count, long-press, download strip and touch-target checks: pending.
+
+### Boundary
+Presentation-only source changes. No build, IPA or device verification was run. Continue to defer the grouped test cycle until the owner gives the next command.
