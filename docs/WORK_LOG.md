@@ -328,3 +328,19 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 Presentation-only source change. No build or device verification is claimed.
+
+
+## 2026-12-25 — Download branch integration audit
+
+### Finding
+- Compared `fix/tab-switcher-stable-layout` with `fix/webkit-download-resume`; the branches have diverged and are not a safe direct merge.
+- The download-resume branch adds background URLSession task suspension state (`pendingSuspensions`), preserves active tasks during Pause/Resume instead of relying on cancellation resume data, and includes range-validator fields/handling.
+- `DownloadModels.swift` and `DownloadManager.swift` therefore need a deliberate API/behavior port; `WebDownloadHandler.swift` also removes stale WebKit temp output at startup.
+
+### Decision
+- [x] Kept both workstreams separate; no wholesale merge or unreviewed file replacement.
+- [ ] Port and review the download-engine improvements into the UI branch before the eventual combined build.
+- [ ] Build and device-test only after the owner begins the grouped test cycle.
+
+### Boundary
+This was a source/branch audit only. No download behavior was changed and no build was run.
