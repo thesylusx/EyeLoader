@@ -56,3 +56,24 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 
 ### Next implementation order
 Download reliability → tab management → consolidated browser regression → userscript bridge security → customised-sites overview and backup/restore → HLS feasibility. Player-only work is paused unless a critical defect is found.
+
+## 2026-12-25 — Download reliability integrated on current-main branch
+
+Branch: `integration/stability-next` (created from current main `bb9c58a23547a3cead585e004686a494ccbeb7a1`).
+
+### Source changes ported
+- `EyeLoader/Downloads/DownloadManager.swift`
+- `EyeLoader/Downloads/DownloadModels.swift`
+- `EyeLoader/Downloads/WebDownloadHandler.swift`
+
+### Reviewed behavior
+- Direct-link background URLSession Pause suspends existing tasks; Resume reuses those tasks and recreates missing parts through the existing scheduler.
+- Task IDs include a per-task UUID so late callbacks cannot clear a replacement task's progress marker.
+- Multipart requests use strong ETag / Last-Modified validators with If-Range; 206 Content-Range and validator responses are checked; 416 and server-ignores-Range cases fall back safely.
+- Completed parts are checked against recorded and planned byte counts; stale temporary artifacts are cleaned on launch.
+- WKDownload page-click flow remains separate; HLS remains outside the normal file engine.
+
+### Verification boundary
+- This branch is based on current main, avoiding the 9-commit divergence in the original PR #2 branch.
+- Source integration and targeted code review only. No XcodeGen/iOS Release build, GitHub Actions run, or owner device test has been performed.
+- Required test gate: direct-link Pause/Resume, Airplane Mode interruption, background/relaunch, page-click WebKit resume/fallback, multipart 206/416 and validator handling, final file size/openability, duplicate rows and temporary-file cleanup.
