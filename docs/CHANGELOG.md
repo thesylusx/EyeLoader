@@ -3,6 +3,19 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Download reliability source port (2026-12-25)
+
+### Improved (three source files ported to fix/tab-switcher-stable-layout; build/device verification pending)
+- Normal URLSession Pause now suspends existing background tasks instead of cancelling them in an attempt to obtain resume data. Resume reattaches to suspended tasks and recreates missing unfinished parts safely.
+- Added strong ETag / Last-Modified validators with If-Range, exact Content-Range checks, validator consistency checks, HTTP 416 / ignored-Range fallback handling, part-file size validation, unique task identities and orphan artifact cleanup.
+- Kept WebKit page-download resume data tied to its originating WKWebView, bounded retention, and stale temp cleanup at startup.
+- Ported files: DownloadModels.swift, DownloadManager.swift, WebDownloadHandler.swift. No branch-wide merge.
+
+### Verification status
+- Public DownloadManager API signatures reviewed against the target UI branch.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone Pause/Resume, interruption, relaunch, range integrity, WebKit one-time links and cleanup: PENDING.
+
 ## Unreleased — Library presentation consistency (2026-12-25)
 
 ### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
