@@ -310,3 +310,21 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 Layout-only source change. No build or device verification is claimed.
+
+
+## 2026-12-25 — Library presentation consistency
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Changes
+- [x] Standardized Library search-field and list-row spacing on shared Theme spacing tokens.
+- [x] Preserved search matching, bookmark/history ordering, context menus, deletion, selection and navigation.
+- [x] Kept deliberately sized search/reload glyphs and the 44 pt search field height unchanged.
+
+### Verification
+- [x] Source diff reviewed; only `LibraryView.swift` changed in this batch.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Light/Dark, keyboard/focus, search results, context menus, swipe-to-delete and Dynamic Type: pending.
+
+### Boundary
+Presentation-only source change. No build or device verification is claimed.
