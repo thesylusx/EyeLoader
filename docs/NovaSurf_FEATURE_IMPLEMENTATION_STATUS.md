@@ -11,7 +11,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 
 | # | Feature | Status | Evidence / gap |
 |---:|---|---|---|
-| 1 | Tracking protection: remove `utm_*`, `fbclid`, and known campaign parameters | IN PROGRESS | EasyPrivacy tracker filtering already exists. New `TrackingProtection.clean(_:) ` source removes known campaign parameters on top-level HTTP(S) GET navigation and restored/typed loads. URL cleanup has isolated test coverage; iOS build/device test remains. This is not anti-fingerprinting. |
+| 1 | Tracking protection: remove `utm_*`, `fbclid`, and known campaign parameters | IN PROGRESS | EasyPrivacy tracker filtering already exists. New `TrackingProtection.clean(_:)` source removes known campaign parameters in the main-frame HTTP(S) GET navigation policy, including typed, new-tab and restored navigations. URL cleanup has isolated test coverage; iOS build/device test remains. This is not anti-fingerprinting. |
 | 2 | Per-site camera, microphone, location, JavaScript and autoplay permissions | IN PROGRESS | Per-site JavaScript, pop-up guard and ad-block controls exist. Camera/microphone/location and per-site autoplay controls are not yet present. |
 | 3 | HTTPS-Only mode and phishing guard | MISSING | No verified HTTPS-upgrade-only setting or maintained phishing reputation source is present. |
 | 4 | Tab Groups / Workspaces | IN PROGRESS | PR #3 contains group create/rename/reorder/collapse/move/delete and persistence source. Run #41 built an IPA; real-device group/session regression remains pending. |
@@ -78,6 +78,6 @@ The first implementation is on `feat/privacy-tracking-protection`:
 - Added `EyeLoader/Browser/TrackingProtection.swift`.
 - Updated `BrowserTab.load(_:) `, restored-tab loading and main-frame GET navigation policy.
 - Known campaign parameters and all `utm_*` keys are removed case-insensitively.
-- POST requests and WebKit-managed downloads are deliberately left untouched.
+- POST requests and WebKit downloads already recognized by WebKit's navigation-action policy are left untouched.
 - Non-tracking query items, duplicate ordinary query items and fragments are retained.
 - Isolated Swift URL-cleaning checks passed; full iOS build and iPhone verification remain outstanding.
