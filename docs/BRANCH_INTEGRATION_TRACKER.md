@@ -24,6 +24,7 @@ Do not merge a branch solely because it contains source commits. Reconcile it wi
 
 ## Open pull requests
 
+- **PR #7 — Settings:** Draft, `feat/custom-site-settings-overview` → `main`. Includes customised-sites overview and versioned JSON Backup & Restore; source-only, no build or device verification. Keep Draft.
 - **PR #6 — Download reliability:** Draft, `integration/download-stability` → `main`. GitHub compare currently reports 3 ahead / 0 behind and exactly three changed source files: `DownloadManager.swift`, `DownloadModels.swift`, `WebDownloadHandler.swift`. No build or iPhone test has been run. PR is clean and mergeable; keep Draft until build and device regression pass. Keep Draft.
 - **PR #3 — Advanced Tab Management:** Draft, `feat/advanced-tab-management` → `main`. Build run #41 succeeded and owner installed the IPA; group create/move/delete/relaunch regression still needs owner confirmation.
 - **PR #4:** Closed as superseded, not merged; its stale documentation diff was excluded from PR #6.\n- **PR #2:** Closed as superseded, not merged. Its download source work ultimately appears in PR #6.
