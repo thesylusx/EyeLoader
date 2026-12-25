@@ -20,6 +20,7 @@ struct BrowserMenuSheet: View {
     @State private var confirmClear = false
     @State private var showSite = false
     @State private var showUrlLog = false
+    @State private var readerArticle: ReaderArticle?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
 
@@ -64,6 +65,15 @@ struct BrowserMenuSheet: View {
 
                     shareTile
                     tile("Site", "slider.horizontal.3", enabled: pageURL != nil) { showSite = true }
+                    tile("Reader", "text.alignleft", enabled: pageURL != nil) {
+                        tab.extractReaderArticle { article in
+                            if let article = article {
+                                readerArticle = article
+                            } else {
+                                downloads.showToast("No readable article content found")
+                            }
+                        }
+                    }
                     tile("PDF", "doc.richtext", enabled: pageURL != nil) {
                         PageTools.savePDF(tab: tab)
                         dismiss()
@@ -100,6 +110,10 @@ struct BrowserMenuSheet: View {
         }
         .sheet(isPresented: $showUrlLog) {
             UrlLogSheet(tab: tab)
+        }
+        .sheet(item: $readerArticle) { article in
+            ReaderModeView(article: article)
+                .presentationDetents([.medium, .large])
         }
         .confirmationDialog("Clear browsing data", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear History", role: .destructive) {
