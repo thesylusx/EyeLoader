@@ -3,6 +3,18 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Address Bar theme consistency (2026-12-25)
+
+### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
+- Address-field and Cancel-action text now use shared Dynamic Type typography; the media-count badge uses the shared micro style.
+- Common field and suggestion-card insets now use shared Theme spacing.
+- Fixed lock/reload/media glyph sizes, field height, focus, suggestions, gestures and navigation behavior are unchanged.
+
+### Verification status
+- Source diff reviewed; only `AddressBar.swift` changed in this batch.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone keyboard/focus, suggestions, media sheet, gestures, Light/Dark and Dynamic Type: PENDING.
+
 ## Unreleased — Browser Menu theme consistency (2026-12-25)
 
 ### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
