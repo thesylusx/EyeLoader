@@ -46,6 +46,7 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - [ ] Evaluate long-press 2x and PiP independently. MKV/WebM remains a separate last-priority build-risk investigation.
 
 ## Phase 3 — Browser UI/UX and settings
+- [IN CODE / BUILD PENDING] Downloads presentation consistency batch 2: common typography, spacing and surface radii now use shared Theme tokens; SF Symbol sizes and download behavior remain unchanged.
 - [IN CODE / BUILD PENDING] Theme consistency batch 1: Theme picker/quick sheet and Userscripts list/editor now use shared NovaSurf typography, spacing, radius and surface tokens. Verify Light/Dark and Dynamic Type in the next combined build.
 - Finish customised-sites overview in Settings.
 - Refine address bar, bottom bar, tab switcher, menu, downloads list, and start page against existing purple native design references.
