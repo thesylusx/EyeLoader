@@ -102,3 +102,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Standardized address-field typography, Cancel action typography, media-count badge typography, and common field/suggestion spacing on shared Theme tokens.
 - Kept deliberately sized media/reload/lock glyphs and all address editing, suggestions, gestures, reload and navigation behavior unchanged.
 - Xcode build and iPhone keyboard/focus, suggestion, Light/Dark and Dynamic Type checks remain pending.
+
+
+## 2026-12-25 — Settings Hub spacing consistency (source committed; build/device check pending)
+- Aligned Settings brand card and SettingsHubRow spacing/padding on shared Theme tokens.
+- Settings navigation, section order, labels and destinations are unchanged.
+- Build and Light/Dark, Dynamic Type and accessibility review remain pending.
