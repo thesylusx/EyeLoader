@@ -199,3 +199,21 @@ Parent: `1b91354c2b61c03c7d3eb830927a5347ec90578d`
 
 ### Boundary
 Source-level consistency work only. No claim of successful iOS build or device visual verification.
+
+
+## 2026-12-25 — Theme consistency batch 2: Downloads presentation
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Changes
+- [x] Replaced remaining standard Downloads text styles with shared Theme typography tokens.
+- [x] Aligned common row/action spacing and tile/action-bar corner radii with Theme spacing and radius tokens.
+- [x] Preserved deliberately sized SF Symbols, download state colors, progress behavior, selection actions, and all DownloadManager calls.
+
+### Verification
+- [x] Source diff limited to `DownloadsListView.swift`; this is presentation-only.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Downloads screen Light/Dark, selection bar, add-link row, progress/status rows, Dynamic Type and accessibility checks: pending.
+
+### Boundary
+No download-engine behavior was changed. Build and device visual verification remain pending.
