@@ -162,6 +162,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         self.urlLog = urlLog
 
         webView = WKWebView(frame: .zero, configuration: config)
+        // Settings > General > User-Agent (default preset: leave the Safari-like agent above untouched).
+        if let userAgent = BrowserSettings.userAgentPreset.userAgent {
+            webView.customUserAgent = userAgent
+        }
         super.init()
 
         // Page video fullscreen / playing state -> native (opens the custom player, see WebPlayerBridge.swift).

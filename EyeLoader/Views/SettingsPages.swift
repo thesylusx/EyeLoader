@@ -7,6 +7,7 @@ import PhotosUI
 struct GeneralSettingsPage: View {
     @AppStorage(SearchEngine.storageKey) private var engineRaw: String = SearchEngine.google.rawValue
     @AppStorage(BrowserSettings.desktopDefaultKey) private var desktopDefault: Bool = false
+    @AppStorage(BrowserSettings.userAgentPresetKey) private var userAgentRaw: String = UserAgentPreset.safari.rawValue
 
     var body: some View {
         Form {
@@ -27,6 +28,19 @@ struct GeneralSettingsPage: View {
                 Text("Browsing")
             } footer: {
                 Text("Desktop mode can also be switched per tab from the browser menu. The default applies to tabs opened afterwards.")
+            }
+            .novaRows()
+
+            Section {
+                Picker("User-Agent", selection: $userAgentRaw) {
+                    ForEach(UserAgentPreset.allCases) { preset in
+                        Text(preset.title).tag(preset.rawValue)
+                    }
+                }
+            } header: {
+                Text("User-Agent")
+            } footer: {
+                Text("Applies to new tabs. Chrome and Firefox profiles only change the User-Agent; pages are still rendered by WebKit, not by another browser engine.")
             }
             .novaRows()
         }
