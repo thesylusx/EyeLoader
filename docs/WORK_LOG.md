@@ -188,3 +188,22 @@ Complete the device-safe design and implementation for item #2: per-site camera,
 - Added `NSCameraUsageDescription`, `NSMicrophoneUsageDescription` and `NSLocationWhenInUseUsageDescription` to the XcodeGen project configuration.
 - Per-site autoplay remains pending because the supported autoplay setting is on `WKWebViewConfiguration` and cannot be changed per navigation through `WKWebpagePreferences`; do not fake this with a JavaScript shim.
 - No Xcode/iOS build or device test has been run yet.
+
+
+## 2026-12-25 — HTTPS upgrade slice
+
+Branch: `feat/https-upgrade`
+
+### Changes
+- Added the opt-in `Prefer HTTPS` setting under Settings > Privacy & Data > Connection security.
+- Upgrades main-frame HTTP GET navigations to HTTPS and removes an explicit port 80 while preserving custom ports.
+- Runs existing tracking-parameter cleanup on the upgraded URL in the same navigation-policy pass.
+- Leaves POST requests and WebKit-recognized downloads untouched.
+- Does not silently downgrade to HTTP after an HTTPS failure.
+- Added the preference to Reset Settings.
+
+### Boundaries
+- This is a main-frame navigation upgrade, not a complete HTTPS-Only enforcement layer for every subresource or redirect.
+- Phishing reputation checks and warning UI are not implemented; no threat feed is claimed.
+- HTTP-only sites may fail while the setting is enabled; the user can disable Prefer HTTPS.
+- No Xcode/iOS build or iPhone device test has been run.
