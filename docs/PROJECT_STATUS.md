@@ -76,13 +76,18 @@ Created `integration/stability-next` from current main and ported the download r
 
 ## 2026-12-25 — Active download integration PR
 
-Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. Live GitHub comparison on 2026-12-26 reports 19 commits ahead / 0 behind; only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` differ from main. PR #2 was closed as superseded without merging. No Xcode build or owner iPhone test has been run.
+Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. Live GitHub comparison on 2026-12-26 reports 24 commits ahead / 15 behind (diverged after main-only documentation updates); only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` differ from main. PR #2 was closed as superseded without merging. No Xcode build or owner iPhone test has been run.
 
 
 ## 2026-12-26 — Current continuation checkpoint
 
 - Current main head: `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- Active code candidate: Draft PR #4 / `integration/stability-next`, 19 ahead / 0 behind main, three download source files only.
+- Active code candidate: Draft PR #4 / `integration/stability-next`, 24 ahead / 15 behind main, three download source files only.
 - Source-level review is in progress. It does not count as compilation, Xcode build, CI, or device verification.
 - Player-only implementation is paused. HLS audio/video muxing is deferred until download reliability and tab-management gates are cleared.
 - Next owner action, when ready: explicitly authorize the manual unsigned IPA workflow for PR #4 and run the documented download regression matrix on the iPhone.
+
+
+## 2026-12-26 — PR #4 branch divergence correction
+
+After the main-only documentation updates, live compare now reports `integration/stability-next` 24 commits ahead / 15 behind main and eight files changed from the merge base: the three intended download source files plus five documentation files. GitHub reports the PR is not currently mergeable. Do not merge the stale documentation snapshots from the PR branch over canonical main docs. Reconcile the branch or recreate a current-main source-only candidate before any build/merge decision. The three download source files remain the intended code scope; no build/device test has run.
