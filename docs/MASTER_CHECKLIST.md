@@ -52,18 +52,23 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 
 - [IN CODE - NOT BUILT] Tracking cleanup, per-site camera/microphone permissions, Prefer HTTPS, pinned tabs, Recently Closed, pull-to-refresh, Reader Mode, User-Agent presets/custom per-site User-Agent, and player speed through 4x are recorded in `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md`.
 - [DEVICE TEST PENDING] Tab Groups: successful Actions run #41 and owner-installed IPA are recorded in Draft PR #3; grouped-tab regression still needs confirmation.
-- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Download reliability is on Draft PR #5 (`integration/stability-current`); PR #2 is closed as superseded, not merged. Do not label the critical download interruption issue fixed until the combined iPhone matrix passes.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Download reliability is on Draft PR #6 (`integration/download-stability`); PR #2 is closed as superseded, not merged. Do not label the critical download interruption issue fixed until the combined iPhone matrix passes.
 - [PENDING] Customised-sites overview, JSON backup/restore, Wi-Fi-only/speed limit, native CSS manager, DevTools, full-page screenshot, translation and remaining roadmap items.
 - [DEFERRED] HLS audio/video muxing until download reliability, branch integration and build/device regression gates are cleared.
 
 All project documentation is canonical on `main`; implementation may remain on feature branches until reviewed and tested. See `BRANCH_INTEGRATION_TRACKER.md`.
 
-- [IN CODE - NOT BUILT] Download reliability source is now integrated on `integration/stability-current` from current main: task suspension/resume, unique task identity, range validators, 206/416 handling and part validation. Still requires Xcode build and owner iPhone regression.
+- [IN CODE - NOT BUILT] Download reliability source is now integrated on `integration/download-stability` from current main: task suspension/resume, unique task identity, range validators, 206/416 handling and part validation. Still requires Xcode build and owner iPhone regression.
 
 
 ## 2026-12-26 continuation update
 
-- [IN CODE - NOT BUILT] PR #5 download reliability candidate is 3 commits ahead / 0 behind (diverged after main-only documentation updates) main and changes exactly three download source files. Build and owner iPhone matrix are still pending.
+- [IN CODE - NOT BUILT] PR #6 download reliability candidate is 3 commits ahead / 0 behind (diverged after main-only documentation updates) main and changes exactly three download source files. Build and owner iPhone matrix are still pending.
 - [DEVICE TEST PENDING] PR #3 Tab Groups has a successful prior Actions run #41 and owner-installed IPA; actual group/session regression still needs confirmation.
 - [IN CODE - NOT BUILT] Cumulative browser batch remains on `feat/browser-gestures` (164 ahead / 33 behind main); do not merge directly.
 - [DEFERRED] Player-only additions and HLS muxing remain paused while download reliability, tab management, and consolidated browser regression are higher priority.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
