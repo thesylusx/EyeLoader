@@ -241,6 +241,7 @@ Branch: `fix/tab-switcher-stable-layout`
 - [x] Show explicit active overrides: Desktop/Mobile, zoom, JavaScript off, pop-up guard on/off, and ad-block exemption.
 - [x] Added a per-domain reset that clears both SiteSettings and the ad-block exemption.
 - [x] Kept the existing Menu > Site sheet as the editor; no new persistence key or schema was introduced.
+- [x] Kept an allowed subdomain's reset scoped to that exact exemption; it does not clear the parent registrable-domain SiteSettings record unless the row itself represents that stored key.
 
 ### Verification
 - [x] Reviewed the existing SiteSettingsStore and AdBlocker storage APIs before implementation.
