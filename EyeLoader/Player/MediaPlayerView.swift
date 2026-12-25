@@ -125,14 +125,14 @@ final class MediaPlayerModel: ObservableObject {
     }
 
     /// Called when the retained web player is presented again. Page time always wins, including 0 seconds.
-    func resumeForPresentation(at position: Double) {
+    func resumeForPresentation(at position: Double, autoplay: Bool = true) {
         presentationGeneration += 1
         let generation = presentationGeneration
         let target = max(0, position.isFinite ? position : current)
         pendingPresentationPosition = target
         presentationSessionReady = false
         presentationSeekInFlight = false
-        wantsToPlay = true
+        wantsToPlay = autoplay
         isBuffering = true
         reachedEnd = false
 
@@ -144,9 +144,7 @@ final class MediaPlayerModel: ObservableObject {
             guard let self, self.presentationGeneration == generation,
                   self.pendingPresentationPosition != nil else { return }
             self.presentationSessionReady = true
-            if self.wantsToPlay {
-                self.beginPendingPresentationIfReady(generation: generation)
-            }
+            self.beginPendingPresentationIfReady(generation: generation)
         }
         // stop() invalidates the previous timeout; restart it for a retained item that is still loading.
         watchLoad()
@@ -156,7 +154,7 @@ final class MediaPlayerModel: ObservableObject {
         guard generation == presentationGeneration,
               presentationSessionReady, !presentationSeekInFlight,
               let target = pendingPresentationPosition,
-              wantsToPlay, !failed, item.status == .readyToPlay else { return }
+              !failed, item.status == .readyToPlay else { return }
 
         let now = player.currentTime().seconds
         let currentTime = now.isFinite ? max(0, now) : current
@@ -165,7 +163,12 @@ final class MediaPlayerModel: ObservableObject {
             pendingPresentationPosition = nil
             presentationSessionReady = false
             current = target
-            startPresentationPlayback(generation: generation)
+            if wantsToPlay {
+                startPresentationPlayback(generation: generation)
+            } else {
+                player.pause()
+                isBuffering = false
+            }
             return
         }
 
@@ -182,14 +185,24 @@ final class MediaPlayerModel: ObservableObject {
                 self.current = boundedTarget
                 self.pendingPresentationPosition = nil
                 self.presentationSessionReady = false
-                self.startPresentationPlayback(generation: generation)
+                if self.wantsToPlay {
+                    self.startPresentationPlayback(generation: generation)
+                } else {
+                    self.player.pause()
+                    self.isBuffering = false
+                }
             } else if self.item === seekingItem, self.item.status == .readyToPlay {
                 // A user seek may supersede this seek on the same item; follow the settled player clock.
                 let actual = self.player.currentTime().seconds
                 if actual.isFinite { self.current = max(0, actual) }
                 self.pendingPresentationPosition = nil
                 self.presentationSessionReady = false
-                self.startPresentationPlayback(generation: generation)
+                if self.wantsToPlay {
+                    self.startPresentationPlayback(generation: generation)
+                } else {
+                    self.player.pause()
+                    self.isBuffering = false
+                }
             } else {
                 // The item was replaced during the seek. Keep the page position pending until the new item is ready.
                 self.presentationSessionReady = true
@@ -661,6 +674,8 @@ struct MediaPlayerView: View {
     private let customTitle: String?
     /// Web videos: lets the download button list / save the qualities of the video being played (nil = no button).
     private let downloadSource: PlayerDownloadSource?
+    /// The page's play/pause state at the moment it was handed off.
+    private let autoplay: Bool
     /// Called once when the player goes away with the last position and whether it was playing
     /// (web videos use it to continue the page's own video at the same time).
     private let onClose: ((Double, Bool) -> Void)?
@@ -718,13 +733,14 @@ struct MediaPlayerView: View {
     private static let subtitleExtensions: Set<String> = ["srt", "vtt"]
 
     init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double? = nil,
-         model: MediaPlayerModel? = nil,
+         model: MediaPlayerModel? = nil, autoplay: Bool = true,
          downloadSource: PlayerDownloadSource? = nil,
          onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
         self.startAt = startAt
         self.customTitle = title
         self.downloadSource = downloadSource
+        self.autoplay = autoplay
         self.onClose = onClose
         retainsModelForReuse = model != nil
         _model = StateObject(wrappedValue: model ?? MediaPlayerModel(
@@ -814,7 +830,7 @@ struct MediaPlayerView: View {
             originalBrightness = playerScreen.brightness
             applyPortraitFirst()
             if retainsModelForReuse || startAt != nil {
-                model.resumeForPresentation(at: startAt ?? 0)
+                model.resumeForPresentation(at: startAt ?? 0, autoplay: autoplay)
             } else {
                 model.play()
             }
