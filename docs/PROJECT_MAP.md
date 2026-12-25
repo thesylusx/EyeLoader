@@ -30,11 +30,11 @@ EyeLoader/
    |  |- URLResolver.swift          SearchEngine enum + input -> URL/search resolution
    |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; shared typography/spacing tokens; binds isEditing; shows the suggestion list above the field while typing
    |  |- AddressSuggestions.swift   AddressSuggestionEngine (matches typed words against bookmarks + history: bookmarks first, prefix matches first, de-duplicated, max 6) + AddressSuggestionList row view (tap opens, arrow copies the address into the field)
-   |  |- BrowserBottomBar.swift     Floating pill: back / forward / home / downloads (ring + badge) / tabs / menu, with the DownloadLiveStrip above it while downloads run
+   |  |- BrowserBottomBar.swift     Theme-token tab count and pill inset; floating pill: back / forward / home / downloads (ring + badge) / tabs / menu, with the DownloadLiveStrip above it while downloads run
    |  |- BrowserMenuSheet.swift     Theme-token menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data) + "Script commands" list (GM_registerMenuCommand entries of the current page)
    |  |- BrowserContentView.swift   Web view + start page + error page + progress bar (+ fades) + left-edge swipe strip for popup tabs
    |  |- WebViewContainer.swift     UIViewRepresentable host for WKWebView
-   |  |- StartPageView.swift        Start page: hero, big search, quick links (Downloads/History/Bookmarks), favicon shortcut grid, Add tile
+   |  |- StartPageView.swift        Theme-token section spacing and search/shortcut typography; start page: hero, big search + local bookmark/history suggestions, quick links, favicon shortcut grid, Add tile
    |  |- TabSwitcherView.swift      Bottom-up tab grid: cards pinned to the bottom, floating bottom bar (... / count / + / Done); swipe right-to-left on a card closes it
    |  |- MediaDetector.swift        In-page video / stream detection (every frame) + detected media model
    |  |- MediaSheet.swift           Bottom sheet listing detected video / audio with quality, size, duration
