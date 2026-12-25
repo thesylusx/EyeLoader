@@ -130,3 +130,14 @@ The first Recently Closed implementation is on `feat/recently-closed-tabs`, base
 - Restoring recreates a fresh tab and loads the saved URL; it does not restore the original page's in-memory state, form contents, or WebKit back/forward history. The old group/parent relationship is not part of this branch's snapshot.
 - Close All intentionally remains a bulk-close operation and does not create 20 separate Recently Closed entries.
 - No Xcode/iOS build or iPhone device test has been run. Item #6 remains In Progress.
+
+
+## Implementation note — item #5 (Suspended Tabs architecture checkpoint)
+
+Suspended Tabs has not been implemented. Source inspection on `feat/recently-closed-tabs` found that:
+- `BrowserTab` owns an immutable, non-optional `WKWebView` (`let webView`); tab state, navigation delegates, KVO observers, message handlers, userscripts, content rules, and media detection are wired directly to that instance.
+- `BrowserContentView` and `BrowserManager` access `tab.webView` directly. The userscript bridge also enumerates live WebViews, and the custom player/media detector are tied to the tab lifecycle.
+- A true memory-saving suspension therefore requires a coordinated optional-WebView/lazy-recreation refactor, including observer/delegate teardown and reattachment, script/content-rule reinstallation, bridge registration, download handoff protection, player/audio shutdown policy, and a persisted navigation snapshot.
+- Merely calling `stopLoading()` or detaching the view would not release the retained WKWebView and is not accepted as completed suspension.
+
+The work is deferred rather than shipping a misleading or unsafe implementation. It remains In Progress and needs a dedicated lifecycle refactor with build and device regression coverage.
