@@ -174,3 +174,28 @@ Baseline: `feat/ui-ux-premium` / `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`
 
 ### Boundary
 No claim of build success or device verification until the manual IPA workflow and iPhone tests complete.
+
+
+## 2026-12-25 — Theme consistency batch 1
+
+Branch: `fix/tab-switcher-stable-layout`
+Parent: `1b91354c2b61c03c7d3eb830927a5347ec90578d`
+
+### Source findings
+- The Theme mode picker and quick sheet used local font sizes, corner radii and spacing instead of the shared NovaSurf design tokens.
+- The Userscripts manager/editor used a mix of local font sizes, spacing and per-row backgrounds rather than the shared Settings row treatment.
+
+### Changes
+- [x] Aligned the three-way System / Light / Dark picker with shared typography, spacing, corner-radius and accent-gradient tokens.
+- [x] Aligned the quick Appearance sheet title, spacing and padding with shared tokens.
+- [x] Applied shared row surfaces to both Userscripts sections; standardized list and editor typography/spacing while preserving monospaced script code.
+- [x] Kept ThemeManager behavior, stored preference key, userscript store operations, import flow and script runtime behavior unchanged.
+
+### Verification
+- [x] Reviewed the two target files and exact token declarations in AppTheme.swift / Components.swift.
+- [x] Confirmed this batch changes presentation only; no settings keys or userscript engine files changed.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Light/Dark, System appearance, Dynamic Type, Theme picker selection, Userscripts empty/list/editor states: pending.
+
+### Boundary
+Source-level consistency work only. No claim of successful iOS build or device visual verification.
