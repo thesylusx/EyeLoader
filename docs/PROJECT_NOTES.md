@@ -121,7 +121,19 @@ Personal-use native SwiftUI iOS app: browser + download engine + custom video pl
 ## 2026-12-26 — Current continuation state
 
 - Current main head is `534f452534003d11dd4bbe8585aca4140557e0e8` plus the documentation-only commits in this checkpoint.
-- PR #4 (`integration/stability-next`) is the active download reliability candidate: 24 ahead / 15 behind, three source files changed, no build/device test yet.
+- PR #6 (`integration/download-stability`) is the active download reliability candidate: 3 ahead / 0 behind, three source files changed, no build/device test yet.
 - PR #3 Tab Groups: successful Actions run #41 and owner installation are recorded; grouped-tab regression remains pending.
 - `feat/browser-gestures` is 164 ahead / 33 behind main and is not to be merged directly.
 - Claude is unavailable; Player-only work and HLS muxing are paused. Do not trigger Actions or merge without owner approval.
+
+
+## 2026-12-26 — PR #6 replaces stale PR #4
+
+- Active download candidate: `integration/download-stability`, Draft PR #6, 3 ahead / 0 behind main, exactly three source files, mergeable=true.
+- PR #4 closed without merging because it contained stale docs and diverged from main. PR #2 is also closed as superseded.
+- No build, Actions, or device test has run. Preserve the three source changes but do not merge until verification passes.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
