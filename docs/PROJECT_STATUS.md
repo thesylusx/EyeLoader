@@ -96,3 +96,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Standardized the Browser Menu grid spacing, sheet insets, script-command row spacing, badge typography, and tile-label typography on shared Theme tokens.
 - Kept icon glyph sizes, 44 pt New Tab control, 48 pt tile touch area, action order, sheet behavior, and all browser actions unchanged.
 - This is presentation-only; Xcode build and Light/Dark, Dynamic Type, and touch-target checks remain pending.
+
+
+## 2026-12-25 — Address Bar theme consistency (source committed; build/device check pending)
+- Standardized address-field typography, Cancel action typography, media-count badge typography, and common field/suggestion spacing on shared Theme tokens.
+- Kept deliberately sized media/reload/lock glyphs and all address editing, suggestions, gestures, reload and navigation behavior unchanged.
+- Xcode build and iPhone keyboard/focus, suggestion, Light/Dark and Dynamic Type checks remain pending.
