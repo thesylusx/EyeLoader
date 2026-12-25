@@ -225,7 +225,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         pendingRestoreURL = nil
         errorMessage = nil
         isHome = false
-        webView.load(URLRequest(url: url))
+        webView.load(URLRequest(url: TrackingProtection.clean(url)))
     }
 
     /// Fills in a tab from the saved session without loading anything. `startOnHome` keeps the clean start page
@@ -245,7 +245,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         pendingRestoreURL = nil
         errorMessage = nil
         isHome = false
-        webView.load(URLRequest(url: target))
+        webView.load(URLRequest(url: TrackingProtection.clean(target)))
     }
 
     func goBack() {
@@ -475,6 +475,26 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
                  preferences: WKWebpagePreferences,
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         applySiteSettings(to: preferences, for: navigationAction)
+
+        // Clean campaign identifiers on main-frame GET navigations. Keep POST bodies and
+        // WebKit-managed downloads untouched because their URLs may carry one-time tokens.
+        if !navigationAction.shouldPerformDownload,
+           navigationAction.targetFrame?.isMainFrame == true,
+           (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
+           let originalURL = navigationAction.request.url,
+           let scheme = originalURL.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" {
+            let cleanedURL = TrackingProtection.clean(originalURL)
+            if cleanedURL != originalURL {
+                var cleanedRequest = navigationAction.request
+                cleanedRequest.url = cleanedURL
+                decisionHandler(.cancel, preferences)
+                DispatchQueue.main.async {
+                    webView.load(cleanedRequest)
+                }
+                return
+            }
+        }
 
         if let target = navigationAction.request.url,
            let scheme = target.scheme?.lowercased(),
