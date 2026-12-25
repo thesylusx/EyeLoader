@@ -41,7 +41,8 @@ EyeLoader/
    |  |- MediaPlayerView.swift       Native AVPlayer model, fullscreen controls, PiP, speed, scrubber and gestures
    |  |- PlayerExtras.swift          Now Playing, remote commands, playback position, background audio/layer lifecycle
    |  |- PlayerSubtitles.swift       External SRT/WebVTT parser, timeline, controller and overlay
-   |  `- PlaybackPositionStore.swift Per-media remembered playback position
+   |  |- PlaybackPositionStore.swift Per-media remembered playback position
+   |  `- InlineVideoSync.swift       Keeps the page video and native AVPlayer handoff/resume in sync
    |- Downloads/
    |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
    |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
