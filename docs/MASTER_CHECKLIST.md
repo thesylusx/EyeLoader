@@ -33,7 +33,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 - [PENDING] Search / filter / rename; verify actual multi-range behavior and background relaunch on device.
 
 ## F. Native Player
-- [DONE IN SOURCE] Native AVPlayer screen, audio-only stream presentation, Now Playing / remote commands, playback position, seek/scrubber, 0.5x–4x speed, double-tap ±10 s, brightness/volume gestures, orientation, portrait-first entry and swipe-down dismissal.
+- [DONE IN SOURCE] Native AVPlayer screen, audio-only stream presentation, Now Playing / remote commands, playback position, seek/scrubber, 0.5x–4x speed, double-tap ±10 s, horizontal swipe-to-seek, brightness/volume gestures, orientation, portrait-first entry and swipe-down dismissal.
 - [IN CODE — NOT BUILT] Per-tab AVPlayer ownership/reuse, conditional prewarm, safe page/native handoff, background lifecycle, native PiP, SRT/WebVTT import/overlay/delay, press-and-hold 2x, visible Native Player setting, conservative supported-format handling.
 - [DEVICE TEST PENDING] MP4 + HLS, first fullscreen/first frame, close/reopen, seek race, double audio, PiP enter/exit, background/foreground, interruptions, orientation restore, subtitle sync/delay, 0.5x–4x sync, long-press release, tab switch and page navigation.
 - [DEFERRED — SEPARATE TASK] HLS download audio rendition/muxing and codec-library support for unsupported containers; neither is a Native Player UI dependency.
