@@ -71,6 +71,7 @@ private let playerHookScript = #"""
     pending = null;
     if (!v) return -1;
     var t = -1;
+    var wasPlaying = !v.paused && !v.ended;
     try { t = v.currentTime || 0; } catch (e) {}
     try { if (v.dataset) v.dataset.elHeld = '1'; } catch (e) {}
     try { v.pause(); } catch (e) {}
@@ -79,7 +80,7 @@ private let playerHookScript = #"""
       var fe = document.fullscreenElement || document.webkitFullscreenElement;
       if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
     } catch (e) {}
-    return t;
+    return { time: t, playing: wasPlaying };
   };
   window.__eyeOpenPlaying = function () {
     if (current) take(current, null, 'bar');
@@ -226,12 +227,13 @@ extension BrowserTab {
 
     /// Pauses the page video, leaves any native fullscreen and reports the exact position it stopped at
     /// (nil = the frame did not answer, the position from the open message is used).
-    private func takePageVideo(in frame: WKFrameInfo, done: @escaping (Double?) -> Void) {
-        webView.evaluateJavaScript("window.__eyeTaken?window.__eyeTaken():-1;", in: frame, in: .page) { result in
-            if case .success(let value) = result, let t = (value as? NSNumber)?.doubleValue, t >= 0 {
-                done(t)
+    private func takePageVideo(in frame: WKFrameInfo, done: @escaping (Double?, Bool?) -> Void) {
+        webView.evaluateJavaScript("window.__eyeTaken?window.__eyeTaken():null;", in: frame, in: .page) { result in
+            if case .success(let value) = result, let payload = value as? [String: Any],
+               let t = (payload["time"] as? NSNumber)?.doubleValue, t >= 0 {
+                done(t, payload["playing"] as? Bool)
             } else {
-                done(nil)
+                done(nil, nil)
             }
         }
     }
@@ -290,14 +292,15 @@ extension BrowserTab {
                 // Only now pause the page and capture its final position. Retain the source frame so a tab switch
                 // during this short handoff can release the held webpage video.
                 self.playerSourceFrame = frame
-                self.takePageVideo(in: frame) { pageTime in
+                self.takePageVideo(in: frame) { pageTime, pageWasPlayingAtTake in
                     guard self.isOpeningPlayer else {
                         // A tab switch may happen after the JS pause but before its callback reaches native.
-                        self.resumeInlineVideo(at: pageTime ?? start, playing: true, in: frame)
+                        self.resumeInlineVideo(at: pageTime ?? start,
+                                               playing: pageWasPlayingAtTake ?? wasPlaying, in: frame)
                         return
                     }
                     guard let pageTime else {
-                        self.resumeInlineVideo(at: start, playing: true)
+                        self.resumeInlineVideo(at: start, playing: pageWasPlayingAtTake ?? wasPlaying)
                         self.releasePlayerModel()
                         if by == "bar" {
                             DownloadManager.shared.showToast("The webpage video could not be handed off safely")
@@ -308,7 +311,8 @@ extension BrowserTab {
                     }
 
                     let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
-                                                    startAt: pageTime, pageWasPlaying: wasPlaying,
+                                                    startAt: pageTime,
+                                                    pageWasPlaying: pageWasPlayingAtTake ?? wasPlaying,
                                                     pageSrc: src, pageDuration: duration)
                     if by == "native", #available(iOS 16.0, *) {
                         self.webView.closeAllMediaPresentations(completionHandler: {})
