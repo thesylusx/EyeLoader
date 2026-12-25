@@ -96,7 +96,7 @@ fix/webkit-download-resume — WKDownload resume data, bounded originating-WebVi
 
 ## Current batch
 
-Documentation consolidation on main is complete. The critical download-resume source has now been ported into `integration/stability-next`, created from current main. Next: finish source-level review of the download lifecycle, then prepare one combined XcodeGen/iOS Release build and owner device test gate. Do not trigger Actions until the owner authorizes the build.
+Documentation consolidation on main is complete. The critical download-resume source has now been ported into `integration/download-stability`, created from current main. Next: finish source-level review of the download lifecycle, then prepare one combined XcodeGen/iOS Release build and owner device test gate. Do not trigger Actions until the owner authorizes the build.
 
 
 ## 2026-12-25 security audit checkpoint
@@ -107,7 +107,17 @@ A source-level userscript bridge audit is recorded in `USERSCRIPT_BRIDGE_SECURIT
 ## Live repository checkpoint — 2026-12-26
 
 - Current `main`: latest documentation commits follow baseline `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- Draft PR #4 / `integration/stability-next`: 24 commits ahead / 15 behind (diverged after main-only documentation updates) main; eight files differ from the merge base: three download source files and five documentation files. Source review underway; build and iPhone matrix pending.
+- Draft PR #6 / `integration/download-stability`: 3 commits ahead / 0 behind (diverged after main-only documentation updates) main; exactly three download source files differ from main. Source review underway; build and iPhone matrix pending.
 - Draft PR #3 / `feat/advanced-tab-management`: prior Actions run #41 passed and owner installed the IPA; grouped-tab regression pending.
 - `feat/browser-gestures`: 164 ahead / 33 behind main; source-only cumulative browser batch, not safe for direct merge.
-- Next: finish PR #4 source review, obtain owner authorization for build/device tests, then Tab Groups regression and consolidated browser regression. Keep HLS muxing deferred.
+- Next: finish PR #6 source review, obtain owner authorization for build/device tests, then Tab Groups regression and consolidated browser regression. Keep HLS muxing deferred.
+
+
+## Download integration correction — 2026-12-26
+
+The active download candidate is Draft PR #6 on `integration/download-stability`: 3 commits ahead / 0 behind main, exactly three source files, mergeable=true. PR #4 was closed without merging because its documentation snapshot diverged from updated main; PR #2 remains superseded. No build or device test has run.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
