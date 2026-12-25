@@ -67,3 +67,8 @@ Security audit note: the userscript bridge currently runs in the page world. A s
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Settings overview PR #7
+- `feat/custom-site-settings-overview` is based directly on current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`.
+- Draft PR #7 adds the customised website settings overview in one focused source change plus synchronized status documentation.
+- Source review is complete; Xcode build and owner iPhone checks have not been run. Keep Draft.
