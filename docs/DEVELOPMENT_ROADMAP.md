@@ -41,7 +41,7 @@ Boundary: WebKit resume is same-process only in this design. If no resume data i
 - Retain one AVPlayer model per tab across fullscreen dismissal; reuse only when the exact media URL and request headers match. Release it on tab change or page navigation.
 - Conditional prewarm loads the native AVPlayerItem while the webpage keeps playing; activate the audio session and pause the webpage only after the item is ready. On preparation/handoff failure, keep or return to webpage playback.
 - Safe handoff captures the final page position and prevents simultaneous page/native audio. Closing the custom player resumes the page at the saved position.
-- Native controls include seek/scrubber, double-tap ±10 s, press-and-hold 2x, 0.5x–4x speed, orientation, portrait-first entry, swipe-down dismissal, brightness/volume gestures, buffering/failure/retry UI.
+- Native controls include seek/scrubber, horizontal swipe-to-seek with live preview, double-tap ±10 s, press-and-hold 2x, 0.5x–4x speed, orientation, portrait-first entry, swipe-down dismissal, brightness/volume gestures, buffering/failure/retry UI.
 - External SRT/WebVTT subtitles include Files import, validation, cue timing, enable/disable and delay.
 - Native AVPlayer PiP follows Settings > Player & Media; background audio, Now Playing and remote commands use the existing audio background capability.
 - Only explicitly supported AVPlayer file containers are opened in the native player; unsupported containers stay available through Quick Look. DRM, DASH and unsupported codecs are not promised.
