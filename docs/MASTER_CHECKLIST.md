@@ -63,7 +63,7 @@ All project documentation is canonical on `main`; implementation may remain on f
 
 ## 2026-12-26 continuation update
 
-- [IN CODE - NOT BUILT] PR #4 download reliability candidate is 19 commits ahead / 0 behind main and changes only three download source files. Build and owner iPhone matrix are still pending.
+- [IN CODE - NOT BUILT] PR #4 download reliability candidate is 24 commits ahead / 15 behind (diverged after main-only documentation updates) main and changes three download source files plus five documentation files. Build and owner iPhone matrix are still pending.
 - [DEVICE TEST PENDING] PR #3 Tab Groups has a successful prior Actions run #41 and owner-installed IPA; actual group/session regression still needs confirmation.
 - [IN CODE - NOT BUILT] Cumulative browser batch remains on `feat/browser-gestures` (164 ahead / 33 behind main); do not merge directly.
 - [DEFERRED] Player-only additions and HLS muxing remain paused while download reliability, tab management, and consolidated browser regression are higher priority.
