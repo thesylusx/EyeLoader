@@ -124,3 +124,14 @@ Main documentation is being finalized before creating the next source-only integ
 
 ### 2026-12-26 Settings progress
 The customised-sites overview is source-implemented on `feat/custom-site-settings-overview`. It reuses the existing per-site settings store and does not change stored data formats. Build and device checks remain outstanding.
+
+
+## 2026-12-26 — JSON Backup & Restore implementation candidate
+
+- Added `Settings > Backup & Restore` using iOS Files JSON import/export.
+- Format is versioned (`com.novasurf.browser-backup`, schema version 1) and limited to 25 MB.
+- Includes bookmarks, history, start-page shortcuts, userscripts, GM value storage, customised-site overrides, and supported browser preference keys.
+- Import validates the format/version, known keys, decodable stores, URL schemes and item limits before showing a count preview. Userscripts are called out as executable code. Restore verifies read-back and restores the pre-import snapshot if verification fails.
+- Restore uses the app's existing UserDefaults persistence keys. The user must close and reopen NovaSurf for in-memory stores and browser configuration to reload.
+- Excludes cookies/login sessions, web cache, downloads/active tasks and custom wallpaper image bytes.
+- Source implementation only. No Swift syntax check, XcodeGen/iOS Release build, Actions run or iPhone test has been performed.
