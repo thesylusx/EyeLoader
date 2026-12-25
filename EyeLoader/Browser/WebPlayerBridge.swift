@@ -64,15 +64,17 @@ private let playerHookScript = #"""
     pending = null;
     if (f) f();
   };
+  // Successful native handoff: discard the page-fullscreen fallback.
+  window.__eyeConfirm = function () { pending = null; };
   // Hands the video over: returns its exact position (so the custom player starts there), pauses it and leaves
   // any native fullscreen. -1 = no video known in this frame.
   window.__eyeTaken = function () {
     var v = current;
-    pending = null;
-    if (!v) return -1;
+    if (!v) return null;
     var t = -1;
     var wasPlaying = !v.paused && !v.ended;
     try { t = v.currentTime || 0; } catch (e) {}
+    if (!isFinite(t) || t < 0) return { time: -1, playing: wasPlaying };
     try { if (v.dataset) v.dataset.elHeld = '1'; } catch (e) {}
     try { v.pause(); } catch (e) {}
     try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
@@ -240,6 +242,7 @@ extension BrowserTab {
 
     /// Shows the custom player without the cover slide animation, so page -> player (and back) reads as one player.
     private func presentPlayer(_ request: StreamPlayRequest, from frame: WKFrameInfo) {
+        runInFrame("window.__eyeConfirm&&window.__eyeConfirm();", frame)
         playerSourceFrame = frame
         isOpeningPlayer = false
         var transaction = Transaction()
@@ -300,9 +303,9 @@ extension BrowserTab {
                         return
                     }
                     guard let pageTime else {
-                        self.resumeInlineVideo(at: start, playing: pageWasPlayingAtTake ?? wasPlaying)
                         self.releasePlayerModel()
                         if by == "bar" {
+                            self.runInFrame("window.__eyeConfirm&&window.__eyeConfirm();", frame)
                             DownloadManager.shared.showToast("The webpage video could not be handed off safely")
                         } else if by == "fs" {
                             self.runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
