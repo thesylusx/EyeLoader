@@ -188,6 +188,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     deinit {
+        isOpeningPlayer = false
         keptPlayer?.stop()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: UrlLogStore.handlerName)
     }
