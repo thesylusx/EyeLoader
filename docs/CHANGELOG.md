@@ -3,6 +3,17 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Library presentation consistency (2026-12-25)
+
+### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
+- Library search-field and bookmark/history row spacing now use shared Theme tokens.
+- Search, navigation, context menus, deletion and download-list behavior are unchanged.
+
+### Verification status
+- Source diff reviewed; only `LibraryView.swift` changed in this batch.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone Light/Dark, keyboard/focus, search, context menus, swipe-to-delete and Dynamic Type: PENDING.
+
 ## Unreleased — Settings Hub spacing consistency (2026-12-25)
 
 ### Improved (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
