@@ -177,3 +177,13 @@ This is tracking-parameter cleanup, not comprehensive anti-fingerprinting. It do
 
 ### Next task
 Complete the device-safe design and implementation for item #2: per-site camera, microphone, location, JavaScript and autoplay permissions. Extend the existing `SiteSettings` model; do not create a parallel settings store.
+
+
+## 2026-12-25 — Per-site camera and microphone permissions
+
+- Added origin-scoped camera/microphone choices (Ask / Allow / Block) to `SiteSettingsStore`.
+- Added the Site Settings controls and iOS 15+ WKWebView media-capture delegate handling.
+- Deny media-capture requests from cross-origin frames; do not allow a subframe to inherit the top-level site's permission.
+- Added `NSCameraUsageDescription` and `NSMicrophoneUsageDescription` to the XcodeGen project configuration.
+- Location permission and per-site autoplay are still pending; this is only a partial implementation of feature #2.
+- No Xcode/iOS build or device test has been run yet.
