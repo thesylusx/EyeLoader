@@ -70,3 +70,11 @@ Download reliability → tab management → consolidated browser regression → 
 - Opened Draft PR #4 from `integration/stability-next` to `main`. It is based on current main, 15 commits ahead / 0 behind, reports mergeable=true, and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
 - Closed old Draft PR #2 as superseded (not merged) after porting its three source files into the current-main integration branch. Added a comment linking PR #4; the old feature branch remains as history.
 - PR #4 remains Draft. No XcodeGen/iOS Release build, Actions workflow, or owner device test has been run.
+
+
+## 2026-12-25 — Userscript bridge security audit
+
+- Inspected `UserScriptBridge.swift`, `UserScripts.swift`, and `BrowserManager.swift` on the current-main integration baseline.
+- Confirmed the native `eyeloaderGM` handler and userscript wrappers currently use the page world; native checks validate token/script/enabled state but do not visibly validate live WebView membership, native @match/@exclude scope, @noframes frame restrictions, or expected content world.
+- Recorded the trust-boundary risk and a phased remediation plan in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`.
+- No security code was changed: a partial token/origin patch would not solve page-world tampering. The next implementation should move privileged userscript execution and its native handler into a dedicated named WKContentWorld, with a tested unsafeWindow compatibility plan.
