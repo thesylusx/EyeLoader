@@ -92,6 +92,7 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
 ## Current active batches
-- Current owner sequencing: continue 3–4 coherent source batches before the next combined build/device regression; do not trigger the manual workflow during code editing.
+- Current owner sequencing: seven UI/Settings source batches have been accumulated on `fix/tab-switcher-stable-layout`; do not trigger the manual workflow until the owner begins the grouped build/test cycle.
 - `feat/ui-ux-premium` — Player/UI source through `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`; orientation, swipe-to-dismiss, seeking, speed and external subtitle work recorded above. Xcode build and iPhone tests pending.
-- `fix/webkit-download-resume` — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration. Separate workstream; Swift syntax parsing passed for its batch, Xcode build and iPhone test remain pending.
+- `fix/webkit-download-resume` — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration, plus URLSession pause/range-validator changes. This branch has diverged from `fix/tab-switcher-stable-layout`; do not merge it wholesale. Review and port the download-engine changes deliberately before the eventual combined build. Xcode build and iPhone test remain pending.
+- `fix/tab-switcher-stable-layout` — Tab Switcher P0 source fix plus Theme/Settings/Browser presentation batches and Customised Sites overview. Source committed; Xcode build/device verification pending. It is based on `feat/ui-ux-premium`, not on the download-resume branch.
