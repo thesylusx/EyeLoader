@@ -118,3 +118,15 @@ The pinned-tab source implementation is on `feat/pinned-tabs`:
 - Start-page tabs also restore their pin state even when they have no saved URL.
 - Memory suspension is deliberately not part of this slice. It needs a separate WKWebView lifecycle design so active playback, downloads, forms, and session restoration are not disrupted.
 - No Xcode/iOS build or iPhone device test has been run. Item #5 remains In Progress.
+
+
+## Implementation note — item #6 (Recently Closed first slice)
+
+The first Recently Closed implementation is on `feat/recently-closed-tabs`, based on `feat/pinned-tabs`:
+- Added a lightweight Codable snapshot containing the closed tab's HTTP(S) URL, title, whether it was showing the start page, and close time. The snapshot does not retain the original WKWebView.
+- Recently Closed entries persist separately from the open-tab session and are loaded at app startup.
+- Closing an unpinned tab records a snapshot; the list is capped at 20 entries. Pinned tabs remain protected and are not added because they cannot be closed.
+- Added Undo Close Tab and a Recently Closed submenu to the tab switcher's More menu.
+- Restoring recreates a fresh tab and loads the saved URL; it does not restore the original page's in-memory state, form contents, or WebKit back/forward history. The old group/parent relationship is not part of this branch's snapshot.
+- Close All intentionally remains a bulk-close operation and does not create 20 separate Recently Closed entries.
+- No Xcode/iOS build or iPhone device test has been run. Item #6 remains In Progress.
