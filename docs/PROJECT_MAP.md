@@ -57,7 +57,7 @@ EyeLoader/
       |- AdBlockSettingsPage.swift  Ad-block master switch, filter lists, custom/allowed domains, pop-up and banner settings
       |- ToolboxSettingsPage.swift  Quick player/browser controls, userscripts toggle, cache/cookie cleanup actions
       |- SettingsView.swift         Settings hub (section list)
-      |- SettingsPages.swift        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
+      |- SettingsPages.swift             Settings pages incl. Customised Sites overview (combined per-site overrides + ad-block exemptions)        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
       `- UserScriptsView.swift      Userscript manager list + editor sheet; shared NovaSurf row and editor styling
 ```
 
