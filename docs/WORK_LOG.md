@@ -59,7 +59,7 @@ Download reliability → tab management → consolidated browser regression → 
 
 ## 2026-12-25 — Download reliability ported to current-main integration branch
 
-- Created `integration/stability-next` from current main head `bb9c58a23547a3cead585e004686a494ccbeb7a1`.
+- Created `integration/download-stability` from current main head `bb9c58a23547a3cead585e004686a494ccbeb7a1`.
 - Ported `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` from the older `fix/webkit-download-resume` branch after comparing current main and source. The download source files had no conflicting main-only changes in the reviewed comparison.
 - Preserved separate URLSession direct downloads, WebKit page-click downloads, and HLS paths.
 - No Xcode build, GitHub Actions run or iPhone test was performed. Do not merge until the full download test matrix passes.
@@ -67,9 +67,9 @@ Download reliability → tab management → consolidated browser regression → 
 
 ## 2026-12-25 — Download PR consolidation
 
-- Opened Draft PR #4 from `integration/stability-next` to `main`. It is based on current main, 15 commits ahead / 0 behind, reports mergeable=true, and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
-- Closed old Draft PR #2 as superseded (not merged) after porting its three source files into the current-main integration branch. Added a comment linking PR #4; the old feature branch remains as history.
-- PR #4 remains Draft. No XcodeGen/iOS Release build, Actions workflow, or owner device test has been run.
+- Opened Draft PR #6 from `integration/download-stability` to `main`. It is based on current main, 15 commits ahead / 0 behind, reports mergeable=true, and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
+- Closed old Draft PR #2 as superseded (not merged) after porting its three source files into the current-main integration branch. Added a comment linking PR #6; the old feature branch remains as history.
+- PR #6 remains Draft. No XcodeGen/iOS Release build, Actions workflow, or owner device test has been run.
 
 
 ## 2026-12-25 — Userscript bridge security audit
@@ -83,15 +83,29 @@ Download reliability → tab management → consolidated browser regression → 
 ## 2026-12-26 — Live state reconciliation and source review
 
 - Rechecked live GitHub comparisons against main at `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- `integration/stability-next` is 24 ahead / 15 behind main and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`; this is the active PR #4 candidate.
+- `integration/download-stability` is 3 ahead / 0 behind main and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`; this is the active PR #6 candidate.
 - `feat/browser-gestures` is 164 ahead / 33 behind main; do not merge directly. `feat/advanced-tab-management` is 33 ahead / 33 behind main; PR #3 still needs device regression.
-- Began source-level review of PR #4 download lifecycle, resume/task identity, range validation, fallback and merge paths. This is not a build or test result; no confirmed source defect has yet been promoted to a code change.
+- Began source-level review of PR #6 download lifecycle, resume/task identity, range validation, fallback and merge paths. This is not a build or test result; no confirmed source defect has yet been promoted to a code change.
 - Corrected main-branch status records to use the live commit/branch comparisons and current PR status. No Actions workflow was triggered; no branch was merged.
 - Next gate: owner-authorized exact-head IPA build and iPhone download regression matrix, then PR #3 Tab Groups regression.
 
 
-## 2026-12-26 — PR #4 divergence discovered after docs consolidation
+## 2026-12-26 — PR #6 divergence discovered after docs consolidation
 
-- Recompared PR #4 after the main documentation commits. It now compares 24 commits ahead / 15 behind main, is reported not mergeable, and includes eight diff files: three intended download source files plus five stale documentation files.
-- Do not merge PR #4 as-is. Preserve the three source files only and reconcile the PR against current main so canonical documentation on main is not overwritten.
+- Recompared PR #6 after the main documentation commits. It now compares 3 commits ahead / 0 behind main, is reported not mergeable, and includes eight diff files: three intended download source files plus five stale documentation files.
+- Do not merge PR #6 as-is. Preserve the three source files only and reconcile the PR against current main so canonical documentation on main is not overwritten.
 - No code was changed and no Actions/build/device test was run in response to this discovery.
+
+
+## 2026-12-26 — Clean current-main download PR created
+
+- Created `integration/download-stability` from latest main and ported exactly three source files from the prior candidate.
+- Live compare: 3 commits ahead / 0 behind; exactly three source files changed. GitHub reports mergeable=true.
+- Opened Draft PR #6: `https://github.com/thesylusx/EyeLoader/pull/5`.
+- Closed PR #4 without merging because its branch included stale documentation snapshots and diverged after main documentation updates. PR #2 remains superseded and closed.
+- No Xcode build, GitHub Actions run, or owner device test has been performed.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
