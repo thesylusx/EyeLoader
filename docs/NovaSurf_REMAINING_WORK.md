@@ -1,7 +1,7 @@
 # NovaSurf — Remaining Work & Completion Plan
 
 **Repository:** `thesylusx/EyeLoader`  
-**Active integration branch:** `integration/stability-current`  
+**Active integration branch:** `integration/download-stability`  
 **Last branch HEAD checked:** `98a1283195689ffbf17a742e417fd36d3aad6e2f`  
 **Status date:** 2026-12-24
 
@@ -71,27 +71,32 @@
 
 ## Immediate next task
 
-Complete source review of Draft PR #5 (`integration/stability-current`) and, only after owner authorization, build and device-test the download reliability candidate. Player/UI polish and HLS muxing are paused behind download and tab-management stability gates. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
+Complete source review of Draft PR #6 (`integration/download-stability`) and, only after owner authorization, build and device-test the download reliability candidate. Player/UI polish and HLS muxing are paused behind download and tab-management stability gates. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
 
 
 ## 2026-12-25 priority update
 
-The download reliability source from the old `fix/webkit-download-resume` branch is now ported to `integration/stability-current`, which starts from current main. This is not verified yet. The immediate next gate is a full build and owner iPhone test matrix. Tab Groups device regression follows. Player/HLS expansion is intentionally paused until these stability gates are cleared.
+The download reliability source from the old `fix/webkit-download-resume` branch is now ported to `integration/download-stability`, which starts from current main. This is not verified yet. The immediate next gate is a full build and owner iPhone test matrix. Tab Groups device regression follows. Player/HLS expansion is intentionally paused until these stability gates are cleared.
 
 
 ## 2026-12-26 continuation update
 
-- PR #5 is 3 ahead / 0 behind main and changes exactly three download source files. No Xcode build or owner device test has been performed.
+- PR #6 is 3 ahead / 0 behind main and changes exactly three download source files. No Xcode build or owner device test has been performed.
 - PR #3 is still awaiting grouped-tab device regression.
 - The cumulative browser feature branch is 164 ahead / 33 behind main and is not safe to merge directly.
 - Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → customised-sites overview → JSON backup/restore → HLS feasibility.
 
 
-## PR #5 integration warning — 2026-12-26
+## PR #6 integration warning — 2026-12-26
 
-Main-only documentation updates made the existing PR #5 branch diverge: live compare is 3 ahead / 0 behind and GitHub reports not mergeable. Its PR diff includes five documentation files in addition to the three intended download source files. Do not merge as-is; preserve the source changes and reconcile against current main first.
+Main-only documentation updates made the existing PR #6 branch diverge: live compare is 3 ahead / 0 behind and GitHub reports not mergeable. Its PR diff includes five documentation files in addition to the three intended download source files. Do not merge as-is; preserve the source changes and reconcile against current main first.
 
 
 ## Current download candidate — 2026-12-26
 
-PR #5 (`integration/stability-current`) is the clean current-main candidate: 3 commits ahead / 0 behind, exactly three download source files changed, mergeable=true. It remains Draft and unbuilt/untested. PR #4 was closed without merging because it contained stale docs; PR #2 is also superseded.
+PR #6 (`integration/download-stability`) is the clean current-main candidate: 3 commits ahead / 0 behind, exactly three download source files changed, mergeable=true. It remains Draft and unbuilt/untested. PR #4 was closed without merging because it contained stale docs; PR #2 is also superseded.
+
+
+## 2026-12-26 — Final clean-branch preparation
+
+Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
