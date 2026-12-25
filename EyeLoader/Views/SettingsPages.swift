@@ -143,7 +143,8 @@ struct CustomisedSitesPage: View {
     }
 
     private func reset(_ domain: String) {
-        store.reset(host: domain)
+        // Only reset a matching SiteSettings key; an allowed subdomain must not clear its parent site's overrides.
+        if store.sites[domain] != nil { store.reset(host: domain) }
         let remaining = AdBlocker.domains(from: exemptText).filter { $0 != domain }
         exemptText = remaining.joined(separator: "\n")
     }
