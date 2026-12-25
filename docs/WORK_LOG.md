@@ -307,3 +307,20 @@ Branch: `feat/browser-gestures`
 - Source and documentation changes committed.
 - No XcodeGen/iOS build or iPhone device test has been run.
 - Reader extraction remains heuristic; complex pages may still produce incomplete content.
+
+
+## 2026-12-25 — User-Agent presets integrated
+
+Branch: `feat/browser-gestures`
+
+### Changes
+- Ported the completed User-Agent preset implementation into the current feature branch without replacing newer BrowserSettings, BrowserTab or SettingsPages work.
+- Added Default Safari, Chrome on iOS, Firefox on iOS and Desktop Safari choices in General settings.
+- New tabs capture the selected preset; Desktop Mode takes precedence and restores the selected mobile preset when disabled.
+- Added the setting to Reset Settings.
+- Corrected the status inventory to mark item #10 In Progress rather than Missing.
+
+### Remaining scope
+- User-entered custom User-Agent and per-site overrides/persistence are not implemented.
+- Profile version strings have not been live-validated.
+- No XcodeGen/iOS build or iPhone runtime test has been run.
