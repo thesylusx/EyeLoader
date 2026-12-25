@@ -83,8 +83,15 @@ Download reliability → tab management → consolidated browser regression → 
 ## 2026-12-26 — Live state reconciliation and source review
 
 - Rechecked live GitHub comparisons against main at `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- `integration/stability-next` is 19 ahead / 0 behind main and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`; this is the active PR #4 candidate.
+- `integration/stability-next` is 24 ahead / 15 behind main and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`; this is the active PR #4 candidate.
 - `feat/browser-gestures` is 164 ahead / 33 behind main; do not merge directly. `feat/advanced-tab-management` is 33 ahead / 33 behind main; PR #3 still needs device regression.
 - Began source-level review of PR #4 download lifecycle, resume/task identity, range validation, fallback and merge paths. This is not a build or test result; no confirmed source defect has yet been promoted to a code change.
 - Corrected main-branch status records to use the live commit/branch comparisons and current PR status. No Actions workflow was triggered; no branch was merged.
 - Next gate: owner-authorized exact-head IPA build and iPhone download regression matrix, then PR #3 Tab Groups regression.
+
+
+## 2026-12-26 — PR #4 divergence discovered after docs consolidation
+
+- Recompared PR #4 after the main documentation commits. It now compares 24 commits ahead / 15 behind main, is reported not mergeable, and includes eight diff files: three intended download source files plus five stale documentation files.
+- Do not merge PR #4 as-is. Preserve the three source files only and reconcile the PR against current main so canonical documentation on main is not overwritten.
+- No code was changed and no Actions/build/device test was run in response to this discovery.
