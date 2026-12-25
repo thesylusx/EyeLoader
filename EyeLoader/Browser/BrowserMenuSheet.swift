@@ -21,7 +21,7 @@ struct BrowserMenuSheet: View {
     @State private var showSite = false
     @State private var showUrlLog = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 4)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: Theme.Space.s), count: 4)
 
     /// The page URL when a real web page is showing (find / bookmark / share / dark page need one).
     private var pageURL: URL? {
@@ -89,9 +89,9 @@ struct BrowserMenuSheet: View {
                     commandsSection
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 22)
-            .padding(.bottom, 16)
+            .padding(.horizontal, Theme.Space.xl)
+            .padding(.top, Theme.Space.xl)
+            .padding(.bottom, Theme.Space.l)
         }
         .background(Theme.background.ignoresSafeArea())
         .presentationDragIndicator(.visible)
@@ -131,7 +131,7 @@ struct BrowserMenuSheet: View {
             } else {
                 NovaLogoMark(size: 44)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(tab.isHome ? "NovaSurf" : tab.title)
                     .font(Theme.Typo.headline)
                     .foregroundColor(Theme.textPrimary)
@@ -189,10 +189,10 @@ struct BrowserMenuSheet: View {
                     .font(Theme.Typo.footnote)
                     .foregroundColor(Theme.textSecondary)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Theme.Typo.captionStrong)
                     .foregroundColor(Theme.textSecondary)
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Theme.Space.m)
             .frame(minHeight: 54)
             .contentShape(Rectangle())
         }
@@ -229,11 +229,11 @@ struct BrowserMenuSheet: View {
                     scriptBridge.run(command, in: tab.webView)
                     dismiss()
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: Theme.Space.m) {
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 22))
                             .foregroundStyle(Theme.accentGradient)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                             Text(command.caption)
                                 .font(Theme.Typo.subheadlineStrong)
                                 .foregroundColor(Theme.textPrimary)
@@ -246,7 +246,7 @@ struct BrowserMenuSheet: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, Theme.Space.m)
                     .novaSurface(RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous))
                 }
                 .buttonStyle(.novaPress)
@@ -289,7 +289,7 @@ struct BrowserMenuSheet: View {
 
     private func label(_ title: String, _ icon: String, active: Bool, destructive: Bool, badge: Int) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
-        return VStack(spacing: 6) {
+        return VStack(spacing: Theme.Space.xs) {
             Image(systemName: icon)
                 .font(.system(size: 19, weight: .medium))
                 .foregroundColor(destructive ? Theme.danger : (active ? Color.white : Theme.textPrimary))
@@ -299,7 +299,7 @@ struct BrowserMenuSheet: View {
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text("\(badge)")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(Theme.Typo.micro)
                             .foregroundColor(.white)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -308,7 +308,7 @@ struct BrowserMenuSheet: View {
                     }
                 }
             Text(title)
-                .font(.system(size: 12, weight: .medium))
+                .font(Theme.Typo.caption)
                 .foregroundColor(Theme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
