@@ -152,7 +152,7 @@ private let playerHookScript = #"""
 
 enum WebPlayerHook {
     static let handlerName = "eyePlayer"
-    /// Hidden switch (no Settings row yet): defaults to on.
+    /// User preference for opening supported web streams in NovaSurf's native player.
     static var isEnabled: Bool { BrowserSettings.playInApp }
     static var script: WKUserScript {
         WKUserScript(source: playerHookScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
