@@ -45,6 +45,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: "NovaSurf uses the camera only when you allow a website to request camera access."
         NSMicrophoneUsageDescription: "NovaSurf uses the microphone only when you allow a website to request microphone access."
+        NSLocationWhenInUseUsageDescription: "NovaSurf shares your location with a website only when you allow that website to request location access."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UIFileSharingEnabled: true
