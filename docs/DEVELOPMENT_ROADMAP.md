@@ -48,13 +48,14 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 
 ## Phase 3 — Browser UI/UX and settings
 - [IN CODE / BUILD PENDING] Library consistency: search-field and bookmark/history row spacing now use shared Theme tokens; search, deletion and context-menu behavior unchanged.
+- [IN CODE / BUILD PENDING] Start Page consistency: section spacing and search/shortcut typography now use shared Theme tokens; search suggestions, navigation, shortcut actions and fixed icon/touch geometry preserved.
+- [IN CODE / BUILD PENDING] Bottom Bar consistency: tab-count typography and pill inset now use shared Theme tokens; button glyphs, 50 pt controls, download strip and actions preserved.
 - [IN CODE / BUILD PENDING] Settings Hub spacing: brand card and navigation rows now use shared Theme spacing tokens; navigation order and destinations unchanged.
 - [IN CODE / BUILD PENDING] Address Bar consistency: field/Cancel/badge typography and common insets now use shared Theme tokens; fixed lock/reload/media glyph sizes and behavior remain unchanged.
 - [IN CODE / BUILD PENDING] Browser Menu theme consistency: tile labels, badges, grid/sheet spacing and script-command rows now use shared Theme tokens; fixed icon sizes and touch areas are retained.
 - [IN CODE / BUILD PENDING] Customised Sites overview: lists saved display/protection overrides and ad-block exemptions together; per-site reset clears both stores. Editing individual values remains in Menu > Site.
 - [IN CODE / BUILD PENDING] Downloads presentation consistency batch 2: common typography, spacing and surface radii now use shared Theme tokens; SF Symbol sizes and download behavior remain unchanged.
 - [IN CODE / BUILD PENDING] Theme consistency batch 1: Theme picker/quick sheet and Userscripts list/editor now use shared NovaSurf typography, spacing, radius and surface tokens. Verify Light/Dark and Dynamic Type in the next combined build.
-- Finish customised-sites overview in Settings.
 - Refine address bar, bottom bar, tab switcher, menu, downloads list, and start page against existing purple native design references.
 - Improve Dynamic Type, VoiceOver, contrast, 44 pt controls, and keyboard behavior.
 - No wholesale redesign without screen-by-screen specification and owner screenshots.
@@ -93,7 +94,7 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
 ## Current active batches
-- Current owner sequencing: seven UI/Settings source batches have been accumulated on `fix/tab-switcher-stable-layout`; do not trigger the manual workflow until the owner begins the grouped build/test cycle.
+- Current owner sequencing: nine UI/Settings source batches plus the Tab Switcher fix and download reliability source port are accumulated on `fix/tab-switcher-stable-layout`; do not trigger the manual workflow or begin device testing until the owner gives the next command.
 - `feat/ui-ux-premium` — Player/UI source through `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`; orientation, swipe-to-dismiss, seeking, speed and external subtitle work recorded above. Xcode build and iPhone tests pending.
 - `fix/webkit-download-resume` — source branch for the download-engine changes. Its three source files have been deliberately ported to `fix/tab-switcher-stable-layout`; no branch-wide merge was performed.
-- `fix/tab-switcher-stable-layout` — Tab Switcher P0 source fix, Theme/Settings/Browser presentation batches, Customised Sites overview, and the three-file download reliability port. Source committed; Xcode build/device verification pending. It is based on `feat/ui-ux-premium`.
+- `fix/tab-switcher-stable-layout` — Tab Switcher P0 source fix, Theme/Settings/Browser presentation batches (including Start Page and Bottom Bar), Customised Sites overview, and the three-file download reliability port. Source committed; Xcode build/device verification pending. It is based on `feat/ui-ux-premium`.
