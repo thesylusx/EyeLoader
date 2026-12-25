@@ -499,9 +499,46 @@ final class MediaPlayerModel: ObservableObject {
 
 // MARK: - Video surface
 
-final class PlayerLayerView: UIView {
+final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private(set) var pictureInPictureController: AVPictureInPictureController?
+    var onPictureInPictureStateChange: ((Bool, Bool, Bool) -> Void)?
+    var isPictureInPictureActive: Bool { pictureInPictureController?.isPictureInPictureActive ?? false }
+
+    func configurePictureInPicture() {
+        guard AVPictureInPictureController.isPictureInPictureSupported() else {
+            onPictureInPictureStateChange?(false, false, false)
+            return
+        }
+        if pictureInPictureController == nil {
+            pictureInPictureController = AVPictureInPictureController(playerLayer: playerLayer)
+            pictureInPictureController?.delegate = self
+            pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = true
+        }
+        let controller = pictureInPictureController
+        onPictureInPictureStateChange?(true, controller?.isPictureInPictureActive ?? false,
+                                       controller?.isPictureInPicturePossible ?? false)
+    }
+
+    func startPictureInPicture() {
+        configurePictureInPicture()
+        guard let controller = pictureInPictureController, controller.isPictureInPicturePossible else { return }
+        controller.startPictureInPicture()
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        onPictureInPictureStateChange?(true, true, true)
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        onPictureInPictureStateChange?(true, false, pictureInPictureController.isPictureInPicturePossible)
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        onPictureInPictureStateChange?(true, false, pictureInPictureController.isPictureInPicturePossible)
+    }
 
     private var foregroundObserver: NSObjectProtocol?
     private var attachedBefore = false
@@ -521,6 +558,7 @@ final class PlayerLayerView: UIView {
             // picture for a moment right when the player opened.
             if attachedBefore { rebind() }
             attachedBefore = true
+            configurePictureInPicture()
             if foregroundObserver == nil {
                 foregroundObserver = NotificationCenter.default.addObserver(
                     forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -537,20 +575,44 @@ final class PlayerLayerView: UIView {
     }
 }
 
+final class PlayerSurfaceController: ObservableObject {
+    @Published private(set) var isPiPAvailable = false
+    @Published private(set) var isPiPActive = false
+    @Published private(set) var isPiPPossible = false
+    weak var view: PlayerLayerView?
+
+    func attach(_ view: PlayerLayerView) {
+        self.view = view
+        view.onPictureInPictureStateChange = { [weak self] available, active, possible in
+            DispatchQueue.main.async {
+                self?.isPiPAvailable = available
+                self?.isPiPActive = active
+                self?.isPiPPossible = possible
+            }
+        }
+        view.configurePictureInPicture()
+    }
+
+    func startPictureInPicture() { view?.startPictureInPicture() }
+}
+
 private struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
     let gravity: AVLayerVideoGravity
+    let controller: PlayerSurfaceController
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.backgroundColor = .black
         view.playerLayer.player = player
         view.playerLayer.videoGravity = gravity
+        controller.attach(view)
         return view
     }
 
     func updateUIView(_ view: PlayerLayerView, context: Context) {
         view.playerLayer.videoGravity = gravity
+        controller.attach(view)
     }
 }
 
@@ -573,6 +635,7 @@ struct MediaPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
     @StateObject private var volume = SystemVolume()
+    @StateObject private var surfaceController = PlayerSurfaceController()
     /// External subtitle file (.srt / .vtt) loaded by the user (see PlayerSubtitles.swift).
     @StateObject private var subtitles = NovaSubtitleController()
 
@@ -595,6 +658,7 @@ struct MediaPlayerView: View {
     @State private var brightnessChanged = false
     @State private var dismissOffset: CGFloat = 0
     @State private var isDismissing = false
+    @State private var heldPlaybackRate: Float?
 
     // Subtitle import
     @State private var showSubtitleImporter = false
@@ -644,7 +708,8 @@ struct MediaPlayerView: View {
             Color.black.ignoresSafeArea()
 
             if model.hasVideo {
-                PlayerSurface(player: model.player, gravity: fillScreen ? .resizeAspectFill : .resizeAspect)
+                PlayerSurface(player: model.player, gravity: fillScreen ? .resizeAspectFill : .resizeAspect,
+                              controller: surfaceController)
                     .ignoresSafeArea()
             } else {
                 audioArtwork
@@ -808,6 +873,18 @@ struct MediaPlayerView: View {
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { model.skip(by: skip); scheduleHide() }
             .onTapGesture { toggleControls() }
+            .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
+                if pressing {
+                    if heldPlaybackRate == nil {
+                        heldPlaybackRate = model.rate
+                        model.setRate(2.0)
+                    }
+                } else if let previous = heldPlaybackRate {
+                    model.setRate(previous)
+                    heldPlaybackRate = nil
+                    scheduleHide()
+                }
+            }, perform: {})
             .gesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { value in handleDrag(value, kind: kind, size: size) }
@@ -995,6 +1072,18 @@ struct MediaPlayerView: View {
 
                 if model.hasVideo {
                     subtitleMenu
+                    if surfaceController.isPiPAvailable {
+                        Button {
+                            surfaceController.startPictureInPicture()
+                            scheduleHide()
+                        } label: {
+                            PlayerGlassIcon(symbol: "pip.enter", size: 38, iconSize: 16,
+                                            tint: surfaceController.isPiPActive ? Theme.accent : .white)
+                        }
+                        .buttonStyle(.novaPress)
+                        .disabled(!surfaceController.isPiPPossible || surfaceController.isPiPActive)
+                        .accessibilityLabel("Picture in Picture")
+                    }
                 }
 
                 Spacer()
