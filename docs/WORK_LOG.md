@@ -117,7 +117,7 @@ Main documentation is being finalized before creating the next source-only integ
 - Added per-tab AVPlayer ownership/reuse keyed by media URL + request headers; release on tab switch and page navigation.
 - Added conditional prewarm while the page continues playing, deferred audio-session activation, safe final-position handoff, and fallback paths that avoid double audio.
 - Added SRT/WebVTT file import, parser/controller/overlay, subtitle delay and enable/disable.
-- Added native AVPlayer PiP following the existing setting, preserving its layer during background transition, and press-and-hold 2x.
+- Added native AVPlayer PiP following the existing setting, preserving its layer during background transition, press-and-hold 2x and horizontal swipe-to-seek with live preview.
 - Exposed the Native Player enable switch in Settings > Player & Media and made script refresh respect it.
 - Restricted native player to explicit AVPlayer-supported file extensions; unsupported containers remain available through Quick Look.
 - No Swift syntax check, XcodeGen/iOS Release build, GitHub Actions run, merge or owner iPhone test was performed.
