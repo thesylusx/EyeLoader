@@ -108,3 +108,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Aligned Settings brand card and SettingsHubRow spacing/padding on shared Theme tokens.
 - Settings navigation, section order, labels and destinations are unchanged.
 - Build and Light/Dark, Dynamic Type and accessibility review remain pending.
+
+
+## 2026-12-25 — Library presentation consistency (source committed; build/device check pending)
+- Aligned Library search-field, list-row and common horizontal spacing on shared Theme tokens.
+- Bookmark/history/download data, search matching, context menus, delete actions and navigation are unchanged.
+- Build and Light/Dark, Dynamic Type, keyboard and list-interaction checks remain pending.
