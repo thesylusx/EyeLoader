@@ -36,7 +36,8 @@ Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Downloads presentation consistency: shared typography, spacing and radius tokens; verify the add-link row, selection bar and status rows in Light/Dark.
 - [DONE] Multi-part background URLSession engine, pause / resume, speed / ETA, page-click downloads, multi-select, notifications and live progress.
 - [IN CODE - NOT BUILT] NetworkAutoResume for normal URLSession download rows (connectivity-only failures; max 5 attempts; WebKit/HLS excluded).
-- [IN CODE - NOT BUILT / DEVICE TEST PENDING] WebKit page-download resume-data handling on `fix/webkit-download-resume`; same-process only, fallback may restart.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] WebKit page-download resume-data handling ported to `fix/tab-switcher-stable-layout`; same-process only, fallback may restart.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] URLSession Pause/Resume now suspends background tasks in place; resume reattaches to them and recreates missing parts. Range validators, strict Content-Range checks, part-size validation and orphan cleanup added; verify on device.
 - [PENDING] Search / filter / rename; verify actual multi-range behavior and background relaunch on device.
 
 ## F. Player
