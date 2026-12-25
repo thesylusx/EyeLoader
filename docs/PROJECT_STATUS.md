@@ -69,6 +69,6 @@ The earlier sections describe the 2026-12-20 baseline. The authoritative current
 5. Customised-sites overview and backup/restore.
 6. HLS feasibility/implementation after the above gates.
 
-## 2026-12-25 — Current integration branch
+## 2026-12-25 — Active integration branch update
 
-`integration/stability-next` is based on the current `main` head and now contains the download reliability source from Draft PR #2 in three files. The work is not built or device-tested. Keep the download item In Progress until the required iPhone matrix passes.
+Created `integration/stability-next` from current main and ported the download reliability implementation from the older Draft PR #2 branch into its three affected source files. This avoids integrating from a branch that is behind main. The implementation remains source-only; no Xcode build or iPhone test was run. Download reliability is still the first verification priority.
