@@ -61,7 +61,7 @@ struct StartPageView: View {
                     hero
                         .padding(.top, max(0, geo.size.height * 0.03))
                         .modifier(StartReveal(shown: appeared, order: 1))
-                    VStack(spacing: 10) {
+                    VStack(spacing: Theme.Space.m) {
                         searchField
                         if !suggestions.isEmpty {
                             suggestionCard
@@ -94,7 +94,7 @@ struct StartPageView: View {
     // MARK: Sections
 
     private var topRow: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Theme.Space.m) {
             NovaWordmark(size: 28, color: heroPrimary)
             Spacer()
             ThemeSwitcherButton(onLongPress: onThemeLongPress)
@@ -112,7 +112,7 @@ struct StartPageView: View {
     }
 
     private var hero: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: Theme.Space.s) {
             Text(greeting)
                 .font(Theme.Typo.largeTitle)
                 .foregroundColor(heroPrimary)
@@ -125,7 +125,7 @@ struct StartPageView: View {
     }
 
     private var searchField: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Theme.Space.m) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundColor(focused ? Theme.accent : Theme.textSecondary)
@@ -137,7 +137,7 @@ struct StartPageView: View {
                 .autocorrectionDisabled(true)
                 .submitLabel(.go)
                 .onSubmit { go() }
-                .font(.system(size: 17))
+                .font(Theme.Typo.body)
                 .foregroundColor(Theme.textPrimary)
                 .tint(Theme.accent)
 
@@ -199,7 +199,7 @@ struct StartPageView: View {
                     .font(Theme.Typo.caption)
                     .foregroundColor(heroSecondary.opacity(0.8))
             }
-            HStack(spacing: 10) {
+            HStack(spacing: Theme.Space.m) {
                 quickCard("Downloads", downloadsSubtitle, icon: "arrow.down.circle.fill", tint: Theme.success) {
                     onLibrary(.downloads)
                 }
@@ -229,7 +229,7 @@ struct StartPageView: View {
             Haptics.tap()
             action()
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Theme.Space.m) {
                 NovaIconTile(symbol: icon, tint: tint, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -280,10 +280,10 @@ struct StartPageView: View {
             Haptics.tap()
             tab.load(item.url)
         } label: {
-            VStack(spacing: 8) {
+            VStack(spacing: Theme.Space.s) {
                 SiteIcon(url: item.url, title: item.title, size: 58)
                 Text(item.title)
-                    .font(.system(size: 12, weight: .regular))
+                    .font(Theme.Typo.caption)
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
             }
@@ -308,7 +308,7 @@ struct StartPageView: View {
         Button {
             showAdd = true
         } label: {
-            VStack(spacing: 8) {
+            VStack(spacing: Theme.Space.s) {
                 Image(systemName: "plus")
                     .font(.system(size: 20, weight: .medium))
                     .foregroundColor(Theme.textSecondary)
@@ -319,7 +319,7 @@ struct StartPageView: View {
                                           style: StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
                     )
                 Text("Add")
-                    .font(.system(size: 12, weight: .regular))
+                    .font(Theme.Typo.caption)
                     .foregroundColor(Theme.textPrimary)
             }
             .frame(maxWidth: .infinity)
