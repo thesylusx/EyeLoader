@@ -57,3 +57,5 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 - [DEFERRED] HLS audio/video muxing until download reliability, branch integration and build/device regression gates are cleared.
 
 All project documentation is canonical on `main`; implementation may remain on feature branches until reviewed and tested. See `BRANCH_INTEGRATION_TRACKER.md`.
+
+- [IN CODE - NOT BUILT] Download reliability source is now integrated on `integration/stability-next` from current main: task suspension/resume, unique task identity, range validators, 206/416 handling and part validation. Still requires Xcode build and owner iPhone regression.
