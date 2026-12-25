@@ -184,3 +184,11 @@ Main documentation is being finalized before creating the next source-only integ
 - Shows saved per-site overrides and provides an individual reset action.
 - Reuses the existing per-site settings store; no data migration.
 - Build and device verification pending.
+
+
+## 2026-12-26 — Backup & Restore (not yet built)
+- Added a versioned JSON backup/export and import preview under Settings.
+- Covers bookmarks, history, start-page shortcuts, userscripts, GM values, customised-site settings and supported preferences.
+- Validates imported data before restore and verifies the write, with rollback to the previous snapshot on a read-back mismatch.
+- Cookies, cache, downloads, active tasks and custom wallpaper images are intentionally excluded.
+- Build and iPhone verification pending; not released.
