@@ -56,3 +56,10 @@ Trigger: owner-reported failure on NovaSurf 0.3.3 (36): 900.36 MB page-triggered
 
 ### Next implementation order
 Download reliability → tab management → consolidated browser regression → userscript bridge security → customised-sites overview and backup/restore → HLS feasibility. Player-only work is paused unless a critical defect is found.
+
+## 2026-12-25 — Download reliability ported to current-main integration branch
+
+- Created `integration/stability-next` from current main head `bb9c58a23547a3cead585e004686a494ccbeb7a1`.
+- Ported `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` from the older `fix/webkit-download-resume` branch after comparing current main and source. The download source files had no conflicting main-only changes in the reviewed comparison.
+- Preserved separate URLSession direct downloads, WebKit page-click downloads, and HLS paths.
+- No Xcode build, GitHub Actions run or iPhone test was performed. Do not merge until the full download test matrix passes.
