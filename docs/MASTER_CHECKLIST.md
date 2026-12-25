@@ -3,6 +3,7 @@
 Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
 
 ## A. Settings
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Theme consistency batch 1: shared-token styling for Theme picker/quick sheet and Userscripts list/editor; review Light/Dark and Dynamic Type in the combined build.
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
 - [DONE] Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset
 - [PENDING] Overview list of all customised sites in Settings
