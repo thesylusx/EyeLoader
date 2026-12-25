@@ -121,6 +121,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
     private var observers: [NSKeyValueObservation] = []
     private var userScripts: [WKUserScript] = []
+    /// User-Agent preset chosen when the tab was created; restored when desktop mode is switched off.
+    private let userAgentPreset = BrowserSettings.userAgentPreset
     /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
     private var appliedPopupGuard = false
     private var appliedCleanup = false
@@ -162,10 +164,6 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         self.urlLog = urlLog
 
         webView = WKWebView(frame: .zero, configuration: config)
-        // Settings > General > User-Agent (default preset: leave the Safari-like agent above untouched).
-        if let userAgent = BrowserSettings.userAgentPreset.userAgent {
-            webView.customUserAgent = userAgent
-        }
         super.init()
 
         // Page video fullscreen / playing state -> native (opens the custom player, see WebPlayerBridge.swift).
@@ -173,6 +171,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         webView.configuration.userContentController.add(CSSFullscreenMessageProxy(self), name: "novasurfFS")
 
         desktopMode = BrowserSettings.desktopByDefault
+        applyUserAgent()
 
         detector.onCountChange = { [weak self] count in self?.mediaCount = count }
         urlLog.onCountChange = { [weak self] count in self?.urlLogCount = count }
@@ -303,9 +302,15 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Switches between mobile and desktop site and reloads the page so the change shows.
     func toggleDesktopMode() {
         desktopMode.toggle()
+        applyUserAgent()
         // A site with its own desktop setting follows the button (otherwise the button would do nothing there).
         if let host = url?.host { SiteSettingsStore.shared.noteDesktopToggle(host: host, desktop: desktopMode) }
         if !isHome && url != nil { reload() }
+    }
+
+    /// Desktop mode forces the Desktop Safari agent; otherwise the tab's preset (nil = built-in Safari-like one).
+    private func applyUserAgent() {
+        webView.customUserAgent = userAgentPreset.userAgent(desktopMode: desktopMode)
     }
 
     /// Force-dark filter: applied right now and to every following page load of this tab.
