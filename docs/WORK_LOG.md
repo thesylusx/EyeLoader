@@ -127,7 +127,7 @@ Base: current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`
 - [ ] iPhone navigation, live count, empty state, override labels and reset behavior not tested.
 
 ### Scope
-- One focused Settings feature only. No Player, download engine, HLS, tab manager or Userscripts source changes.
+- Settings-only source work: customised-sites overview and JSON backup/restore. No Player, download engine, HLS, tab manager or userscript-runtime source changes.
 - No GitHub Actions workflow was triggered; no PR was merged.
 
 
