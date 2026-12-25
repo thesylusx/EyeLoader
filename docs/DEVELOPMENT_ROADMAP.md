@@ -46,6 +46,7 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - [ ] Evaluate long-press 2x and PiP independently. MKV/WebM remains a separate last-priority build-risk investigation.
 
 ## Phase 3 — Browser UI/UX and settings
+- [IN CODE / BUILD PENDING] Library consistency: search-field and bookmark/history row spacing now use shared Theme tokens; search, deletion and context-menu behavior unchanged.
 - [IN CODE / BUILD PENDING] Settings Hub spacing: brand card and navigation rows now use shared Theme spacing tokens; navigation order and destinations unchanged.
 - [IN CODE / BUILD PENDING] Address Bar consistency: field/Cancel/badge typography and common insets now use shared Theme tokens; fixed lock/reload/media glyph sizes and behavior remain unchanged.
 - [IN CODE / BUILD PENDING] Browser Menu theme consistency: tile labels, badges, grid/sheet spacing and script-command rows now use shared Theme tokens; fixed icon sizes and touch areas are retained.
