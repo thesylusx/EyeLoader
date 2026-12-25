@@ -38,7 +38,7 @@ EyeLoader/
    |  |- TabSwitcherView.swift      Bottom-up tab grid: cards pinned to the bottom, floating bottom bar (... / count / + / Done); swipe right-to-left on a card closes it
    |  |- MediaDetector.swift        In-page video / stream detection (every frame) + detected media model
    |  |- MediaSheet.swift           Bottom sheet listing detected video / audio with quality, size, duration
-   |  `- LibraryView.swift          Bookmarks + History + Downloads sheet (LibraryTab enum)
+   |  `- LibraryView.swift (shared Theme spacing for search and rows)          Bookmarks + History + Downloads sheet (LibraryTab enum)
    |- Downloads/
    |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
    |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
