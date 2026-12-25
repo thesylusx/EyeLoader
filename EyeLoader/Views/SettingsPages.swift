@@ -34,6 +34,121 @@ struct GeneralSettingsPage: View {
     }
 }
 
+// MARK: - Customised sites
+
+/// Read-only overview of per-site overrides with a one-tap reset for each domain.
+/// Editing individual values remains in the browser's Menu > Site sheet, where a live tab is available.
+private struct CustomisedSiteEntry: Identifiable {
+    let domain: String
+    let settings: SiteSettings?
+    let adBlockingExempt: Bool
+
+    var id: String { domain }
+
+    var details: String {
+        var values: [String] = []
+        if let desktop = settings?.desktop {
+            values.append(desktop ? "Desktop site" : "Mobile site")
+        }
+        if let zoom = settings?.zoom {
+            values.append("\(zoom)% zoom")
+        }
+        if settings?.javaScript == false {
+            values.append("JavaScript off")
+        }
+        if let popupGuard = settings?.popupGuard {
+            values.append(popupGuard ? "Pop-up guard on" : "Pop-up guard off")
+        }
+        if adBlockingExempt {
+            values.append("Ad blocking exempt")
+        }
+        return values.joined(separator: " · ")
+    }
+}
+
+struct CustomisedSitesPage: View {
+    @ObservedObject private var store = SiteSettingsStore.shared
+    @AppStorage(AdBlocker.exemptKey) private var exemptText: String = ""
+
+    private var entries: [CustomisedSiteEntry] {
+        let exempt = Set(AdBlocker.domains(from: exemptText))
+        let domains = Set(store.sites.keys).union(exempt)
+        return domains.sorted().map { domain in
+            CustomisedSiteEntry(
+                domain: domain,
+                settings: store.sites[domain],
+                adBlockingExempt: exempt.contains(domain)
+            )
+        }
+    }
+
+    var body: some View {
+        List {
+            if entries.isEmpty {
+                Section {
+                    VStack(spacing: Theme.Space.m) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 30, weight: .medium))
+                            .foregroundStyle(Theme.accentGradient)
+                        Text("No customised sites")
+                            .font(Theme.Typo.headline)
+                            .foregroundColor(Theme.textPrimary)
+                        Text("Site-specific settings appear here after you change options from the browser menu > Site, or add an allowed site under Ad Blocking.")
+                            .font(Theme.Typo.subheadline)
+                            .foregroundColor(Theme.textSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Space.xl)
+                    .listRowBackground(Color.clear)
+                }
+            } else {
+                Section {
+                    ForEach(entries) { entry in
+                        HStack(spacing: Theme.Space.m) {
+                            VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                                Text(entry.domain)
+                                    .font(Theme.Typo.subheadlineStrong)
+                                    .foregroundColor(Theme.textPrimary)
+                                    .lineLimit(1)
+                                    .textSelection(.enabled)
+                                Text(entry.details)
+                                    .font(Theme.Typo.caption)
+                                    .foregroundColor(Theme.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: Theme.Space.s)
+                            Button(role: .destructive) {
+                                reset(entry.domain)
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(Theme.Typo.subheadlineStrong)
+                                    .frame(width: 44, height: 44)
+                                    .background(Circle().fill(Theme.danger.opacity(0.10)))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Reset settings for \(entry.domain)")
+                        }
+                        .padding(.vertical, Theme.Space.xs)
+                    }
+                } header: {
+                    Text("\(entries.count) customised \(entries.count == 1 ? "site" : "sites")")
+                } footer: {
+                    Text("This list combines per-site display/protection overrides and sites exempted from ad blocking. Reset removes all overrides and the ad-blocking exemption for that domain. To change individual options, open that site and choose Menu > Site.")
+                }
+                .novaRows()
+            }
+        }
+        .settingsPage("Customised Sites")
+    }
+
+    private func reset(_ domain: String) {
+        store.reset(host: domain)
+        let remaining = AdBlocker.domains(from: exemptText).filter { $0 != domain }
+        exemptText = remaining.joined(separator: "\n")
+    }
+}
+
 // MARK: - Start page
 
 struct StartPageSettingsPage: View {
