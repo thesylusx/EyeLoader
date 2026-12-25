@@ -78,3 +78,13 @@ Download reliability → tab management → consolidated browser regression → 
 - Confirmed the native `eyeloaderGM` handler and userscript wrappers currently use the page world; native checks validate token/script/enabled state but do not visibly validate live WebView membership, native @match/@exclude scope, @noframes frame restrictions, or expected content world.
 - Recorded the trust-boundary risk and a phased remediation plan in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`.
 - No security code was changed: a partial token/origin patch would not solve page-world tampering. The next implementation should move privileged userscript execution and its native handler into a dedicated named WKContentWorld, with a tested unsafeWindow compatibility plan.
+
+
+## 2026-12-26 — Live state reconciliation and source review
+
+- Rechecked live GitHub comparisons against main at `534f452534003d11dd4bbe8585aca4140557e0e8`.
+- `integration/stability-next` is 19 ahead / 0 behind main and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`; this is the active PR #4 candidate.
+- `feat/browser-gestures` is 164 ahead / 33 behind main; do not merge directly. `feat/advanced-tab-management` is 33 ahead / 33 behind main; PR #3 still needs device regression.
+- Began source-level review of PR #4 download lifecycle, resume/task identity, range validation, fallback and merge paths. This is not a build or test result; no confirmed source defect has yet been promoted to a code change.
+- Corrected main-branch status records to use the live commit/branch comparisons and current PR status. No Actions workflow was triggered; no branch was merged.
+- Next gate: owner-authorized exact-head IPA build and iPhone download regression matrix, then PR #3 Tab Groups regression.
