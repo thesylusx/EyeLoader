@@ -40,12 +40,12 @@ EyeLoader/
    |  |- MediaSheet.swift           Bottom sheet listing detected video / audio with quality, size, duration
    |  `- LibraryView.swift          Bookmarks + History + Downloads sheet (LibraryTab enum); shared Theme spacing for search and rows
    |- Downloads/
-   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
-   |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
+   |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable; optional WebKit/HLS flags and range validators), DownloadFormat helpers
+   |  |- DownloadManager.swift      Engine: background session, probe, multi-part, validated ranges, task suspension/resume, merge, startup cleanup/recovery, web-download registration, clipboard check, toast
    |  |- DownloadActivity.swift     DownloadNotifier (local notifications from status changes), DownloadNotificationsSection (Settings), DownloadStats (1 s ticker: combined speed / ETA / percent), DownloadLiveStrip
    |  |- HLSDownloader.swift        HLS segment download (4 parallel, AES-128), registered through the DownloadManager web hooks
    |  |- HLSPlaylist.swift          m3u8 master / media playlist parser
-   |  |- WebDownloadHandler.swift   WKDownloadDelegate: page-click downloads, optional WebKit resumeData, bounded originating-WebView retention, cleanup, then move into Documents/Downloads
+   |  |- WebDownloadHandler.swift   WKDownloadDelegate: page-click downloads, optional WebKit resumeData, bounded originating-WebView retention, stale temp cleanup, then move into Documents/Downloads
    |  |- DownloadFlight.swift       activeCount / overallFraction, DownloadFlightCoordinator + flyer overlay, DownloadsBarButton (ring, badge, bump), DownloadIconAnchorKey
    |  `- DownloadsListView.swift    Downloads tab UI with shared Theme typography/spacing/radii, add link, rows with speed + ETA, pause/resume/retry, Quick Look preview
    |- Library/
