@@ -13,12 +13,30 @@ enum TrackingProtection {
         "ref_src", "ref_url"
     ]
 
+    /// Signed URLs must remain byte-for-byte untouched: removing even a campaign parameter can
+    /// invalidate a provider's signature or one-time download token.
+    private static func containsSignature(_ items: [URLQueryItem]) -> Bool {
+        let signatureNames: Set<String> = [
+            "signature", "sig", "token", "access_token", "download_token",
+            "expires", "expiry", "policy", "key-pair-id", "awsaccesskeyid",
+            "googleaccessid", "jwt", "hmac", "hash", "hdnts", "__gda__"
+        ]
+        return items.contains { item in
+            let name = item.name.lowercased()
+            return signatureNames.contains(name)
+                || name.hasPrefix("x-amz-")
+                || name.hasPrefix("x-goog-")
+                || name.hasPrefix("x-ms-")
+        }
+    }
+
     static func clean(_ url: URL) -> URL {
         guard let scheme = url.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let items = components.queryItems,
-              !items.isEmpty else {
+              !items.isEmpty,
+              !containsSignature(items) else {
             return url
         }
 
