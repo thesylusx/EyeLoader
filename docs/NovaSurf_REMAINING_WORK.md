@@ -84,7 +84,7 @@ The download reliability source from the old `fix/webkit-download-resume` branch
 - PR #6 is 3 ahead / 0 behind main and changes exactly three download source files. No Xcode build or owner device test has been performed.
 - PR #3 is still awaiting grouped-tab device regression.
 - The cumulative browser feature branch is 164 ahead / 33 behind main and is not safe to merge directly.
-- Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → customised-sites overview → JSON backup/restore → HLS feasibility.
+- Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → Settings PR #7 build/device verification → Downloads search/filter/rename → HLS feasibility.
 
 
 ## PR #6 integration warning — 2026-12-26
