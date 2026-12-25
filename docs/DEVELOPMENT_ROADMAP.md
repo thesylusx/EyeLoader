@@ -107,7 +107,7 @@ A source-level userscript bridge audit is recorded in `USERSCRIPT_BRIDGE_SECURIT
 ## Live repository checkpoint — 2026-12-26
 
 - Current `main`: latest documentation commits follow baseline `534f452534003d11dd4bbe8585aca4140557e0e8`.
-- Draft PR #4 / `integration/stability-next`: 19 commits ahead / 0 behind main; only three download source files differ. Source review underway; build and iPhone matrix pending.
+- Draft PR #4 / `integration/stability-next`: 24 commits ahead / 15 behind (diverged after main-only documentation updates) main; eight files differ from the merge base: three download source files and five documentation files. Source review underway; build and iPhone matrix pending.
 - Draft PR #3 / `feat/advanced-tab-management`: prior Actions run #41 passed and owner installed the IPA; grouped-tab regression pending.
 - `feat/browser-gestures`: 164 ahead / 33 behind main; source-only cumulative browser batch, not safe for direct merge.
 - Next: finish PR #4 source review, obtain owner authorization for build/device tests, then Tab Groups regression and consolidated browser regression. Keep HLS muxing deferred.
