@@ -476,15 +476,18 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         applySiteSettings(to: preferences, for: navigationAction)
 
-        // Clean campaign identifiers on main-frame GET navigations. Keep POST bodies and
-        // WebKit-managed downloads untouched because their URLs may carry one-time tokens.
+        // Apply HTTPS preference and campaign-parameter cleanup only to main-frame GET navigations.
+        // POST bodies and WebKit-managed downloads stay untouched because their URLs may carry one-time tokens.
         if !navigationAction.shouldPerformDownload,
            navigationAction.targetFrame?.isMainFrame == true,
            (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
            let originalURL = navigationAction.request.url,
            let scheme = originalURL.scheme?.lowercased(),
            scheme == "http" || scheme == "https" {
-            let cleanedURL = TrackingProtection.clean(originalURL)
+            let secureURL = BrowserSettings.preferHTTPS
+                ? (BrowserSettings.httpsURL(for: originalURL) ?? originalURL)
+                : originalURL
+            let cleanedURL = TrackingProtection.clean(secureURL)
             if cleanedURL != originalURL {
                 var cleanedRequest = navigationAction.request
                 cleanedRequest.url = cleanedURL
