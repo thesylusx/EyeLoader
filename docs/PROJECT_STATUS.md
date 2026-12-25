@@ -76,3 +76,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Standardized Downloads screen text styles, common spacing and card/tile radii on shared NovaSurf Theme tokens.
 - Deliberately sized SF Symbol glyphs and all download state/action behavior were preserved.
 - Presentation-only source change; Xcode build and iPhone visual review remain pending.
+
+
+## Build/test sequencing — owner decision (2026-12-25)
+- Do not start the next Tab Switcher or theme visual test yet.
+- Continue accumulating approximately 3–4 coherent completed batches, then prepare the combined IPA/build and run the grouped device regression.
+- Current Tab Switcher and theme/Downloads presentation changes remain source-committed only; no new build or device pass is claimed.
