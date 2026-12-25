@@ -81,7 +81,12 @@ The download reliability source from the old `fix/webkit-download-resume` branch
 
 ## 2026-12-26 continuation update
 
-- PR #4 is 19 ahead / 0 behind main and changes only three download source files. No Xcode build or owner device test has been performed.
+- PR #4 is 24 ahead / 15 behind main and changes three download source files plus five documentation files. No Xcode build or owner device test has been performed.
 - PR #3 is still awaiting grouped-tab device regression.
 - The cumulative browser feature branch is 164 ahead / 33 behind main and is not safe to merge directly.
 - Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → customised-sites overview → JSON backup/restore → HLS feasibility.
+
+
+## PR #4 integration warning — 2026-12-26
+
+Main-only documentation updates made the existing PR #4 branch diverge: live compare is 24 ahead / 15 behind and GitHub reports not mergeable. Its PR diff includes five documentation files in addition to the three intended download source files. Do not merge as-is; preserve the source changes and reconcile against current main first.
