@@ -184,7 +184,7 @@ Main documentation is being finalized before creating the next source-only integ
 - Added retained per-tab AVPlayer ownership and same-stream reuse; the model is released when the tab changes or navigates to a new page.
 - Added conditional AVPlayerItem prewarming while webpage playback continues, then a safe final-position handoff with no simultaneous page/native audio.
 - Added external SRT/WebVTT file import, subtitle overlay, enable/disable and delay adjustment.
-- Added native AVPlayer Picture in Picture, press-and-hold 2x playback, and background video-layer handling.
+- Added native AVPlayer Picture in Picture, press-and-hold 2x playback, horizontal swipe-to-seek with live preview, and background video-layer handling.
 - Exposed the Native Player enable switch under Settings > Player & Media; native PiP follows the existing PiP preference.
 - Limited native local-file playback to explicitly supported AVPlayer containers; unsupported formats remain available through Quick Look.
 - No Aloha player or CSS fullscreen implementation was imported. HLS download audio rendition/muxing remains separate.
