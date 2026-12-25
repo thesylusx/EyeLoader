@@ -166,7 +166,7 @@ Commits:
 - [x] Keep existing EasyPrivacy/content-blocker behavior; do not create a duplicate tracker filter engine.
 
 ### Verification
-- [x] Isolated Swift 6.2 test harness passed six URL cases: mixed UTM + fbclid, case-insensitive matching, removal of tracking-only query, preservation of normal query + fragment, non-HTTP scheme unchanged, and signed-download query retained apart from UTM.
+- [x] Isolated Swift 6.2 test harness passed eight URL cases: mixed UTM + fbclid, case-insensitive matching, tracking-only query removal, normal query + fragment preservation, non-HTTP scheme unchanged, and AWS/Google/token-signed URLs left completely unchanged.
 - [x] Reviewed the exact BrowserTab integration points: `load(_:)`, `resumeRestoredIfNeeded()`, and the WKNavigationDelegate preferences navigation callback.
 - [ ] Full XcodeGen / iOS Release build — not run.
 - [ ] iPhone test — not run.
