@@ -246,8 +246,9 @@ final class MediaPlayerModel: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, observed === self.item else { return }
                     if observed.status == .failed {
-                        self.finishHandoffPreparation(false)
                         self.handleFailure()
+                        // Keep prewarming through the model's silent retry; fail only after retries are exhausted.
+                        if self.failed { self.finishHandoffPreparation(false) }
                     }
                     self.updateDuration(observed.duration)
                     if observed.status == .readyToPlay {
