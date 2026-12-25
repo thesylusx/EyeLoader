@@ -72,3 +72,10 @@ Main documentation is being finalized before creating the next source-only integ
 - `feat/custom-site-settings-overview` is based directly on current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`.
 - Draft PR #7 adds the customised website settings overview in one focused source change plus synchronized status documentation.
 - Source review is complete; Xcode build and owner iPhone checks have not been run. Keep Draft.
+
+
+## 2026-12-26 — Combined Settings candidate
+- Draft PR #7 now contains both the customised-sites overview and JSON Backup & Restore, keeping the work on one branch rather than opening another feature branch.
+- Branch `feat/custom-site-settings-overview` remains based on `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`; current compare is expected to be ahead-only. Recheck exact head before any build or merge.
+- Backup source includes versioned JSON, 25 MB import/export cap, known-key and model validation, preview, userscript warning, read-back verification and rollback on mismatch.
+- No Swift syntax check, XcodeGen/iOS Release build, Actions run or owner iPhone test has been performed. Keep PR #7 Draft.
