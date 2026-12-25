@@ -6,7 +6,7 @@ Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Theme consistency batch 1: shared-token styling for Theme picker/quick sheet and Userscripts list/editor; review Light/Dark and Dynamic Type in the combined build.
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
 - [DONE] Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset
-- [PENDING] Overview list of all customised sites in Settings
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Customised Sites overview in Settings: merged per-site overrides + ad-block exemptions, details per domain, reset per domain; verify list updates and persistence.
 
 ## B. Browser
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
