@@ -72,3 +72,8 @@
 ## Immediate next task
 
 AppIcon replacement is committed. Next, complete a screen-by-screen theme audit for remaining hard-coded colors, spacing and typography inconsistencies; then build and device-test the UI branch. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
+
+
+## 2026-12-25 priority update
+
+The download reliability source from the old `fix/webkit-download-resume` branch is now ported to `integration/stability-next`, which starts from current main. This is not verified yet. The immediate next gate is a full build and owner iPhone test matrix. Tab Groups device regression follows. Player/HLS expansion is intentionally paused until these stability gates are cleared.
