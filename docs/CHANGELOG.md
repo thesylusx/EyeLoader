@@ -156,13 +156,20 @@ M2 Browser Core code, see v0.2.1.
 
 ## 2026-12-25 — Download reliability source integration
 
-- Ported the existing download recovery/integrity hardening from the older feature branch into `integration/stability-next`, based on current main. Includes background task suspend/resume, unique task identities, If-Range validators, Content-Range validation, 416 fallback, completed-part validation and stale artifact cleanup.
+- Ported the existing download recovery/integrity hardening from the older feature branch into `integration/stability-current`, based on current main. Includes background task suspend/resume, unique task identities, If-Range validators, Content-Range validation, 416 fallback, completed-part validation and stale artifact cleanup.
 - This is not a released change: no Xcode build or iPhone test has been run. WebKit page downloads and HLS remain separate transfer paths.
 
 
 ## 2026-12-26 — Project coordination
 
 - Reconciled main-branch branch/PR status against live GitHub comparisons.
-- Confirmed `integration/stability-next` / Draft PR #4 is 19 commits ahead / 0 behind main and limited to three download source files.
+- Confirmed `integration/stability-current` / Draft PR #5 is 19 commits ahead / 0 behind main and limited to three download source files.
 - Recorded that PR #3 still needs Tab Groups device regression and `feat/browser-gestures` is 164 ahead / 33 behind main.
 - No source implementation, build, Actions run, merge, or release was performed in this documentation update.
+
+
+## 2026-12-26 — Download candidate cleanup
+
+- Recreated the download reliability candidate from latest main on `integration/stability-current`, with only three source files changed.
+- Opened Draft PR #5 (3 ahead / 0 behind, mergeable=true); closed PR #4 without merging because of stale documentation divergence.
+- No build, Actions run, or iPhone test was performed.
