@@ -1,7 +1,7 @@
 # NovaSurf — Remaining Work & Completion Plan
 
 **Repository:** `thesylusx/EyeLoader`  
-**Working branch:** `feat/ui-ux-premium`  
+**Active integration branch:** `integration/stability-next`  
 **Last branch HEAD checked:** `98a1283195689ffbf17a742e417fd36d3aad6e2f`  
 **Status date:** 2026-12-24
 
@@ -71,9 +71,17 @@
 
 ## Immediate next task
 
-AppIcon replacement is committed. Next, complete a screen-by-screen theme audit for remaining hard-coded colors, spacing and typography inconsistencies; then build and device-test the UI branch. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
+Complete source review of Draft PR #4 (`integration/stability-next`) and, only after owner authorization, build and device-test the download reliability candidate. Player/UI polish and HLS muxing are paused behind download and tab-management stability gates. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
 
 
 ## 2026-12-25 priority update
 
 The download reliability source from the old `fix/webkit-download-resume` branch is now ported to `integration/stability-next`, which starts from current main. This is not verified yet. The immediate next gate is a full build and owner iPhone test matrix. Tab Groups device regression follows. Player/HLS expansion is intentionally paused until these stability gates are cleared.
+
+
+## 2026-12-26 continuation update
+
+- PR #4 is 19 ahead / 0 behind main and changes only three download source files. No Xcode build or owner device test has been performed.
+- PR #3 is still awaiting grouped-tab device regression.
+- The cumulative browser feature branch is 164 ahead / 33 behind main and is not safe to merge directly.
+- Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → customised-sites overview → JSON backup/restore → HLS feasibility.
