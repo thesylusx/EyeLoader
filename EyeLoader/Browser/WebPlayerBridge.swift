@@ -289,7 +289,11 @@ extension BrowserTab {
                 // during this short handoff can release the held webpage video.
                 self.playerSourceFrame = frame
                 self.takePageVideo(in: frame) { pageTime in
-                    guard self.isOpeningPlayer else { return }
+                    guard self.isOpeningPlayer else {
+                        // A tab switch may happen after the JS pause but before its callback reaches native.
+                        self.resumeInlineVideo(at: pageTime ?? start, playing: true, in: frame)
+                        return
+                    }
                     guard let pageTime else {
                         self.resumeInlineVideo(at: start, playing: true)
                         self.releasePlayerModel()
