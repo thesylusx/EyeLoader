@@ -20,7 +20,7 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 7 | Gesture navigation: back/forward, address-bar tab switching, pull-to-refresh | IN PROGRESS | Existing WKWebView back/forward and address-bar tab gestures are retained. A native UIRefreshControl is connected to BrowserTab.reload() and waits for the loading cycle to finish. Build/device regression remains pending. |
 | 8 | Reader mode | IN PROGRESS | Page-menu Reader action, heuristic article extraction and a native text-first reading sheet are implemented. Added adjustable text size (15–26 pt) and System/Light/Dark appearance controls. Extraction quality, accessibility/layout checks, build and device verification remain. |
 | 9 | Force Dark Mode for webpages | DONE | Per-tab `Dark page` / `forceDark` filter exists and is injected on subsequent page loads. Optional improvement: persist the choice per site and improve inversion exclusions. Do not duplicate it. |
-| 10 | Custom User-Agent switcher | IN PROGRESS | Added General > User-Agent presets (Default Safari, Chrome on iOS, Firefox on iOS, Desktop Safari) for newly created tabs. Per-tab Desktop Mode overrides the selected mobile preset and restores it when switched off. Custom string entry and per-site persistence/override remain missing; fixed profile version strings and runtime behavior are not verified. |
+| 10 | Custom User-Agent switcher | IN PROGRESS | Added General > User-Agent presets (Default Safari, Chrome on iOS, Firefox on iOS, Desktop Safari) for new tabs, plus a per-site custom User-Agent field in Site Settings. Per-site Desktop/Mobile content mode determines whether Desktop Safari overrides the custom/preset string. Custom values persist by site and are capped at 512 characters. Live UA-version validation, build and device verification remain. |
 | 11 | Background audio playback | DONE | Player uses the playback audio session, Now Playing / remote controls and background audio capability in the app configuration. Preserve this implementation. |
 | 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Double-tap ±10-second seek and external SRT/WebVTT subtitle import/display exist. Speed choices currently top out at 2.0x, not 4.0x. Player branch build/device regression is pending. |
 | 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
@@ -182,5 +182,15 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 - Per-tab Desktop Mode explicitly overrides the selected mobile profile with Desktop Safari; switching Desktop Mode off restores the tab's captured preset and reloads the current page through the existing reload path.
 - Added the preset key to Reset Settings.
 - Chrome/Firefox selections change only the User-Agent string. The browser engine remains WebKit.
-- This is a first slice, not the full roadmap requirement: custom User-Agent entry and per-site persistence/overrides are not implemented. The fixed profile version strings have not been validated against live browser releases.
+- Added per-site custom User-Agent storage to the existing SiteSettings model and a 512-character editor in Menu > Site. Blank values follow the global preset. The effective per-site Desktop/Mobile content mode takes precedence: Desktop uses Desktop Safari; Mobile uses the site custom value or global preset.
+- The fixed profile version strings have not been validated against live browser releases. Custom values are user-supplied and may cause some sites to behave unexpectedly.
+- Source committed; no Xcode/iOS build or iPhone device test has been run.
+
+
+## Implementation note — item #10 (per-site custom User-Agent follow-up)
+
+- Extended the existing Codable `SiteSettings` model with an optional custom User-Agent string; older stored site settings remain compatible because the field is optional.
+- Added a custom User-Agent editor to Menu > Site. Blank means inherit the General preset; input is trimmed and capped at 512 characters.
+- The navigation policy applies the current site's User-Agent before the main-frame navigation is allowed. The effective per-site Desktop/Mobile choice determines precedence: Desktop Safari wins in desktop mode; otherwise the site custom string wins over the tab's global preset.
+- Reset this site clears the custom User-Agent with the other site settings.
 - Source committed; no Xcode/iOS build or iPhone device test has been run.
