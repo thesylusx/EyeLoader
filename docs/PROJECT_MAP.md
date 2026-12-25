@@ -28,7 +28,7 @@ EyeLoader/
    |  |- BrowserManager.swift       Tab list, active tab, new (with parent) / close / select; pushes compiled userscripts to all tabs (also after GM value changes); wires UserScriptBridge (attach / detach per tab, script lookup, GM_openInTab, value broadcast); pendingUserScriptURL
    |  |- BrowserSettings.swift      UserDefaults keys/readers (desktop default, save history, block auto downloads) + BrowserData.clearSiteData
    |  |- URLResolver.swift          SearchEngine enum + input -> URL/search resolution
-   |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; binds isEditing; shows the suggestion list above the field while typing
+   |  |- AddressBar.swift           BOTTOM address field (above the bottom bar) + theme button; shared typography/spacing tokens; binds isEditing; shows the suggestion list above the field while typing
    |  |- AddressSuggestions.swift   AddressSuggestionEngine (matches typed words against bookmarks + history: bookmarks first, prefix matches first, de-duplicated, max 6) + AddressSuggestionList row view (tap opens, arrow copies the address into the field)
    |  |- BrowserBottomBar.swift     Floating pill: back / forward / home / downloads (ring + badge) / tabs / menu, with the DownloadLiveStrip above it while downloads run
    |  |- BrowserMenuSheet.swift     Theme-token menu grid (find, desktop, dark page, bookmark, bookmarks, history, downloads, new tab, share, scripts, settings, clear data) + "Script commands" list (GM_registerMenuCommand entries of the current page)
@@ -56,8 +56,9 @@ EyeLoader/
       |- RootView.swift             Sheets host (settings, tabs, library, menu), toast, flight overlay, install-script alert, clipboard alert, BrowserScreen (content, bottom address bar, bottom bar)
       |- AdBlockSettingsPage.swift  Ad-block master switch, filter lists, custom/allowed domains, pop-up and banner settings
       |- ToolboxSettingsPage.swift  Quick player/browser controls, userscripts toggle, cache/cookie cleanup actions
-      |- SettingsView.swift         Settings hub (section list)
-      |- SettingsPages.swift             Settings pages incl. Customised Sites overview (combined per-site overrides + ad-block exemptions)        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
+      |- SettingsView.swift         Settings hub (section list, shared spacing tokens, Customised Sites entry)
+      |- SettingsPages.swift        Settings pages incl. Customised Sites overview (combined per-site overrides + ad-block exemptions), General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About
+      |- SiteSettingsSheet.swift   Menu > Site editor for current domain (desktop, zoom, JavaScript, pop-up guard, ad-block exemption)
       `- UserScriptsView.swift      Userscript manager list + editor sheet; shared NovaSurf row and editor styling
 ```
 
