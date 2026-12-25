@@ -153,3 +153,8 @@ M2 Browser Core code, see v0.2.1.
 - Extended player speed choices to 4x on `feat/browser-gestures`.
 - These source changes are committed but not yet Xcode-built or device-verified; they are not part of a released/merged main build.
 - Consolidated feature inventory, remaining work, branch tracker, AI workflow checklist and tab-management progress documentation onto main.
+
+## 2026-12-25 — Download reliability source integration
+
+- Ported the existing download recovery/integrity hardening from the older feature branch into `integration/stability-next`, based on current main. Includes background task suspend/resume, unique task identities, If-Range validators, Content-Range validation, 416 fallback, completed-part validation and stale artifact cleanup.
+- This is not a released change: no Xcode build or iPhone test has been run. WebKit page downloads and HLS remain separate transfer paths.
