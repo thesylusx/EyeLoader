@@ -203,6 +203,9 @@ extension BrowserTab {
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
+        // A new document invalidates the old page's media URL and its retained AVPlayer session.
+        playRequest = nil
+        releasePlayerModel()
     }
 
     /// Bar button: open the playing video in the custom player.
