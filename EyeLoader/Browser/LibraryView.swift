@@ -33,7 +33,7 @@ struct LibraryView: View {
                     title: { $0.rawValue },
                     badge: { count(for: $0) }
                 )
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Theme.Space.l)
                 .padding(.top, 8)
                 .padding(.bottom, 10)
 
@@ -79,7 +79,7 @@ struct LibraryView: View {
 
     private var searchField: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.m, style: .continuous)
-        return HStack(spacing: 8) {
+        return HStack(spacing: Theme.Space.s) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(searchFocused ? Theme.accent : Theme.textSecondary)
@@ -100,7 +100,7 @@ struct LibraryView: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Theme.Space.m)
         .frame(height: 44)
         .novaSurface(shape, stroke: searchFocused ? Theme.accent : Theme.surfaceStroke)
         .padding(.horizontal, 16)
@@ -230,9 +230,9 @@ struct LibraryView: View {
         Button {
             open(url, newTab: false)
         } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: Theme.Space.m) {
                 SiteIcon(url: url, title: title, size: 40)
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                     Text(title.isEmpty ? (url.host ?? url.absoluteString) : title)
                         .font(Theme.Typo.subheadlineStrong)
                         .foregroundColor(Theme.textPrimary)
@@ -244,7 +244,7 @@ struct LibraryView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, Theme.Space.xxs)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
