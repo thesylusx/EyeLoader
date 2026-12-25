@@ -1,36 +1,36 @@
 # NovaSurf — Branch & Integration Tracker
 
-Updated: 2026-12-25 (Bangladesh time)
+Updated: 2026-12-26 (Bangladesh time)
 Repository: `thesylusx/EyeLoader`
-Canonical code baseline: `main`.
+Canonical code baseline: `main` at `534f452534003d11dd4bbe8585aca4140557e0e8`.
 
-## Why branches are not being merged blindly
+## Integration decisions
 
-GitHub compare shows the shared merge base is `9d07e3a7d0d96c7b80a79e516b0a32591da53168`, while current `main` is `3c6a01dd4bf1a116ce44346f368ca51e26aa8150`. Several feature branches are 9 commits behind main and have diverged. Reconcile each branch with current main, inspect its diff, build the exact candidate and complete owner device regression before merging. Never force-update main.
+Do not merge a branch solely because it contains source commits. Reconcile it with current main, review its exact diff, build that exact candidate, and complete the required owner iPhone regression. Never force-update main. Documentation is canonical on main even when implementation stays on a feature branch.
 
 ## Branch inventory
 
-| Branch | Purpose | Status / decision |
+| Branch | Current comparison / purpose | Status and decision |
 |---|---|---|
-| `feat/browser-gestures` | Tracking cleanup, site permissions, HTTPS preference, pinned/recently-closed tabs, pull-to-refresh, Reader Mode, User-Agent, player speed 4x | Source committed; no Xcode build/device test. 164 ahead / 9 behind main; reconcile before PR. |
-| `integration/stability-next` | Current-main integration for download reliability and next stability batch | Created from current main; three download source files ported and reviewed. No build/device test yet. Use this as the single active integration branch. |\n| `fix/webkit-download-resume` | Original WKDownload and URLSession download reliability | Source ported into `integration/stability-next`; PR #2 closed as superseded, not merged. Keep as history only. |
-| `feat/advanced-tab-management` | Tab Groups, reorder, session persistence | Draft PR #3; Actions run #41 passed and owner installed IPA; grouped-tab device regression pending. Do not merge yet. |
-| `claude/user-agent-switcher` | Initial global UA presets | Superseded by cumulative feature branch; do not merge separately. |
-| `claude/desktop-mode-user-agent` | Desktop Mode/UA precedence | Relevant code ported into cumulative feature branch; do not merge separately. |
-| `feat/recently-closed-tabs`, `feat/pinned-tabs`, `feat/https-upgrade`, `feat/site-permissions`, `feat/privacy-tracking-protection` | Earlier sequential browser slices | Ancestors of `feat/browser-gestures`; track via cumulative branch. |
-| `feat/ui-ux-premium` | UI baseline | Historical ancestor; no separate merge. |
-| `fix/tab-switcher-stable-layout` | Tab switcher fixes | Audit diff before decision. |
-| `Web-copy` | Unknown purpose | Leave untouched until inspected. |
+| `integration/stability-next` | 19 commits ahead / 0 behind main; only three download source files differ | Active integration branch and PR #4 head. Source review underway; no Xcode build or owner device test. |
+| `feat/browser-gestures` | 164 ahead / 33 behind main; cumulative tracking, site permissions, HTTPS, pinned/recently-closed tabs, pull-to-refresh, Reader Mode, UA controls and player speed | Source committed but not built/device-tested. Diverged; do not merge directly. Reconcile feature-by-feature after current stability gates. |
+| `feat/advanced-tab-management` | 33 ahead / 33 behind main; Tab Groups, reorder and session persistence | Draft PR #3. Actions run #41 succeeded and owner installed IPA; grouped-tab device regression remains pending. |
+| `fix/webkit-download-resume` | Historical source branch | Superseded by PR #4; PR #2 closed without merge. Keep as history. |
+| `claude/user-agent-switcher` | Initial global UA presets | Superseded; do not merge separately. |
+| `claude/desktop-mode-user-agent` | Desktop Mode / UA precedence fix | Relevant code was ported into `feat/browser-gestures`; do not merge separately. |
+| `feat/recently-closed-tabs`, `feat/pinned-tabs`, `feat/https-upgrade`, `feat/site-permissions`, `feat/privacy-tracking-protection` | Earlier sequential browser slices | Ancestors of `feat/browser-gestures`; retain as history. |
+| `feat/ui-ux-premium` | Premium UI baseline | Historical branch; do not merge independently. |
+| `fix/tab-switcher-stable-layout`, `Web-copy` | Other historical branches | Leave untouched until a specific need is established and their diffs are inspected. |
 
-## Open PRs
+## Open pull requests
 
-- PR #2 is closed as superseded (not merged). Its three download source files were ported to the current-main integration branch.
-- PR #3 is Draft/open. The PR description records successful Actions run #41 and owner installation, but grouped-tab device regression remains pending.
+- **PR #4 — Download reliability:** Draft, `integration/stability-next` → `main`. GitHub compare currently reports 19 ahead / 0 behind and three changed source files: `DownloadManager.swift`, `DownloadModels.swift`, `WebDownloadHandler.swift`. No build or iPhone test has been run. Keep Draft.
+- **PR #3 — Advanced Tab Management:** Draft, `feat/advanced-tab-management` → `main`. Build run #41 succeeded and owner installed the IPA; group create/move/delete/relaunch regression still needs owner confirmation.
+- **PR #2:** Closed as superseded, not merged. Its download source work was ported to PR #4.
 
-## Canonical documentation policy
+## Canonical documentation on main
 
-All project documentation must be committed to main even when implementation code remains on feature branches. The canonical set is:
-
+Keep these records on main and update them when their subject changes:
 1. `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md`
 2. `NovaSurf_REMAINING_WORK.md`
 3. `DEVELOPMENT_ROADMAP.md`
@@ -43,20 +43,22 @@ All project documentation must be committed to main even when implementation cod
 10. `MASTER_FEATURE_LIST.md`
 11. `TAB_MANAGEMENT_PROGRESS.md`
 
-## Next work order
+## Work order
 
-1. Build and test download reliability on `integration/stability-next` (critical real-device failure; source ported from PR #2).
-2. Reconcile and regression-test Tab Groups (PR #3).
-3. Run one consolidated iOS build and owner device regression for the browser feature batch.
-4. Audit userscript bridge security before adding privileged GM APIs.
-5. Complete customised-sites overview and JSON backup/restore.
-6. Return to HLS only after download reliability and browser/security gates; start with feasibility, not muxer implementation.
+1. Complete source review and owner-authorized build/device matrix for PR #4 download reliability (critical Airplane Mode regression).
+2. Complete owner device regression for PR #3 Tab Groups.
+3. Reconcile the cumulative browser feature batch and run one consolidated build/device regression.
+4. Complete the read-only Userscripts bridge security decision; no isolation implementation until architecture approval.
+5. Implement customised-sites overview, then JSON backup/restore.
+6. Revisit HLS audio/video muxing only after the above gates; begin with feasibility, not implementation.
 
 ## Branch hygiene
 
-- One integration branch per coherent release batch; `integration/stability-next` is the active branch for this cycle. Avoid a branch for every tiny feature.
-- Start feature work from current main or the active integration branch; synchronize with main before PR review.
-- Never force-update main.
-- Do not merge Draft PRs or unverified branches.
-- Do not trigger GitHub Actions unless the owner explicitly asks.
-- Keep source, build and device verification states separate.
+- Use one active integration branch for the current stability batch; `integration/stability-next` is that branch.
+- Avoid branches for tiny unrelated tasks.
+- Claude is currently unavailable; do not depend on Claude tasks.
+- Keep source, build, and device verification states separate.
+- Do not trigger GitHub Actions, merge, release, or tag unless the owner explicitly authorizes it.
+
+
+Security audit note: the userscript bridge currently runs in the page world. A source-level audit and phased remediation plan are on main in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`; no partial security fix was shipped because it would not close the page-world trust boundary.
