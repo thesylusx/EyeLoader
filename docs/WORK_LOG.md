@@ -159,15 +159,15 @@ Commits:
 
 ### Changes
 - [x] Add a centralized URL cleaner for common campaign identifiers and all `utm_*` parameters (case-insensitive).
-- [x] Apply it to typed/new-tab loads and restored-tab loads.
+- [x] Apply it in the navigation delegate to typed, new-tab, restored-tab and page-initiated main-frame HTTP(S) GET navigations.
 - [x] Intercept main-frame HTTP(S) GET navigations and reload only when tracking parameters are removed.
 - [x] Preserve ordinary query parameters, repeated ordinary parameters and URL fragments.
-- [x] Leave POST navigations and WebKit-managed downloads untouched to avoid breaking request bodies and one-time download tokens.
+- [x] Leave POST navigations and downloads already identified by WebKit's `shouldPerformDownload` signal untouched; preserve recognized signed URLs to avoid invalidating request signatures.
 - [x] Keep existing EasyPrivacy/content-blocker behavior; do not create a duplicate tracker filter engine.
 
 ### Verification
 - [x] Isolated Swift 6.2 test harness passed eight URL cases: mixed UTM + fbclid, case-insensitive matching, tracking-only query removal, normal query + fragment preservation, non-HTTP scheme unchanged, and AWS/Google/token-signed URLs left completely unchanged.
-- [x] Reviewed the exact BrowserTab integration points: `load(_:)`, `resumeRestoredIfNeeded()`, and the WKNavigationDelegate preferences navigation callback.
+- [x] Reviewed the exact BrowserTab integration point: the WKNavigationDelegate preferences navigation callback, which also receives typed and restored loads.
 - [ ] Full XcodeGen / iOS Release build — not run.
 - [ ] iPhone test — not run.
 - [ ] Confirm navigation edge cases on device: redirect chain, target=_blank, POST form, signed URLs, history/back-forward and restored sessions.
