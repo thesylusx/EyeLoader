@@ -62,6 +62,11 @@ enum BrowserSettings {
         UserDefaults.standard.object(forKey: airPlayKey) as? Bool ?? true
     }
 
+    /// Open supported web streams in NovaSurf's native AVPlayer (default on).
+    static var playInApp: Bool {
+        UserDefaults.standard.object(forKey: playInAppKey) as? Bool ?? true
+    }
+
     /// Look for playable videos / streams on pages and offer them for download (default on).
     static var detectMedia: Bool {
         UserDefaults.standard.object(forKey: detectMediaKey) as? Bool ?? true
