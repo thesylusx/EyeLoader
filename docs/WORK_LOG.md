@@ -341,3 +341,18 @@ Branch: `feat/browser-gestures`
 - Source and documentation committed.
 - Older site-setting records remain compatible through the optional Codable field.
 - No XcodeGen/iOS build or iPhone device test has been run; User-Agent strings and live site behavior remain unverified.
+
+
+## 2026-12-25 — Player speed range extended to 4x
+
+Branch: `feat/browser-gestures`
+
+### Changes
+- Extended the playback speed menu to 4.0x.
+- Added 1.75x, 2.5x, 3.0x and 3.5x options.
+- Kept the existing AVPlayer rate controller, double-tap seek and subtitle implementation unchanged.
+
+### Verification boundary
+- Source and documentation committed.
+- No XcodeGen/iOS build or iPhone runtime test has been run.
+- Verify high-rate playback stability, audio pitch, buffering and subtitle synchronization on device.
