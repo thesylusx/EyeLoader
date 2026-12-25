@@ -1,7 +1,7 @@
 # NovaSurf — Full Feature Implementation Status
 
 **Repository:** `thesylusx/EyeLoader`  
-**Current implementation branch:** `feat/https-upgrade` (based on `feat/site-permissions`; includes the privacy work described below)  
+**Current implementation branch:** `feat/browser-gestures` (continues the privacy, tab-management, pull-to-refresh and Reader Mode work)  
 **Baseline commit:** `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`  
 **Status date:** 2026-12-25
 
@@ -17,8 +17,8 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 4 | Tab Groups / Workspaces | IN PROGRESS | PR #3 contains group create/rename/reorder/collapse/move/delete and persistence source. Run #41 built an IPA; real-device group/session regression remains pending. |
 | 5 | Pinned tabs and suspended tabs | IN PROGRESS | Pin/unpin state, pinned-first ordering, session persistence (including old-session decode compatibility), and close protection are implemented in the tab manager/switcher. Close All preserves pinned tabs. Memory suspension is not implemented; build/device verification remains. |
 | 6 | Reopen closed tab / undo close / closed-tab history | IN PROGRESS | PR #3 adds persistent Recently Closed snapshots (up to 20). Build succeeded in Run #41; device restore/order/group behavior remains pending. |
-| 7 | Gesture navigation: back/forward, address-bar tab switching, pull-to-refresh | IN PROGRESS | WKWebView back/forward gestures and address-bar tab gestures exist in source. Pull-to-refresh is not verified/implemented. Combined build/device regression remains pending. |
-| 8 | Reader mode | MISSING | No reader extraction, typography, or distraction-free reading view is present in the inspected source. |
+| 7 | Gesture navigation: back/forward, address-bar tab switching, pull-to-refresh | IN PROGRESS | Existing WKWebView back/forward and address-bar tab gestures are retained. A native UIRefreshControl is connected to BrowserTab.reload() and waits for the loading cycle to finish. Build/device regression remains pending. |
+| 8 | Reader mode | IN PROGRESS | Page-menu Reader action, heuristic article extraction and a native text-first reading sheet are implemented. Added adjustable text size (15–26 pt) and System/Light/Dark appearance controls. Extraction quality, accessibility/layout checks, build and device verification remain. |
 | 9 | Force Dark Mode for webpages | DONE | Per-tab `Dark page` / `forceDark` filter exists and is injected on subsequent page loads. Optional improvement: persist the choice per site and improve inversion exclusions. Do not duplicate it. |
 | 10 | Custom User-Agent switcher | MISSING | A Safari-like User-Agent is configured statically for new WKWebViews; no user-facing preset/custom switcher or per-site override is verified. |
 | 11 | Background audio playback | DONE | Player uses the playback audio session, Now Playing / remote controls and background audio capability in the app configuration. Preserve this implementation. |
@@ -162,3 +162,13 @@ The first Reader Mode implementation is on `feat/browser-gestures`:
 - Extraction is capped at 250 text blocks and is discarded if the tab navigates before the result returns.
 - This is a heuristic first slice, not a full Mozilla Readability-equivalent parser; some complex or script-rendered pages may produce incomplete text or no result.
 - No Xcode/iOS build or iPhone device test has been run. Item #8 remains In Progress pending readability tuning and runtime verification.
+
+
+## Implementation note — item #8 (Reader Mode controls)
+
+Follow-up on `feat/browser-gestures`:
+- Added text-size controls to the Reader toolbar, adjustable from 15 to 26 points in one-point steps.
+- Added System, Light and Dark appearance choices. System follows the device appearance; Light and Dark are scoped to the Reader sheet.
+- Kept the original browser page and tab navigation untouched; Done dismisses the Reader sheet.
+- Reader content remains a heuristic extraction from the page DOM, not a full Readability parser. No remote service or page modification is introduced.
+- Source committed; no Xcode/iOS build or iPhone runtime test has been run.
