@@ -54,6 +54,17 @@ struct SiteSettingsSheet: View {
                     }
 
                     Section {
+                        TextField("Custom User-Agent", text: userAgentBinding, axis: .vertical)
+                            .lineLimit(2...4)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    } header: {
+                        Text("User-Agent")
+                    } footer: {
+                        Text("Leave blank to use the preset in Settings > General. Desktop Mode overrides this value. The page reloads when you close this sheet.")
+                    }
+
+                    Section {
                         Toggle("JavaScript", isOn: javaScriptBinding)
                         choiceRow("Pop-up guard", \.popupGuard)
                         Toggle("Ad blocking", isOn: adBlockBinding)
@@ -159,6 +170,17 @@ struct SiteSettingsSheet: View {
             set: { value in
                 mutate { $0.zoom = (value == 100) ? nil : value }
                 tab.applySitePageZoom()
+            }
+        )
+    }
+
+    private var userAgentBinding: Binding<String> {
+        Binding(
+            get: { host.flatMap { store.settings(for: $0)?.userAgent } ?? "" },
+            set: { rawValue in
+                let trimmed = String(rawValue.prefix(512)).trimmingCharacters(in: .whitespacesAndNewlines)
+                mutate { $0.userAgent = trimmed.isEmpty ? nil : trimmed }
+                needsReload = true
             }
         )
     }
