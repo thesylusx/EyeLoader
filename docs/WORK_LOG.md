@@ -244,3 +244,17 @@ Branch: `feat/recently-closed-tabs` (based on `feat/pinned-tabs`)
 - GitHub source changes are committed on the feature branch.
 - No Xcode/iOS build or iPhone device test has been run.
 - Item #6 remains In Progress pending build and device regression.
+
+
+## 2026-12-25 — Suspended Tabs lifecycle assessment
+
+Branch examined: `feat/recently-closed-tabs`
+
+### Findings
+- `BrowserTab.webView` is an immutable, non-optional WKWebView used directly by the manager, SwiftUI host, navigation state, userscript bridge, content-rule setup, and media/player integration.
+- A genuine memory-saving suspension cannot be achieved by only stopping navigation or removing the view from its superview; the tab continues retaining the WKWebView.
+- Safe suspension requires a larger lifecycle refactor: optional/lazy WebView ownership, teardown/recreation of KVO and delegates, reinstallation of scripts and content rules, userscript bridge updates, and explicit policies for active downloads, media playback, and page-state restoration.
+
+### Decision
+- Did not add a fake suspension flag or claim memory savings.
+- Item #5 remains In Progress until the lifecycle refactor can be implemented and verified.
