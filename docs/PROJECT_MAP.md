@@ -54,6 +54,7 @@ EyeLoader/
       |- RootView.swift             Sheets host (settings, tabs, library, menu), toast, flight overlay, install-script alert, clipboard alert, BrowserScreen (content, bottom address bar, bottom bar)
       |- SettingsView.swift         Settings hub (section list)
       |- SettingsPages.swift        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
+      |- BackupRestoreSettingsPage.swift  Versioned JSON export/import, validation, preview and restore verification
       `- UserScriptsView.swift      Userscript manager list + editor sheet
 ```
 
@@ -87,3 +88,6 @@ EyeLoader/
 
 
 `docs/USERSCRIPT_BRIDGE_SECURITY_AUDIT.md` — userscript bridge trust-boundary findings, remediation sequence and security regression matrix.
+
+
+- Backup & Restore: `Views/BackupRestoreSettingsPage.swift`; uses existing UserDefaults data keys for bookmarks/history/shortcuts/userscripts/GM values/site settings plus an explicit browser-preference allowlist. Import requires app restart to refresh in-memory stores.
