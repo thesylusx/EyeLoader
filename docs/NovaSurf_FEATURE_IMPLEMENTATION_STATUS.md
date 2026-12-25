@@ -204,10 +204,6 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 - No Xcode/iOS build or iPhone runtime test has been run. Audio pitch, buffering and sync at higher rates need device verification.
 
 
-## Implementation note — item #15 (download reliability integration)
+## Implementation note — item #15 (current-main integration)
 
-- Created `integration/stability-next` from the current main head and ported the three source files from `fix/webkit-download-resume`: `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
-- Direct URLSession downloads now suspend existing background tasks for Pause rather than depending on a cancel-produced resume token; Resume reattaches to retained tasks and recreates only missing parts.
-- Added unique task identities to isolate late callbacks, strong ETag/Last-Modified capture with If-Range, strict Content-Range and validator checks for 206 responses, safe 416 fallback, rejection of late 206 bodies for full-file requests, completed-part byte-count validation, and stale artifact cleanup.
-- WebKit page-click downloads remain a separate WKDownload path; HLS remains separate and foreground-oriented.
-- Source integration only. No XcodeGen/iOS Release build or iPhone test has been run. The Airplane Mode/Pause/Resume/relaunch/file-integrity test matrix is still required.
+The download reliability source from `fix/webkit-download-resume` was ported into `integration/stability-next`, created from current main. The integration changes `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` only. Direct URLSession pause/resume, unique task identity, range/validator checks, 416 fallback, part-size validation and stale artifact cleanup are included. WKDownload and HLS remain separate paths. No Xcode build or iPhone test has been run; item #15 remains In Progress.
