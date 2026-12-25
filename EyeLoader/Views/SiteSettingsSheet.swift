@@ -66,10 +66,15 @@ struct SiteSettingsSheet: View {
                     Section {
                         permissionRow("Camera", keyPath: \\.camera)
                         permissionRow("Microphone", keyPath: \\.microphone)
+                        if #available(iOS 27.0, *) {
+                            permissionRow("Location", keyPath: \\.location)
+                        } else {
+                            LabeledContent("Location", value: "System prompt")
+                        }
                     } header: {
                         Text("Device permissions")
                     } footer: {
-                        Text("Choices apply only to this exact website origin (including HTTP/HTTPS and port). Ask uses WebKit's permission prompt. iOS may still require system-level access.")
+                        Text("Camera and microphone apply to this exact website origin (including scheme and port). Location can be controlled per site on iOS 27 and later; earlier iOS versions use WebKit's system prompt. iOS may still require system-level access.")
                     }
 
                     Section {
