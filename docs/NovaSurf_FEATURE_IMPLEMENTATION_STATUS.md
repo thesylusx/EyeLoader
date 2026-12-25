@@ -141,3 +141,13 @@ Suspended Tabs has not been implemented. Source inspection on `feat/recently-clo
 - Merely calling `stopLoading()` or detaching the view would not release the retained WKWebView and is not accepted as completed suspension.
 
 The work is deferred rather than shipping a misleading or unsafe implementation. It remains In Progress and needs a dedicated lifecycle refactor with build and device regression coverage.
+
+
+## Implementation note — item #7 (gesture navigation slice)
+
+The first gesture-navigation addition is on `feat/browser-gestures`:
+- Added a native `UIRefreshControl` to the WKWebView scroll view for pull-to-refresh.
+- Pulling calls the tab's existing `reload()` path, preserving the browser's normal navigation policy and URL handling.
+- The refresh indicator remains visible until the WebView reports a loading cycle has started and then ended; short pages allow vertical bounce so the gesture is available there too.
+- Existing navigation gestures remain: WKWebView's built-in back/forward swipe, plus address-bar horizontal swipe to open a new tab or select the previous tab.
+- No Xcode/iOS build or iPhone device test has been run. Item #7 remains In Progress pending regression checks and any remaining gesture requirements.
