@@ -103,6 +103,30 @@ struct TabSwitcherView: View {
     private var bottomBar: some View {
         HStack(spacing: 10) {
             Menu {
+                Button {
+                    browser.restoreRecentlyClosed()
+                    dismiss()
+                } label: {
+                    Label("Undo Close Tab", systemImage: "arrow.uturn.backward")
+                }
+                .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                Menu {
+                    ForEach(browser.recentlyClosedTabs) { item in
+                        Button {
+                            browser.restoreRecentlyClosed(item.id)
+                            dismiss()
+                        } label: {
+                            Label(item.title.isEmpty ? "New Tab" : item.title, systemImage: "clock.arrow.circlepath")
+                        }
+                    }
+                } label: {
+                    Label("Recently Closed", systemImage: "clock")
+                }
+                .disabled(browser.recentlyClosedTabs.isEmpty)
+
+                Divider()
+
                 Button(role: .destructive) {
                     browser.closeAll()
                     dismiss()
