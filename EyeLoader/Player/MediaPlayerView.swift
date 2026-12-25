@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import UniformTypeIdentifiers
 
 /// Which downloaded files open in the custom player (only non-media files use Quick Look).
