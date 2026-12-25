@@ -12,14 +12,29 @@ enum BrowserSettings {
     static let detectMediaKey = "eyeloader.detectMedia"
     static let blockPopupsKey = "eyeloader.blockPopups"
     static let hideBannersKey = "eyeloader.hideBanners"
+    static let preferHTTPSKey = "novasurf.preferHTTPS"
 
     /// Keys restored to their defaults by Settings > About > Reset Settings.
     /// (The ad blocker's own domain lists are user data and are kept; only its switch is reset.)
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
         autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey,
-        blockPopupsKey, hideBannersKey, AdBlocker.enabledKey
+        blockPopupsKey, hideBannersKey, preferHTTPSKey, AdBlocker.enabledKey
     ]
+
+    /// Upgrade top-level HTTP GET navigations to HTTPS when enabled. There is no automatic HTTP downgrade.
+    static var preferHTTPS: Bool {
+        UserDefaults.standard.bool(forKey: preferHTTPSKey)
+    }
+
+    /// Returns the HTTPS form of an HTTP URL. An explicit port 80 is removed; custom ports are preserved.
+    static func httpsURL(for url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme?.lowercased() == "http" else { return nil }
+        components.scheme = "https"
+        if components.port == 80 { components.port = nil }
+        return components.url
+    }
 
     /// New tabs start in desktop mode.
     static var desktopByDefault: Bool {
