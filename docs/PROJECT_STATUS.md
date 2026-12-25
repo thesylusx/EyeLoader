@@ -26,11 +26,10 @@ Updated: 2026-12-25. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: 
 ## Dropped on purpose
 Private tab, DNS section, Live Activity / widget extension, extended clipboard auto-detection (out of scope or risk the unsigned build).
 
-## Backlog (owner order of work, ONE item per turn)
-1. ~~Page tools~~ (in code)
-2. ~~Start page search suggestions~~ (in code)
-3. Overview list of customised sites in Settings (per-site settings).
-4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; remaining Player work (long-press 2x, Picture in Picture); HLS video + audio merge (feasibility check first); MKV / WebM via a library (last, build-risk check first). (auto-resume on network drop: done in code; Player swipe/orientation/subtitles/seeking are in code, awaiting build/device verification)
+## Backlog (source implementation vs verification)
+- Customised Sites overview, Page Tools and Start Page search suggestions are implemented in source; their current branch changes still need the grouped Xcode build and device regression.
+- Remaining feature candidates, subject to the owner's next command: Backup / Restore (bookmarks, history, userscripts and settings as JSON via Files); Downloads search / filter / rename; Player long-press 2x and Picture in Picture; HLS audio/video merge (feasibility audit first); MKV / WebM library (last, separate build-risk review).
+- Network auto-resume, Player orientation/swipe/subtitles/seeking and the current UI batches are source-implemented but not yet verified in the accumulated feature-branch build/device cycle.
 
 ## Known limits (short)
 - Page-click downloads (WebKit) cannot pause and die when the app is killed.
@@ -55,7 +54,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 - Swift frontend syntax parsing passed for all Swift source files. This does not replace Xcode build or iPhone tests.
 
 ## Exact next step
-Run the manual unsigned IPA workflow for the feature-branch commit, then test: (1) large page download + Airplane Mode interruption + Retry, (2) Pause/Resume, (3) repeated interruption, (4) Remove during pause/resume, (5) app background, (6) app termination/relaunch, (7) final file size/openability and duplicate/temp-file cleanup. Only after Phase 1 device tests pass should the next download-engine audit begin. Full plan: `DEVELOPMENT_ROADMAP.md`.
+Pause implementation here and wait for the owner's next command. Do not trigger the manual unsigned IPA workflow or start device testing before that instruction. When authorized, run one grouped build/test cycle against the accumulated branch and begin with the critical WKDownload interruption/resume and URLSession Pause/Resume cases, followed by the Tab Switcher and UI regression matrix. Full plan: `DEVELOPMENT_ROADMAP.md`.
 
 
 ## 2026-12-24 branding checkpoint
@@ -120,7 +119,7 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - `fix/tab-switcher-stable-layout` and `fix/webkit-download-resume` are diverged branches, not a simple fast-forward pair.
 - The download-resume branch changes `DownloadManager.swift` substantially, including background URLSession task suspension and range-validator handling; it also adds fields to `DownloadModels.swift` and stale WebKit temp cleanup.
 - No branch-wide merge was performed. The three download source files were ported after API compatibility review; the remaining branch divergence is documentation/history and should not be merged wholesale. Build and device-test only when the owner starts the grouped test cycle.
-- Seven UI/Settings source batches are currently accumulated on `fix/tab-switcher-stable-layout`; no new IPA/build or device verification is claimed.
+- Nine UI/Settings source batches are currently accumulated on `fix/tab-switcher-stable-layout`, in addition to the Tab Switcher P0 fix and three-file download reliability port; no new IPA/build or device verification is claimed.
 
 
 ## 2026-12-25 — Download engine reliability port (source committed; build/device check pending)
@@ -129,3 +128,9 @@ Run the manual unsigned IPA workflow for the feature-branch commit, then test: (
 - Added range validators (strong ETag / Last-Modified with If-Range), strict Content-Range and validator checks, part-file size validation, unique task identities, and orphan artifact cleanup.
 - Kept WKDownload resume-data behavior and same-process originating-WebView retention. No branch-wide merge was performed.
 - Xcode build and iPhone interruption/relaunch tests remain pending.
+
+## 2026-12-25 — Start Page and Bottom Bar consistency (source committed; build/device check pending)
+- Start Page: moved common section spacing and search/shortcut text styles to shared Theme tokens; retained suggestion logic, shortcut behavior, wallpaper contrast handling and fixed icon/control dimensions.
+- Bottom Bar: moved tab-count typography and pill horizontal inset to shared Theme tokens; retained six navigation actions, long-press new-tab behavior, download live strip, glyph sizes and 50 pt button hit areas.
+- Bottom Bar review found its existing semantic surface colors and fixed control geometry already consistent; no broader redesign was made.
+- Build and Light/Dark, Dynamic Type, touch-target and interaction verification remain pending.
