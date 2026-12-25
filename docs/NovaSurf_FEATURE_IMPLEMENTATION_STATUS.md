@@ -211,7 +211,7 @@ The download reliability source from `fix/webkit-download-resume` was ported int
 
 ## Continuation note — 2026-12-26
 
-- `integration/stability-next` is 19 commits ahead / 0 behind main and changes only the three download source files listed in PR #4. Source review is underway; no Xcode build or iPhone verification has occurred.
+- `integration/stability-next` is 24 commits ahead / 15 behind (diverged after main-only documentation updates) main and changes only the three download source files listed in PR #4. Source review is underway; no Xcode build or iPhone verification has occurred.
 - `feat/browser-gestures` is 164 ahead / 33 behind main. Its features remain source-only and must be reconciled and tested as a batch before integration.
 - PR #3 Tab Groups remains device-regression pending despite the recorded successful build/install.
 - HLS muxing is intentionally deferred. Download reliability and tab-management gates take precedence.
