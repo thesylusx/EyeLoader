@@ -47,7 +47,7 @@ EyeLoader/
    |  |- HLSPlaylist.swift          m3u8 master / media playlist parser
    |  |- WebDownloadHandler.swift   WKDownloadDelegate: page-click downloads, optional WebKit resumeData, bounded originating-WebView retention, cleanup, then move into Documents/Downloads
    |  |- DownloadFlight.swift       activeCount / overallFraction, DownloadFlightCoordinator + flyer overlay, DownloadsBarButton (ring, badge, bump), DownloadIconAnchorKey
-   |  `- DownloadsListView.swift    Downloads tab UI (add link, rows with speed + ETA, pause/resume/retry, Quick Look preview)
+   |  `- DownloadsListView.swift    Downloads tab UI with shared Theme typography/spacing/radii, add link, rows with speed + ETA, pause/resume/retry, Quick Look preview
    |- Library/
    |  |- Stores.swift               Persistence helper, HistoryStore, BookmarkStore, ShortcutStore
    |  |- UserScripts.swift          UserScript model + header parser (@match / @include / @exclude / @run-at / @connect / @require / @noframes), UserScriptCompiler (pattern -> RegExp, GM_ wrapper source, -> WKUserScript), UserScriptStore (persist, install from link, @require download)
