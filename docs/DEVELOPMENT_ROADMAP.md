@@ -97,3 +97,8 @@ fix/webkit-download-resume — WKDownload resume data, bounded originating-WebVi
 ## Current batch
 
 Documentation consolidation on main is complete. The critical download-resume source has now been ported into `integration/stability-next`, created from current main. Next: finish source-level review of the download lifecycle, then prepare one combined XcodeGen/iOS Release build and owner device test gate. Do not trigger Actions until the owner authorizes the build.
+
+
+## 2026-12-25 security audit checkpoint
+
+A source-level userscript bridge audit is recorded in `USERSCRIPT_BRIDGE_SECURITY_AUDIT.md`. The current implementation registers `eyeloaderGM` in the page world and runs userscripts in that same world; the per-launch token is not a strong origin/authentication boundary. Native live-WebView, frame, `@match`/`@exclude`, `@noframes`, and content-world validation should be added, followed by a dedicated named `WKContentWorld` migration with an explicit `unsafeWindow` compatibility plan. No security code change was made in this audit. This is the next security batch after download and tab-management verification.
