@@ -311,8 +311,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     /// Desktop Mode takes priority; otherwise a site-specific custom string wins over the global preset.
-    func applyUserAgent(forHost host: String? = nil) {
-        if desktopMode {
+    func applyUserAgent(forHost host: String? = nil, desktopOverride: Bool? = nil) {
+        if desktopOverride ?? desktopMode {
             webView.customUserAgent = UserAgentPreset.desktopSafari.userAgent
             return
         }
