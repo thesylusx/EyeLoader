@@ -20,6 +20,12 @@ struct SettingsView: View {
                                        title: "General", subtitle: "Theme, search engine, desktop sites")
                     }
                     NavigationLink {
+                        CustomisedSitesPage()
+                    } label: {
+                        SettingsHubRow(icon: "slider.horizontal.3", color: Theme.brandBlue,
+                                       title: "Customised Sites", subtitle: "Review and reset per-site rules")
+                    }
+                    NavigationLink {
                         StartPageSettingsPage()
                     } label: {
                         SettingsHubRow(icon: "house.fill", color: Theme.brandViolet,
