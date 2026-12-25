@@ -63,6 +63,8 @@ final class MediaPlayerModel: ObservableObject {
     private var extras: PlayerExtras?
 
     private var isStream: Bool { !sourceURL.isFileURL }
+    /// Preserves the user's play/pause intent even if the stream enters the failure state before dismissal.
+    var shouldResumePlayback: Bool { wantsToPlay }
 
     /// `headers` (Referer / User-Agent / Cookie) are used for web streams so protected CDNs answer like they do to the
     /// page; `startAt` continues a web video where the page left off.
@@ -820,7 +822,7 @@ struct MediaPlayerView: View {
             // Report the last position before the player goes quiet (page video continues from here).
             let seconds = model.player.currentTime().seconds
             let last = seconds.isFinite ? max(0, seconds) : model.current
-            onClose?(model.failed ? -1 : last, model.isPlaying && !model.failed)
+            onClose?(last, model.shouldResumePlayback)
             model.stop(deactivateAudioSession: !retainsModelForReuse)
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
             restoreOrientation()
