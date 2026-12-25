@@ -8,6 +8,7 @@ struct StreamPlayRequest: Identifiable {
     let title: String
     let headers: [String: String]
     let startAt: Double
+    let pageWasPlaying: Bool
     /// Address / length the page's own <video> reported: tells the player's download button which video this is.
     var pageSrc: URL? = nil
     var pageDuration: Double = 0
@@ -54,7 +55,7 @@ private let playerHookScript = #"""
     var t = 0;
     try { t = v.currentTime || 0; } catch (e) {}
     post({ kind: 'open', by: by, src: srcOf(v), page: location.href, title: document.title, t: t,
-           d: isFinite(v.duration) ? v.duration : 0 });
+           d: isFinite(v.duration) ? v.duration : 0, playing: !v.paused && !v.ended });
     return true;
   }
   // Native side could not open the custom player: the page's own fullscreen runs after all.
@@ -252,6 +253,7 @@ extension BrowserTab {
         let start = (b["t"] as? NSNumber)?.doubleValue ?? 0
         let rawTitle = (b["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let pageTitle = rawTitle.isEmpty ? title : rawTitle
+        let wasPlaying = b["playing"] as? Bool ?? true
 
         // One player at a time: a second request while the player is up or being prepared would swap the
         // cover's item and leave a detached player behind.
@@ -306,7 +308,8 @@ extension BrowserTab {
                     }
 
                     let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
-                                                    startAt: pageTime, pageSrc: src, pageDuration: duration)
+                                                    startAt: pageTime, pageWasPlaying: wasPlaying,
+                                                    pageSrc: src, pageDuration: duration)
                     if by == "native", #available(iOS 16.0, *) {
                         self.webView.closeAllMediaPresentations(completionHandler: {})
                     }
