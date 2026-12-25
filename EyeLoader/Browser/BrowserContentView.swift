@@ -9,7 +9,7 @@ struct BrowserContentView: View {
 
     var body: some View {
         ZStack {
-            WebViewContainer(webView: tab.webView, isLoading: tab.isLoading, onRefresh: { tab.reload() })
+            WebViewContainer(webView: tab.webView, isLoading: tab.isLoading, isRefreshEnabled: !tab.isHome, onRefresh: { tab.reload() })
 
             if tab.isHome {
                 StartPageView(
