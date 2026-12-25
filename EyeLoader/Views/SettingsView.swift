@@ -136,7 +136,7 @@ struct SettingsHubRow: View {
     let subtitle: String
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Theme.Space.m) {
             NovaIconTile(symbol: icon, tint: color, size: 32)
             VStack(alignment: .leading, spacing: Theme.Space.xxs) {
                 Text(title).font(Theme.Typo.body)
