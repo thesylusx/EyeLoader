@@ -15,7 +15,7 @@ private struct NovaSurfBackup: Codable {
     static let currentVersion = 1
 }
 
-private enum BackupSettingValue: Codable {
+private enum BackupSettingValue: Codable, Equatable {
     case bool(Bool)
     case integer(Int)
     case double(Double)
@@ -172,24 +172,34 @@ private enum BackupRestoreService {
         return (backup, preview)
     }
 
-    static func restore(_ backup: NovaSurfBackup) {
-        let defaults = UserDefaults.standard
-        for key in dataKeys {
-            if let data = backup.dataStores[key] {
-                defaults.set(data, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
+    static func restore(_ backup: NovaSurfBackup) throws {
+        // Keep a validated snapshot so a failed read-back can restore the previous data.
+        let previousData = try makeBackup()
+        let previous = try decodeAndValidate(previousData).0
+        write(backup)
+
+        do {
+            let restored = try decodeAndValidate(makeBackup()).0
+            guard restored.dataStores == backup.dataStores, restored.settings == backup.settings else {
+                throw BackupError.restoreVerificationFailed
             }
-        }
-        for key in settingKeys {
-            if let value = backup.settings[key] {
-                defaults.set(value.foundationValue, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
-            }
+        } catch {
+            write(previous)
+            throw error
         }
     }
 
+    private static func write(_ backup: NovaSurfBackup) {
+        let defaults = UserDefaults.standard
+        for key in dataKeys {
+            if let data = backup.dataStores[key] { defaults.set(data, forKey: key) }
+            else { defaults.removeObject(forKey: key) }
+        }
+        for key in settingKeys {
+            if let value = backup.settings[key] { defaults.set(value.foundationValue, forKey: key) }
+            else { defaults.removeObject(forKey: key) }
+        }
+    }
     private static func decodeStore<T: Decodable>(_ type: T.Type,
                                                    key: String,
                                                    from backup: NovaSurfBackup) throws -> T {
@@ -208,7 +218,7 @@ private enum BackupRestoreService {
 }
 
 private enum BackupError: LocalizedError {
-    case fileTooLarge, wrongFormat, unsupportedVersion, unknownData, unknownSetting, invalidContents
+    case fileTooLarge, wrongFormat, unsupportedVersion, unknownData, unknownSetting, invalidContents, restoreVerificationFailed
 
     var errorDescription: String? {
         switch self {
@@ -218,6 +228,7 @@ private enum BackupError: LocalizedError {
         case .unknownData: return "The backup contains an unrecognised data section."
         case .unknownSetting: return "The backup contains an unrecognised setting."
         case .invalidContents: return "The backup contains invalid or unsupported data."
+        case .restoreVerificationFailed: return "NovaSurf could not verify the restored data. The previous data has been put back."
         }
     }
 }
@@ -313,10 +324,14 @@ struct BackupRestoreSettingsPage: View {
                             titleVisibility: .visible) {
             Button("Restore Backup", role: .destructive) {
                 guard let backup = selectedBackup else { return }
-                BackupRestoreService.restore(backup)
-                selectedBackup = nil
-                preview = nil
-                info = "Restore completed. Close and reopen NovaSurf to load the restored data and settings."
+                do {
+                    try BackupRestoreService.restore(backup)
+                    selectedBackup = nil
+                    preview = nil
+                    info = "Restore completed. Close and reopen NovaSurf to load the restored data and settings."
+                } catch {
+                    self.error = error.localizedDescription
+                }
             }
             Button("Cancel", role: .cancel) { }
         } message: {
