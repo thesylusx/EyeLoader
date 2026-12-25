@@ -1,6 +1,6 @@
 # EyeLoader - Project Status
 
-Updated: 2026-12-25. App: NovaSurf. Baseline: `main` at `8360e0d`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
+Updated: 2026-12-26. App: NovaSurf. Baseline: `main` at `534f452534003d11dd4bbe8585aca4140557e0e8`. Master plan: `DEVELOPMENT_ROADMAP.md`; batch history: `WORK_LOG.md`; detailed history: `CHANGELOG.md`; file map: `PROJECT_MAP.md`.
 
 ## Done and owner-confirmed (combined build green, everything works, 2026-12-14/15)
 - M1 Foundation, M2 Browser Core, M3 Download Engine
@@ -76,4 +76,13 @@ Created `integration/stability-next` from current main and ported the download r
 
 ## 2026-12-25 — Active download integration PR
 
-Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. It is based on current main, 15 commits ahead / 0 behind, and only three download source files differ from main. GitHub reports mergeable=true. PR #2 was closed as superseded without merging. No Actions build or device test has been run.
+Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. Live GitHub comparison on 2026-12-26 reports 19 commits ahead / 0 behind; only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` differ from main. PR #2 was closed as superseded without merging. No Xcode build or owner iPhone test has been run.
+
+
+## 2026-12-26 — Current continuation checkpoint
+
+- Current main head: `534f452534003d11dd4bbe8585aca4140557e0e8`.
+- Active code candidate: Draft PR #4 / `integration/stability-next`, 19 ahead / 0 behind main, three download source files only.
+- Source-level review is in progress. It does not count as compilation, Xcode build, CI, or device verification.
+- Player-only implementation is paused. HLS audio/video muxing is deferred until download reliability and tab-management gates are cleared.
+- Next owner action, when ready: explicitly authorize the manual unsigned IPA workflow for PR #4 and run the documented download regression matrix on the iPhone.
