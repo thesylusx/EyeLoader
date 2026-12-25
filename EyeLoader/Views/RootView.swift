@@ -62,6 +62,9 @@ struct RootView: View {
                 if old.playRequest != nil {
                     old.playRequest = nil
                     old.resumeInlineVideo(at: -1, playing: false)
+                } else if old.isOpeningPlayer {
+                    // The page may already be paused while the native item is being presented.
+                    old.resumeInlineVideo(at: -1, playing: true)
                 }
                 old.releasePlayerModel()
             }
