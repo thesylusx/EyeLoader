@@ -268,7 +268,7 @@ extension BrowserTab {
         }
         isOpeningPlayer = true
         requestContext { [weak self] ctx in
-            guard let self = self else { return }
+            guard let self = self, self.isOpeningPlayer else { return }
             let headers = ctx.headers(for: target, referer: frameURL)
             // Prepare the native item first while the webpage continues playing. Do not activate the audio
             // session or pause the page until AVPlayerItem is ready.
@@ -288,7 +288,8 @@ extension BrowserTab {
                 // Only now pause the page and capture its final position. This prevents double audio and avoids
                 // freezing the webpage while the native stream is still loading.
                 self.takePageVideo(in: frame) { pageTime in
-                    guard self.isOpeningPlayer, let pageTime else {
+                    guard self.isOpeningPlayer else { return }
+                    guard let pageTime else {
                         self.releasePlayerModel()
                         if by == "bar" {
                             DownloadManager.shared.showToast("The webpage video could not be handed off safely")
