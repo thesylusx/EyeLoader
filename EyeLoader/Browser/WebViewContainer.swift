@@ -25,8 +25,11 @@ struct WebViewContainer: UIViewRepresentable {
             attach(to: container)
         }
         installRefreshControl(using: context.coordinator)
-        if !isLoading {
+        if isLoading {
+            context.coordinator.didStartLoadingAfterRefresh = true
+        } else if context.coordinator.didStartLoadingAfterRefresh {
             context.coordinator.refreshControl.endRefreshing()
+            context.coordinator.didStartLoadingAfterRefresh = false
         }
     }
 
@@ -52,6 +55,7 @@ struct WebViewContainer: UIViewRepresentable {
     final class Coordinator: NSObject {
         let refreshControl = UIRefreshControl()
         var onRefresh: () -> Void
+        var didStartLoadingAfterRefresh = false
 
         init(onRefresh: @escaping () -> Void) {
             self.onRefresh = onRefresh
@@ -60,6 +64,7 @@ struct WebViewContainer: UIViewRepresentable {
         }
 
         @objc private func didPullToRefresh() {
+            didStartLoadingAfterRefresh = false
             onRefresh()
         }
     }
