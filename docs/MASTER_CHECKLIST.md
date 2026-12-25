@@ -1,6 +1,6 @@
 # EyeLoader - Master Feature Checklist
 
-Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
+Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md` for the canonical 24-feature inventory. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PENDING]` / `[PENDING]` / `[DROPPED]`. See `DEVELOPMENT_ROADMAP.md` and `WORK_LOG.md`. Preserve native SwiftUI + WKWebView and the manual unsigned IPA workflow.
 
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
@@ -47,3 +47,13 @@ Updated: 2026-12-20. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
 5. Media player extras and HLS merge feasibility audit; codec-library work last.
 6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
+
+## 2026-12-25 integration update
+
+- [IN CODE - NOT BUILT] Tracking cleanup, per-site camera/microphone permissions, Prefer HTTPS, pinned tabs, Recently Closed, pull-to-refresh, Reader Mode, User-Agent presets/custom per-site User-Agent, and player speed through 4x are recorded in `NovaSurf_FEATURE_IMPLEMENTATION_STATUS.md`.
+- [DEVICE TEST PENDING] Tab Groups: successful Actions run #41 and owner-installed IPA are recorded in Draft PR #3; grouped-tab regression still needs confirmation.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Download reliability remains on Draft PR #2. Do not label the critical download interruption issue fixed until the combined iPhone matrix passes.
+- [PENDING] Customised-sites overview, JSON backup/restore, Wi-Fi-only/speed limit, native CSS manager, DevTools, full-page screenshot, translation and remaining roadmap items.
+- [DEFERRED] HLS audio/video muxing until download reliability, branch integration and build/device regression gates are cleared.
+
+All project documentation is canonical on `main`; implementation may remain on feature branches until reviewed and tested. See `BRANCH_INTEGRATION_TRACKER.md`.
