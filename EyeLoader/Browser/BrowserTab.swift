@@ -320,9 +320,10 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
             return
         }
 
+        let sourceURL = url
         let script = """
         (() => {
-            const root = document.querySelector('article,[role="main"],main') || document.body;
+            const root = document.querySelector('article') || document.querySelector('[role="main"]') || document.querySelector('main') || document.body;
             if (!root) return null;
             const clone = root.cloneNode(true);
             clone.querySelectorAll('script,style,noscript,nav,header,footer,aside,form,button,input,textarea,select,iframe,svg,canvas,[hidden],[aria-hidden="true"],[role="navigation"],[role="banner"],[role="complementary"]').forEach(node => node.remove());
@@ -338,6 +339,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
         webView.evaluateJavaScript(script) { [weak self] result, error in
             guard let self = self,
+                  self.url == sourceURL,
                   error == nil,
                   let payload = result as? [String: Any],
                   let paragraphs = payload["paragraphs"] as? [String],
@@ -348,10 +350,11 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
 
             let title = (payload["title"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTitle = title.flatMap { $0.isEmpty ? nil : $0 } ?? sourceURL?.host ?? "Reader"
             let article = ReaderArticle(
-                title: (title?.isEmpty == false ? title! : (self.url?.host ?? "Reader")),
+                title: resolvedTitle,
                 paragraphs: paragraphs,
-                sourceURL: self.url
+                sourceURL: sourceURL
             )
             DispatchQueue.main.async {
                 completion(article)
