@@ -1,9 +1,45 @@
 import Foundation
 import WebKit
 
+/// User-Agent profiles change the identity string sent to websites; rendering remains WebKit.
+enum UserAgentPreset: String, CaseIterable, Identifiable {
+    case safari, chromeIOS, firefoxIOS, desktopSafari
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .safari: return "Default Safari"
+        case .chromeIOS: return "Chrome on iOS"
+        case .firefoxIOS: return "Firefox on iOS"
+        case .desktopSafari: return "Desktop Safari"
+        }
+    }
+
+    /// nil lets WKWebView use its built-in Safari-like User-Agent.
+    var userAgent: String? {
+        switch self {
+        case .safari:
+            return nil
+        case .chromeIOS:
+            return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/150.0.0.0 Mobile/15E148 Safari/604.1"
+        case .firefoxIOS:
+            return "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/150.0 Mobile/15E148 Safari/605.1.15"
+        case .desktopSafari:
+            return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+        }
+    }
+
+    /// A per-tab desktop request takes precedence over a mobile preset.
+    func userAgent(desktopMode: Bool) -> String? {
+        desktopMode ? UserAgentPreset.desktopSafari.userAgent : userAgent
+    }
+}
+
 /// UserDefaults keys + readers for the browser options in Settings.
 enum BrowserSettings {
     static let desktopDefaultKey = "eyeloader.desktopDefault"
+    static let userAgentPresetKey = "eyeloader.userAgentPreset"
     static let saveHistoryKey = "eyeloader.saveHistory"
     static let blockAutoDownloadsKey = "eyeloader.blockAutoDownloads"
     static let autoplayKey = "eyeloader.mediaAutoplay"
@@ -19,7 +55,7 @@ enum BrowserSettings {
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
         autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey,
-        blockPopupsKey, hideBannersKey, preferHTTPSKey, AdBlocker.enabledKey
+        blockPopupsKey, hideBannersKey, preferHTTPSKey, userAgentPresetKey, AdBlocker.enabledKey
     ]
 
     /// Upgrade top-level HTTP GET navigations to HTTPS when enabled. There is no automatic HTTP downgrade.
@@ -34,6 +70,12 @@ enum BrowserSettings {
         components.scheme = "https"
         if components.port == 80 { components.port = nil }
         return components.url
+    }
+
+    /// User-Agent profile selected for new tabs (default: Safari).
+    static var userAgentPreset: UserAgentPreset {
+        UserDefaults.standard.string(forKey: userAgentPresetKey)
+            .flatMap(UserAgentPreset.init(rawValue:)) ?? .safari
     }
 
     /// New tabs start in desktop mode.
