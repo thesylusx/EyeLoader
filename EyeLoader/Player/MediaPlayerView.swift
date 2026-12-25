@@ -709,6 +709,8 @@ struct MediaPlayerView: View {
     @State private var dismissOffset: CGFloat = 0
     @State private var isDismissing = false
     @State private var heldPlaybackRate: Float?
+    @State private var seekStart: Double?
+    @State private var seekPreview: Double?
 
     // Subtitle import
     @State private var showSubtitleImporter = false
@@ -717,7 +719,7 @@ struct MediaPlayerView: View {
     private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0]
 
     /// What the current finger drag does. Decided once per drag from where it started, so a drag never changes role.
-    private enum SwipeMode { case undecided, adjust, dismiss, ignored }
+    private enum SwipeMode { case undecided, adjust, seek, dismiss, ignored }
 
     /// Share of the screen width on each side that belongs to brightness (left) / volume (right).
     private static let sideZoneFraction: CGFloat = 0.30
@@ -774,6 +776,17 @@ struct MediaPlayerView: View {
                     .progressViewStyle(.circular)
                     .tint(.white)
                     .scaleEffect(1.5)
+                    .allowsHitTesting(false)
+            }
+
+            if let seekPreview, model.duration > 0 {
+                Label("\(Self.clock(seekPreview)) / \(Self.clock(model.duration))",
+                      systemImage: "arrow.left.and.right")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
                     .allowsHitTesting(false)
             }
 
@@ -1225,16 +1238,27 @@ struct MediaPlayerView: View {
             if fraction < Self.sideZoneFraction || fraction > 1 - Self.sideZoneFraction {
                 swipeMode = .adjust
             } else {
-                // Center: only a clearly vertical, downward swipe may close the player. Anything else is ignored.
+                // Center: horizontal = seek preview; downward vertical = dismiss.
                 let t = value.translation
-                guard abs(t.height) > abs(t.width) else { return }
-                swipeMode = t.height > 0 ? .dismiss : .ignored
+                if abs(t.width) > abs(t.height) {
+                    guard model.duration > 0 else { swipeMode = .ignored; return }
+                    swipeMode = .seek
+                    seekStart = model.current
+                    seekPreview = model.current
+                } else {
+                    swipeMode = t.height > 0 ? .dismiss : .ignored
+                }
             }
         }
 
         switch swipeMode {
         case .adjust:
             adjust(kind, drag: value, height: size.height)
+        case .seek:
+            guard model.duration > 0, let origin = seekStart else { return }
+            let fullWidth = max(size.width * 2, 1)
+            let delta = Double(value.translation.width / fullWidth) * model.duration
+            seekPreview = min(max(origin + delta, 0), model.duration)
         case .dismiss:
             dismissOffset = max(0, value.translation.height)
         case .undecided, .ignored:
@@ -1243,11 +1267,23 @@ struct MediaPlayerView: View {
     }
 
     private func endDrag(_ value: DragGesture.Value, size: CGSize) {
+        let completedMode = swipeMode
+        let finalSeek = seekPreview
         defer {
             swipeMode = .undecided
             dragBase = nil
+            seekStart = nil
+            seekPreview = nil
         }
-        guard swipeMode == .dismiss, !isDismissing else { return }
+
+        if completedMode == .seek {
+            if let finalSeek {
+                model.seek(to: finalSeek)
+                scheduleHide()
+            }
+            return
+        }
+        guard completedMode == .dismiss, !isDismissing else { return }
 
         let distance = value.translation.height
         let threshold = max(Self.dismissMinDistance, size.height * 0.15)
