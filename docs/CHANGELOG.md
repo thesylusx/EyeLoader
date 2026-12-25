@@ -3,6 +3,18 @@
 Format: `## vX.Y.Z - date`, then Added / Fixed / Known limitations.
 The release workflow copies the matching section into the GitHub Release notes and uses the TOP version here as the base of the automatic tag (`v<version>-r<run number>`).
 
+## Unreleased — Customised Sites overview (2026-12-25)
+
+### Added (source committed on `fix/tab-switcher-stable-layout`; build/device verification pending)
+- Added a Settings hub entry and a sorted overview combining per-site display/protection overrides with ad-blocking exemptions.
+- Each domain shows its configured overrides and has a reset action that clears both the SiteSettings record and its ad-block exemption.
+- Individual settings continue to be edited from the browser's Menu > Site sheet. Existing persistence keys and data formats are unchanged.
+
+### Verification status
+- Source implementation and existing storage APIs reviewed.
+- XcodeGen / Xcode Release build: NOT VERIFIED.
+- iPhone tests: PENDING (empty state, mixed settings, allowed-only domains, reset and persistence, Light/Dark, Dynamic Type).
+
 ## Unreleased — Premium Player/UI batch (2026-12-21)
 
 ### Added / Improved (source committed on `feat/ui-ux-premium`; build and device verification pending)
