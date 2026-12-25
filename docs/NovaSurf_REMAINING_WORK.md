@@ -1,0 +1,74 @@
+# NovaSurf — Remaining Work & Completion Plan
+
+**Repository:** `thesylusx/EyeLoader`  
+**Working branch:** `feat/ui-ux-premium`  
+**Last branch HEAD checked:** `98a1283195689ffbf17a742e417fd36d3aad6e2f`  
+**Status date:** 2026-12-24
+
+> This document is a project checkpoint, not a claim that every listed feature has been built or tested. Source-committed, build-verified, and iPhone-verified are separate states.
+
+## Current status
+
+### 1. Premium UI / branding — partially implemented
+- Existing source work includes design tokens/shared components, start-page and address-bar polish, grouped browser menu, Library presentation, Settings hub, download-list presentation, and AdBlock/Toolbox row consistency.
+- Player UI source includes glass controls, custom scrubber, gradient play button, audio-only artwork, and external SRT/WebVTT subtitle controls.
+- Tab Switcher has Grid/List presentation.
+- NovaSurf in-app logo/theme and an SVG brand mark exist.
+- [x] Replaced the iOS AppIcon PNG with NovaSurf globe-and-wave artwork (1024×1024; asset catalog filename retained).
+- **Remaining:** run a complete visual review of Start Page, Address Bar, Menu, Tabs, Library, Settings, AdBlock and Toolbox in light/dark appearances.
+- **Verification:** Xcode/iOS build and full iPhone visual regression are not confirmed by this checkpoint.
+
+### 2. Media Player / fullscreen — source work exists; build/device verification pending
+- Native WebKit fullscreen changes were made to avoid the previous JS interception path.
+- Player source includes portrait-first entry, orientation toggle/restoration, swipe-down dismissal, seeking, speed, and external subtitle support.
+- **Remaining:** build and test fullscreen enter/exit on multiple sites, playback continuity, black-screen behavior, status bar/Home Indicator/toolbar overlap, orientation changes, cancelled swipe behavior, subtitles, seek controls, volume/brightness gestures, and PiP feasibility.
+- Do not call this complete until real-device tests pass.
+
+### 3. Download reliability — critical real-device test pending
+- A WKDownload resume-data source fix exists on the separate `fix/webkit-download-resume` branch. It resumes through the originating WKWebView where possible and has bounded retained WebViews.
+- **Known limitation:** WebKit resume data may be nil; one-time/cookie-bound/POST-only links may not recover through a fresh URLSession fallback. Resume after process death/relaunch is not promised.
+- **Remaining:** build the correct download branch and test large page-triggered downloads, Airplane Mode interruption/recovery, Pause/Resume, repeated interruption, removal during resume, backgrounding, relaunch behavior, final file integrity/openability, and temp/duplicate cleanup.
+- Keep page-triggered WebKit downloads, URLSession multipart downloads, and HLS downloads as distinct paths when diagnosing failures.
+
+### 4. Advanced Tab Management — implementation/device verification pending
+- Grid/List switcher exists.
+- **Remaining:** verify group create, move, delete, restore, tab persistence, and app relaunch/session behavior. Preserve current tab behavior.
+
+### 5. Settings / AdBlocker — partially implemented
+- AdBlock and Toolbox visual row consistency work exists.
+- **Remaining:** verify filter updates, allowlist, custom rules, blocked-request statistics, and whether settings actually affect page behavior; finish documentation and visual checks.
+
+### 6. Userscripts security — design decision pending
+- Existing userscript engine exists.
+- Per-userscript named `WKContentWorld` isolation has not been approved/implemented according to the work checkpoint.
+- **Remaining:** read-only security review, decide architecture, obtain approval, then implement and test isolation and compatibility.
+
+### 7. Final integration / stability — not complete
+- **Remaining:** compare branch contents and dependencies, create a safe integration plan, run full regression, update project documentation, review Draft PRs, and complete final personal-install testing.
+- Do not merge branches or modify `main` without explicit approval.
+
+## Recommended order
+
+1. Finish the remaining Premium UI/branding item: new AppIcon asset and visual consistency review.
+2. Build and device-test the current Player/UI branch; fix only confirmed defects.
+3. Build and device-test the download-resume branch, prioritizing the reported large `.m4v` Airplane Mode failure.
+4. Verify Advanced Tab Management persistence and group operations.
+5. Complete AdBlock/Settings behavior and documentation.
+6. Perform Userscripts security review and seek approval before architecture changes.
+7. Plan final integration and run full regression/stability checks.
+
+## Rules for every batch
+
+- Verify the current branch HEAD before editing.
+- Inspect only relevant files; do not rescan the whole repository unnecessarily.
+- Preserve existing working behavior, settings keys, public APIs, subtitles, and download paths.
+- Make one focused batch and commit all intended source/documentation changes to GitHub.
+- Never trigger a build/release unless explicitly authorized by the owner.
+- Report exact changed files and commit SHA.
+- Report tests actually performed. Distinguish source review, syntax check, Xcode build, and iPhone device test.
+- Never claim a feature is complete based only on source code.
+- Update `docs/WORK_LOG.md`, `docs/PROJECT_STATUS.md`, `docs/MASTER_CHECKLIST.md`, and `docs/NEXT_TASK.md` when a batch changes project status.
+
+## Immediate next task
+
+AppIcon replacement is committed. Next, complete a screen-by-screen theme audit for remaining hard-coded colors, spacing and typography inconsistencies; then build and device-test the UI branch. Do not run GitHub Actions or claim an iOS build passed without owner authorization and an actual result.
