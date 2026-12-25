@@ -52,8 +52,8 @@ The earlier sections describe the 2026-12-20 baseline. The authoritative current
 
 ### Source work since the 2026-12-20 baseline
 - Cumulative branch `feat/browser-gestures`: tracking cleanup, per-site media permissions, Prefer HTTPS, pinned tabs, Recently Closed, pull-to-refresh, Reader Mode with text-size/appearance controls, User-Agent presets plus per-site custom value, and playback speed choices through 4x.
-- This cumulative branch has no Xcode/iOS build or iPhone device verification. It compares as 164 commits ahead and 9 commits behind main from a shared merge base; reconcile with main before PR/merge.
-- Draft PR #2 (`fix/webkit-download-resume`): extensive source hardening for WebKit and URLSession downloads; exact latest full build and owner device test remain pending.
+- This cumulative branch has no Xcode/iOS build or iPhone device verification. It diverges from main and is historical; do not merge it directly.
+- PR #2 (`fix/webkit-download-resume`) was closed as superseded, not merged. Its three download source files are now on `integration/stability-next`; active review is Draft PR #4.
 - Draft PR #3 (`feat/advanced-tab-management`): Tab Groups/reordering/session persistence. Actions run #41 passed and owner installed the IPA; grouped-tab device regression remains pending.
 
 ### Release discipline
@@ -72,3 +72,8 @@ The earlier sections describe the 2026-12-20 baseline. The authoritative current
 ## 2026-12-25 — Active integration branch update
 
 Created `integration/stability-next` from current main and ported the download reliability implementation from the older Draft PR #2 branch into its three affected source files. This avoids integrating from a branch that is behind main. The implementation remains source-only; no Xcode build or iPhone test was run. Download reliability is still the first verification priority.
+
+
+## 2026-12-25 — Active download integration PR
+
+Draft PR #4 (`integration/stability-next` → `main`) is the active download reliability review target. It is based on current main, 15 commits ahead / 0 behind, and only three download source files differ from main. GitHub reports mergeable=true. PR #2 was closed as superseded without merging. No Actions build or device test has been run.
