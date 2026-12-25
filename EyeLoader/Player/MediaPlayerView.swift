@@ -180,7 +180,7 @@ final class MediaPlayerModel: ObservableObject {
         runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
             guard let self, self.presentationGeneration == generation else { return }
             self.presentationSeekInFlight = false
-            guard self.wantsToPlay, !self.failed else { return }
+            guard !self.failed else { return }
             if finished {
                 self.current = boundedTarget
                 self.pendingPresentationPosition = nil
