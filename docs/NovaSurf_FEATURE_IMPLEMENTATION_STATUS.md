@@ -1,7 +1,7 @@
 # NovaSurf — Full Feature Implementation Status
 
 **Repository:** `thesylusx/EyeLoader`  
-**Current implementation branch:** `feat/browser-gestures` (continues the privacy, tab-management, pull-to-refresh and Reader Mode work)  
+**Current integration branch:** `integration/stability-next` (download reliability candidate); cumulative browser feature work remains on `feat/browser-gestures`  
 **Baseline commit:** `d32d2984fdc8f4327ba19ba2904788e6132c2fbb`  
 **Status date:** 2026-12-25
 
@@ -207,3 +207,11 @@ Integrated from the completed Claude feature branch into `feat/browser-gestures`
 ## Implementation note — item #15 (current-main integration)
 
 The download reliability source from `fix/webkit-download-resume` was ported into `integration/stability-next`, created from current main. The integration changes `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` only. Direct URLSession pause/resume, unique task identity, range/validator checks, 416 fallback, part-size validation and stale artifact cleanup are included. WKDownload and HLS remain separate paths. No Xcode build or iPhone test has been run; item #15 remains In Progress.
+
+
+## Continuation note — 2026-12-26
+
+- `integration/stability-next` is 19 commits ahead / 0 behind main and changes only the three download source files listed in PR #4. Source review is underway; no Xcode build or iPhone verification has occurred.
+- `feat/browser-gestures` is 164 ahead / 33 behind main. Its features remain source-only and must be reconciled and tested as a batch before integration.
+- PR #3 Tab Groups remains device-regression pending despite the recorded successful build/install.
+- HLS muxing is intentionally deferred. Download reliability and tab-management gates take precedence.
