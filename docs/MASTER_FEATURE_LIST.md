@@ -87,7 +87,7 @@ A polished, dependable, fast, privacy-conscious **native iOS browser** with a st
 - [DONE] Background audio and Now Playing integration.
 - [DONE] Fullscreen/orientation controls in the existing implementation.
 - [DONE IN SOURCE — DEVICE TEST PENDING] WKWebView fullscreen handoff, per-tab AVPlayer ownership/reuse, conditional prewarm, page-position continuity, and no simultaneous page/native audio.
-- [DONE IN SOURCE — DEVICE TEST PENDING] Picture in Picture, external subtitle loading (.srt/.vtt), swipe brightness/volume, and long-press 2× playback.
+- [DONE IN SOURCE — DEVICE TEST PENDING] Picture in Picture, external subtitle loading (.srt/.vtt), horizontal swipe-to-seek, swipe brightness/volume, and long-press 2× playback.
 - [DEVICE TEST PENDING] Interruptions, audio-route changes, lock screen, background/foreground, rotation, PiP, subtitles, speed, close/reopen and return-to-page.
 - [DEFERRED] Unsupported codecs and DRM-restricted playback guarantees.
 
