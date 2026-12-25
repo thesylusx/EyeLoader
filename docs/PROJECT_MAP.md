@@ -13,7 +13,7 @@ EyeLoader/
    |- Theme/
    |  |- AppTheme.swift             ThemeMode, ThemeManager, color tokens + accentGradient (Theme enum)
    |  |- Components.swift          Shared premium UI components, surfaces, row styling, haptics, icons, segmented control
-   |  |- ThemeSwitcher.swift        Theme button, 3-way picker, quick bottom sheet
+   |  |- ThemeSwitcher.swift        Theme button, shared-token 3-way picker, quick Appearance sheet
    |  |- Motion.swift               Shared animation timings (standard 0.32 s ease, spring, slow, flightDuration)
    |  `- Wallpaper.swift            WallpaperStore (custom photo) + HeroBackground view
    |- Player/                       Custom AVPlayer experience and supporting playback state
@@ -58,7 +58,7 @@ EyeLoader/
       |- ToolboxSettingsPage.swift  Quick player/browser controls, userscripts toggle, cache/cookie cleanup actions
       |- SettingsView.swift         Settings hub (section list)
       |- SettingsPages.swift        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
-      `- UserScriptsView.swift      Userscript manager list + editor sheet
+      `- UserScriptsView.swift      Userscript manager list + editor sheet; shared NovaSurf row and editor styling
 ```
 
 ## Where things live
