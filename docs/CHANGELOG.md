@@ -228,3 +228,9 @@ M2 Browser Core code, see v0.2.1.
 
 ### Verified
 - Tag build succeeded, IPA signed manually and installed on iPhone 14 Pro Max; theme switcher and Settings work.
+
+## Unreleased — Start Page and Bottom Bar theme consistency (2026-12-25)
+
+### Improved (source committed; build/device verification pending)
+- Start Page common spacing and search/shortcut typography now use shared Theme tokens; local search suggestions, shortcut actions, wallpaper contrast and fixed control geometry are preserved.
+- Bottom Bar tab-count typography and pill inset now use shared Theme tokens; navigation actions, long-press new tab, download live strip and touch geometry are preserved.
