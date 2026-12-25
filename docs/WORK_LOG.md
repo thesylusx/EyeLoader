@@ -147,3 +147,33 @@ Branch: `feat/ui-ux-premium`
 
 ### Boundary
 This batch aligns the shared palette and the named surfaces above. It is not a claim that every screen has passed a full visual audit or device test. Continue auditing remaining UI surfaces for stray hard-coded colors and inconsistent spacing before marking the overall UI/UX phase complete.
+
+
+## 2026-12-25 — Privacy Batch 001: URL tracking parameter cleanup
+
+Branch: `feat/privacy-tracking-protection`  
+Base: `d32d2984fdc8f4327ba19ba2904788e6132c2fbb` (`feat/ui-ux-premium`)  
+Commits:
+- `caa85c0074b1c253f32f0b9cfc14a2bda018a16a` — add `TrackingProtection.swift`
+- `2806882b9fbd47d1bdda69cb8dbd63b69ab48e07` — apply cleanup to browser navigation
+
+### Changes
+- [x] Add a centralized URL cleaner for common campaign identifiers and all `utm_*` parameters (case-insensitive).
+- [x] Apply it to typed/new-tab loads and restored-tab loads.
+- [x] Intercept main-frame HTTP(S) GET navigations and reload only when tracking parameters are removed.
+- [x] Preserve ordinary query parameters, repeated ordinary parameters and URL fragments.
+- [x] Leave POST navigations and WebKit-managed downloads untouched to avoid breaking request bodies and one-time download tokens.
+- [x] Keep existing EasyPrivacy/content-blocker behavior; do not create a duplicate tracker filter engine.
+
+### Verification
+- [x] Isolated Swift 6.2 test harness passed six URL cases: mixed UTM + fbclid, case-insensitive matching, removal of tracking-only query, preservation of normal query + fragment, non-HTTP scheme unchanged, and signed-download query retained apart from UTM.
+- [x] Reviewed the exact BrowserTab integration points: `load(_:)`, `resumeRestoredIfNeeded()`, and the WKNavigationDelegate preferences navigation callback.
+- [ ] Full XcodeGen / iOS Release build — not run.
+- [ ] iPhone test — not run.
+- [ ] Confirm navigation edge cases on device: redirect chain, target=_blank, POST form, signed URLs, history/back-forward and restored sessions.
+
+### Scope boundary
+This is tracking-parameter cleanup, not comprehensive anti-fingerprinting. It does not spoof canvas/audio/font fingerprints, block every tracking technique, or guarantee removal from redirects that are not surfaced as a main-frame navigation action.
+
+### Next task
+Complete the device-safe design and implementation for item #2: per-site camera, microphone, location, JavaScript and autoplay permissions. Extend the existing `SiteSettings` model; do not create a parallel settings store.
