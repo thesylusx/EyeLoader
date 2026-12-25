@@ -207,3 +207,22 @@ Branch: `feat/https-upgrade`
 - Phishing reputation checks and warning UI are not implemented; no threat feed is claimed.
 - HTTP-only sites may fail while the setting is enabled; the user can disable Prefer HTTPS.
 - No Xcode/iOS build or iPhone device test has been run.
+
+
+## 2026-12-25 — Pinned tabs, first implementation slice
+
+Branch: `feat/pinned-tabs` (based on `feat/https-upgrade`)
+
+### Changes
+- Added per-tab observable pin state.
+- Added Pin / Unpin context-menu actions to grid and list tab-switcher layouts, plus a visible pin indicator.
+- Pinned tabs move to the beginning of the tab order; unpinned tabs move to the end of the regular-tab section.
+- Persisted pin state inside the existing saved-session structure. The optional Codable field keeps older saved sessions compatible.
+- Prevented pinned tabs from closing through close controls, swipe-to-close, and the browser's programmatic close callback.
+- Changed Close All to preserve pinned tabs and close only regular tabs.
+- Restored pin state for URL-backed tabs and blank start-page tabs.
+
+### Verification boundary
+- Source changes and branch diff are committed.
+- No Xcode/iOS build or iPhone device test has been run.
+- Memory suspension is not included; it remains a separate follow-up after the pin behavior is built and exercised on device.
