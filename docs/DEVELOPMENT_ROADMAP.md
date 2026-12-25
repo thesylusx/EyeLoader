@@ -87,5 +87,6 @@ Source implementation is now present on `feat/ui-ux-premium`; the latest Player 
 - App Store distribution/signing secrets; widget or Live Activity extensions; custom system-wide DNS; DRM bypass; universal stream capture; guaranteed background work after force-quit; unsupported codecs.
 
 ## Current active batches
+- Current owner sequencing: continue 3–4 coherent source batches before the next combined build/device regression; do not trigger the manual workflow during code editing.
 - `feat/ui-ux-premium` — Player/UI source through `bc0fb0f076daeedd97db01edf7e70a5b3977bcd2`; orientation, swipe-to-dismiss, seeking, speed and external subtitle work recorded above. Xcode build and iPhone tests pending.
 - `fix/webkit-download-resume` — WKDownload resume data, bounded originating-WebView retention, Pause/Retry integration. Separate workstream; Swift syntax parsing passed for its batch, Xcode build and iPhone test remain pending.
