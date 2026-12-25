@@ -224,3 +224,29 @@ No download-engine behavior was changed. Build and device visual verification re
 - Owner requested that additional coherent UI/theme and essential feature batches be completed before beginning the next test cycle.
 - Accumulate approximately 3–4 completed batches, then prepare the combined build and run the planned device matrix together.
 - No GitHub Actions build was triggered for the Tab Switcher or theme/UI commits in this checkpoint.
+
+
+## 2026-12-25 — Settings: Customised Sites overview
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Source findings
+- Per-site display/protection values are persisted in `SiteSettingsStore.sites`.
+- Ad-block exemptions are stored separately under `AdBlocker.exemptKey`.
+- The Settings hub had no single place to review the combined per-site configuration; users had to inspect Menu > Site per page or the Ad Blocking allowed-sites section.
+
+### Changes
+- [x] Added a Customised Sites entry to the Settings hub.
+- [x] Added a combined, sorted overview of domains with either SiteSettings overrides or an ad-block exemption.
+- [x] Show explicit active overrides: Desktop/Mobile, zoom, JavaScript off, pop-up guard on/off, and ad-block exemption.
+- [x] Added a per-domain reset that clears both SiteSettings and the ad-block exemption.
+- [x] Kept the existing Menu > Site sheet as the editor; no new persistence key or schema was introduced.
+
+### Verification
+- [x] Reviewed the existing SiteSettingsStore and AdBlocker storage APIs before implementation.
+- [x] Source-level inspection confirms the overview reads the two existing stores and reset writes through their existing APIs.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone: empty state, mixed overrides, allowed-only domains, reset, persistence after relaunch, Light/Dark and Dynamic Type: pending.
+
+### Boundary
+Source implementation only. No build or device verification is claimed.
