@@ -273,3 +273,22 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 Presentation-only source change. No build or device verification is claimed.
+
+
+## 2026-12-25 — Address Bar presentation consistency
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Changes
+- [x] Replaced fixed address-field text and Cancel action font sizes with shared Dynamic Type typography.
+- [x] Replaced media-count badge font size with the shared micro typography token.
+- [x] Aligned common field, suggestion-card and horizontal insets with shared Theme spacing.
+- [x] Preserved intentionally fixed SF Symbol glyph sizes, field height, gesture handling, focus logic, suggestion behavior and navigation.
+
+### Verification
+- [x] Source diff reviewed; only `AddressBar.swift` changed in this batch.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone keyboard/focus, select-all, suggestions, reload, media sheet, swipe gestures, Light/Dark and Dynamic Type: pending.
+
+### Boundary
+Presentation-only source change. No build or device verification is claimed.
