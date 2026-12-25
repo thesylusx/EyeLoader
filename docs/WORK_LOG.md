@@ -275,3 +275,19 @@ Branch: `feat/browser-gestures` (based on `feat/recently-closed-tabs`)
 - Source changes and documentation are committed on the feature branch.
 - No Xcode/iOS build or iPhone device test has been run.
 - Gesture item #7 remains In Progress.
+
+
+## 2026-12-25 — Reader Mode, first implementation slice
+
+Branch: `feat/browser-gestures`
+
+### Changes
+- Added a Reader action to the page menu for HTTP(S) pages.
+- Added a text extractor that prefers article/main content and removes common non-content elements from a cloned DOM before collecting headings, paragraphs, quotes, and list text.
+- Added a native text-first Reader sheet with title, source host, readable typography, and scroll support.
+- Extraction is limited to 250 blocks and stale results are discarded if the page URL changes before completion.
+
+### Boundaries
+- This is a heuristic extractor, not a full Readability parser; complex pages may be incomplete.
+- No Xcode/iOS build or iPhone device test has been run.
+- Item #8 remains In Progress.
