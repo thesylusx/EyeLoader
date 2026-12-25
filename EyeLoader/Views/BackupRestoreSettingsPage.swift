@@ -91,7 +91,7 @@ private enum BackupRestoreService {
 
     private static let settingKeys = Array(Set(
         BrowserSettings.resettableKeys +
-        [SearchEngine.storageKey, "eyeloader.themeMode", "eyeloader.userscripts.enabled", "eyeloader.notifyDownloads"]
+        [SearchEngine.storageKey, "eyeloader.themeMode", "eyeloader.userscripts.enabled", "eyeloader.notifyDownloads", DownloadManager.clipboardKey]
     )).sorted()
 
     static func makeBackup() throws -> Data {
@@ -194,14 +194,9 @@ private enum BackupRestoreService {
                                                    key: String,
                                                    from backup: NovaSurfBackup) throws -> T {
         guard let data = backup.dataStores[key] else {
-            if let empty = "[]".data(using: .utf8), type == [Bookmark].self || type == [HistoryEntry].self ||
-                type == [Shortcut].self || type == [UserScript].self {
-                return try JSONDecoder().decode(type, from: empty)
-            }
-            if let empty = "{}".data(using: .utf8) {
-                return try JSONDecoder().decode(type, from: empty)
-            }
-            throw BackupError.invalidContents
+            let emptyJSON = ["eyeloader.bookmarks", "eyeloader.history", "eyeloader.shortcuts", "eyeloader.userscripts"].contains(key) ? "[]" : "{}"
+            guard let empty = emptyJSON.data(using: .utf8) else { throw BackupError.invalidContents }
+            return try JSONDecoder().decode(type, from: empty)
         }
         return try JSONDecoder().decode(type, from: data)
     }
