@@ -59,6 +59,7 @@ extension BrowserTab {
         let p = playing ? "true" : "false"
         let js = #"""
         (function(t,p){
+          if(window.__eyeConfirm)window.__eyeConfirm();
           if(window.__elHold){clearInterval(window.__elHold);window.__elHold=null;}
           var list=[].slice.call(document.querySelectorAll('video,audio'));
           var v=null;
