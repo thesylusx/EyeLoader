@@ -90,6 +90,7 @@ struct MediaSettingsPage: View {
     @AppStorage(BrowserSettings.autoplayKey) private var autoplay: Bool = false
     @AppStorage(BrowserSettings.pictureInPictureKey) private var pip: Bool = true
     @AppStorage(BrowserSettings.airPlayKey) private var airPlay: Bool = true
+    @AppStorage(BrowserSettings.playInAppKey) private var playInApp: Bool = true
 
     var body: some View {
         Form {
@@ -108,7 +109,15 @@ struct MediaSettingsPage: View {
             } header: {
                 Text("Web videos")
             } footer: {
-                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play. The NovaSurf video player (background audio, rotate button) is a later milestone.")
+                Text("Applies to tabs opened after the change. Autoplay off means a video starts only when you tap play.")
+            }
+
+            Section {
+                Toggle("Open web videos in NovaSurf Player", isOn: $playInApp)
+            } header: {
+                Text("Native player")
+            } footer: {
+                Text("Uses NovaSurf's native AVPlayer for supported direct video streams. Includes playback speed, subtitles, seek gestures, Picture in Picture and background playback. Unsupported formats and protected streams remain in the webpage player. Takes effect on the next page load.")
             }
         }
         .settingsPage("Player & Media")
