@@ -11,6 +11,8 @@ Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 
 ## B. Browser
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Library presentation consistency: shared spacing for search and bookmark/history rows; verify keyboard, search, context menus and Light/Dark.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Start Page presentation consistency: shared Theme spacing and Dynamic Type typography for sections, search field and shortcut labels; verify suggestions, shortcut actions and wallpaper contrast.
+- [IN CODE - NOT BUILT / DEVICE TEST PENDING] Bottom Bar presentation consistency: shared Theme typography for tab count and spacing token for pill inset; verify all six controls, long-press new tab, download strip and touch areas.
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Address Bar theme consistency: shared typography and spacing for field, Cancel action, media badge and suggestions; verify keyboard/focus, suggestions and Dynamic Type.
 - [IN CODE - NOT BUILT / DEVICE TEST PENDING] Browser Menu theme consistency: shared typography and spacing tokens for tile labels, badges, grid and script-command rows; verify Light/Dark, Dynamic Type and touch targets.
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
@@ -51,10 +53,7 @@ Updated: 2026-12-25. Tags: `[DONE]` / `[IN CODE - NOT BUILT]` / `[DEVICE TEST PE
 - [PENDING] Block taps on `target=_blank` links to unknown ad domains (needs a safe native check; only known redirect networks are stopped now)
 
 ## Work order
-1. Build + test WKDownload resume on iPhone (critical owner-reported failure).
-2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
-2a. Separately build and device-test `feat/ui-ux-premium`: Player portrait/landscape toggle and restoration, center swipe-down dismissal, side brightness/volume zones, seek/double-tap controls, subtitles, speed, and redesigned screens.
-3. Audit actual multipart Range/206 behavior and background recovery.
-4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
-5. Media player extras and HLS merge feasibility audit; codec-library work last.
-6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
+1. Owner-controlled grouped build/test of the accumulated feature branch; begin only after the owner gives the next command. Start with the critical WKDownload interruption/resume case, then URLSession Pause/Resume and range integrity.
+2. In the same approved test cycle, cover Tab Switcher layout/close cases and the accumulated Light/Dark, Dynamic Type, keyboard, accessibility and touch-target checks for the updated screens.
+3. After build/device results, fix only confirmed regressions; then continue with the next approved roadmap task: Downloads search/filter/rename or Backup/Restore.
+4. HLS audio/video merge remains feasibility-audit-first; codec-library work remains last and requires a separate build-risk review.
