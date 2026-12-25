@@ -339,8 +339,29 @@ Presentation-only source change. No build or device verification is claimed.
 
 ### Decision
 - [x] Kept both workstreams separate; no wholesale merge or unreviewed file replacement.
-- [ ] Port and review the download-engine improvements into the UI branch before the eventual combined build.
+- [x] Ported DownloadModels.swift, DownloadManager.swift, and WebDownloadHandler.swift after checking public API compatibility; no branch-wide merge.
 - [ ] Build and device-test only after the owner begins the grouped test cycle.
 
 ### Boundary
 This was a source/branch audit only. No download behavior was changed and no build was run.
+
+
+## 2026-12-25 — Download reliability source port
+
+Target branch: fix/tab-switcher-stable-layout
+Source branch: fix/webkit-download-resume
+
+### Ported source
+- [x] DownloadModels.swift: added optional rangeValidator and rangeValidatorHeader fields; old persisted items remain decodable because the fields are optional.
+- [x] DownloadManager.swift: ported in-place background URLSession task suspension for Pause/Resume; pending-suspension race guard; task reconciliation across relaunch; part validation; unique task identities; strong ETag / Last-Modified + If-Range; strict Content-Range / validator / 416 / 200 fallback handling; orphan artifact cleanup.
+- [x] WebDownloadHandler.swift: removed stale process-local WebKit temp-download root at startup; retained same-process resume data and bounded WebView retention.
+
+### Compatibility review
+- [x] Public DownloadManager API signatures match the target branch, including enqueue, pause, resume, remove, progress, web-download callbacks and clipboard functions.
+- [x] Existing DownloadsListView / HLS call surface remains unchanged; no new external API required.
+- [x] No wholesale branch merge was performed; only the three download source files were ported.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone: normal URLSession Pause/Resume, Airplane Mode, relaunch, Range/206 integrity, server ignores Range, expired links, WebKit one-time/cookie/POST downloads, HLS isolation, temp cleanup: pending.
+
+### Boundary
+Source port and API-level review only. No build or device verification is claimed.
