@@ -104,3 +104,9 @@ Main documentation is being finalized before creating the next source-only integ
 ## 2026-12-26 — Settings follow-up
 - [IN CODE - NOT BUILT] Customised website settings overview implemented on `feat/custom-site-settings-overview`.
 - Remaining: exact-branch XcodeGen/iOS Release build and iPhone checks for empty state, saved overrides, live count and reset behavior.
+
+
+## 2026-12-26 — Backup & Restore source candidate
+- [IN CODE - NOT BUILT] Versioned JSON Backup & Restore UI and service added on `feat/custom-site-settings-overview` / Draft PR #7 to avoid creating another branch.
+- Verify iOS Files exporter/importer behavior, corrupt and oversized JSON rejection, data preview, successful restore, read-back rollback, app restart, and userscript warning on the exact branch.
+- Do not mark complete until XcodeGen/iOS Release build and owner iPhone checks pass.
