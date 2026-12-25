@@ -226,3 +226,21 @@ Branch: `feat/pinned-tabs` (based on `feat/https-upgrade`)
 - Source changes and branch diff are committed.
 - No Xcode/iOS build or iPhone device test has been run.
 - Memory suspension is not included; it remains a separate follow-up after the pin behavior is built and exercised on device.
+
+
+## 2026-12-25 — Recently Closed tabs, first implementation slice
+
+Branch: `feat/recently-closed-tabs` (based on `feat/pinned-tabs`)
+
+### Changes
+- Added a persistent `RecentlyClosedTab` Codable snapshot (HTTP(S) URL, title, start-page state, close timestamp).
+- Loaded the Recently Closed list independently from the open-tab session at startup.
+- Recorded individually closed unpinned tabs and capped the list at 20 entries.
+- Added Undo Close Tab and a Recently Closed submenu to the tab switcher's More menu.
+- Restore creates a fresh BrowserTab and reloads its saved URL; it does not claim to restore WebKit history or transient page state.
+- Kept pinned-tab close protection intact. Close All continues to preserve pinned tabs and does not populate Recently Closed.
+
+### Verification boundary
+- GitHub source changes are committed on the feature branch.
+- No Xcode/iOS build or iPhone device test has been run.
+- Item #6 remains In Progress pending build and device regression.
