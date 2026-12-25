@@ -63,3 +63,10 @@ Download reliability → tab management → consolidated browser regression → 
 - Ported `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift` from the older `fix/webkit-download-resume` branch after comparing current main and source. The download source files had no conflicting main-only changes in the reviewed comparison.
 - Preserved separate URLSession direct downloads, WebKit page-click downloads, and HLS paths.
 - No Xcode build, GitHub Actions run or iPhone test was performed. Do not merge until the full download test matrix passes.
+
+
+## 2026-12-25 — Download PR consolidation
+
+- Opened Draft PR #4 from `integration/stability-next` to `main`. It is based on current main, 15 commits ahead / 0 behind, reports mergeable=true, and changes only `DownloadManager.swift`, `DownloadModels.swift`, and `WebDownloadHandler.swift`.
+- Closed old Draft PR #2 as superseded (not merged) after porting its three source files into the current-main integration branch. Added a comment linking PR #4; the old feature branch remains as history.
+- PR #4 remains Draft. No XcodeGen/iOS Release build, Actions workflow, or owner device test has been run.
