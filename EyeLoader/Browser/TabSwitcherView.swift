@@ -45,7 +45,8 @@ struct TabSwitcherView: View {
                                             browser.select(tab)
                                             dismiss()
                                         },
-                                        onClose: { browser.closeTab(tab) }
+                                        onClose: { browser.closeTab(tab) },
+                                        onTogglePin: { browser.togglePin(tab) }
                                     )
                                     .id(tab.id)
                                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -105,7 +106,7 @@ struct TabSwitcherView: View {
                     browser.closeAll()
                     dismiss()
                 } label: {
-                    Label("Close All Tabs", systemImage: "xmark.bin")
+                    Label(browser.tabs.contains(where: { $0.isPinned }) ? "Close Unpinned Tabs" : "Close All Tabs", systemImage: "xmark.bin")
                 }
             } label: {
                 barIcon("ellipsis")
@@ -163,6 +164,7 @@ private struct TabListRow: View {
     let isActive: Bool
     let onSelect: () -> Void
     let onClose: () -> Void
+    let onTogglePin: () -> Void
 
     var body: some View {
         HStack(spacing: 12) {
@@ -187,15 +189,22 @@ private struct TabListRow: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundColor(Theme.accent)
             }
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundColor(Theme.textSecondary)
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(Theme.fill))
+            if tab.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.accent)
+                    .accessibilityLabel("Pinned")
+            } else {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(Theme.fill))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close Tab")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close Tab")
         }
         .padding(.horizontal, 13)
         .padding(.vertical, 12)
@@ -209,6 +218,17 @@ private struct TabListRow: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.l, style: .continuous))
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            Button(action: onTogglePin) {
+                Label(tab.isPinned ? "Unpin Tab" : "Pin Tab",
+                      systemImage: tab.isPinned ? "pin.slash" : "pin")
+            }
+            if !tab.isPinned {
+                Button(role: .destructive, action: onClose) {
+                    Label("Close Tab", systemImage: "xmark")
+                }
+            }
+        }
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 }
@@ -220,6 +240,7 @@ private struct TabCard: View {
     let isActive: Bool
     let onSelect: () -> Void
     let onClose: () -> Void
+    let onTogglePin: () -> Void
 
     /// Horizontal drag of the card (only leftwards). Swiping right-to-left past the threshold closes the tab.
     @State private var dragX: CGFloat = 0
@@ -240,17 +261,25 @@ private struct TabCard: View {
 
                 Spacer(minLength: 0)
 
-                Button(action: onClose) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(Theme.textSecondary)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(Theme.fill))
+                if tab.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Theme.accent)
                         .frame(width: 32, height: 32)
-                        .contentShape(Rectangle())
+                        .accessibilityLabel("Pinned")
+                } else {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Theme.textSecondary)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(Theme.fill))
+                            .frame(width: 32, height: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close Tab")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close Tab")
             }
 
             Spacer(minLength: 0)
@@ -276,6 +305,17 @@ private struct TabCard: View {
         .novaShadow(.low)
         .contentShape(shape)
         .onTapGesture(perform: onSelect)
+        .contextMenu {
+            Button(action: onTogglePin) {
+                Label(tab.isPinned ? "Unpin Tab" : "Pin Tab",
+                      systemImage: tab.isPinned ? "pin.slash" : "pin")
+            }
+            if !tab.isPinned {
+                Button(role: .destructive, action: onClose) {
+                    Label("Close Tab", systemImage: "xmark")
+                }
+            }
+        }
         .offset(x: dragX)
         .opacity(1 - min(0.6, Double(abs(dragX)) / 260))
         .simultaneousGesture(swipeToClose)
@@ -287,12 +327,13 @@ private struct TabCard: View {
         DragGesture(minimumDistance: 14)
             .onChanged { value in
                 // Only horizontal drags: vertical ones belong to the scroll view.
-                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                guard !tab.isPinned,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
                 dragX = min(0, value.translation.width)
             }
             .onEnded { value in
                 let horizontal = abs(value.translation.width) > abs(value.translation.height)
-                if horizontal && value.translation.width < -closeThreshold {
+                if !tab.isPinned && horizontal && value.translation.width < -closeThreshold {
                     isClosing = true
                     withAnimation(Motion.standard) { dragX = -420 }
                     // Remove the card only after the slide-out finished, so it never snaps away.
