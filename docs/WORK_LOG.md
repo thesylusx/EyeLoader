@@ -250,3 +250,26 @@ Branch: `fix/tab-switcher-stable-layout`
 
 ### Boundary
 Source implementation only. No build or device verification is claimed.
+
+
+## 2026-12-25 — Browser Menu presentation consistency
+
+Branch: `fix/tab-switcher-stable-layout`
+
+### Source findings
+- The Browser Menu already used shared semantic colors and card surfaces, but retained local spacing and fixed font sizes for tile labels and badges.
+- Script-command rows and outer sheet insets also used local values rather than the shared Theme spacing scale.
+
+### Changes
+- [x] Standardized tile-label and badge typography on `Theme.Typo`.
+- [x] Standardized four-column grid spacing, outer sheet insets, library/script row spacing and padding on `Theme.Space`.
+- [x] Preserved fixed SF Symbol sizes, tile icon height, New Tab's 44 pt control, all actions and menu ordering.
+- [x] No navigation, browser state, download or userscript runtime behavior changed.
+
+### Verification
+- [x] Source diff reviewed; only `BrowserMenuSheet.swift` changed in this batch.
+- [ ] XcodeGen + iOS Release build: pending.
+- [ ] iPhone Light/Dark, Dynamic Type, menu scrolling, tile hit areas and Script commands: pending.
+
+### Boundary
+Presentation-only source change. No build or device verification is claimed.
