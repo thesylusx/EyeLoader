@@ -145,3 +145,11 @@ M2 Browser Core code, see v0.2.1.
 
 ### Verified
 - Tag build succeeded, IPA signed manually and installed on iPhone 14 Pro Max; theme switcher and Settings work.
+
+## 2026-12-25 — Development tracking update
+
+- Added Reader Mode typography and System/Light/Dark appearance controls on `feat/browser-gestures`.
+- Added User-Agent presets and per-site custom User-Agent controls on `feat/browser-gestures`.
+- Extended player speed choices to 4x on `feat/browser-gestures`.
+- These source changes are committed but not yet Xcode-built or device-verified; they are not part of a released/merged main build.
+- Consolidated feature inventory, remaining work, branch tracker, AI workflow checklist and tab-management progress documentation onto main.
