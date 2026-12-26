@@ -16,15 +16,73 @@ struct LibraryView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selection: LibraryTab
+    @Binding private var selection: LibraryTab
 
-    init(initialTab: LibraryTab = .bookmarks) {
-        _selection = State(initialValue: initialTab)
+    init(selection: Binding<LibraryTab>) {
+        self._selection = selection
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                if let message = downloads.toast {
+                    Button {
+                        selection = .downloads
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "bell.badge.fill")
+                            Text(message)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Theme.accent))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+
+                if downloads.activeCount > 0 {
+                    Button {
+                        selection = .downloads
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundColor(Theme.accent)
+                                Text(downloads.activeCount == 1
+                                     ? "1 download in progress"
+                                     : "\\(downloads.activeCount) downloads in progress")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(Theme.textPrimary)
+                                Spacer()
+                                Text("View")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.accent)
+                            }
+                            if let progress = downloads.overallFraction {
+                                ProgressView(value: progress)
+                                    .tint(Theme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.surfaceStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                }
+
                 Picker("", selection: $selection) {
                     ForEach(LibraryTab.allCases) { tab in
                         Text(tab.rawValue).tag(tab)
@@ -51,7 +109,14 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Theme.surface))
+                    }
+                    .accessibilityLabel("Close Library")
                 }
             }
         }
