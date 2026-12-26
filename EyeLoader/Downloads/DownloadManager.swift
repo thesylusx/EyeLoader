@@ -310,10 +310,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 persist()
                 return
             }
-            // WKDownload.cancel(completionHandler:) can return WebKit resume data.
+            // Interrupted WebKit bytes are not continued; Resume starts a fresh download.
             items[i].status = .paused
             items[i].errorMessage = nil
-            items[i].note = "Preparing page-download resume data…"
+            items[i].note = nil
             persist()
             webHandler.pause(id)
             return
@@ -348,22 +348,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             return
         }
         if items[i].isWeb == true {
-            // Pause cancellation is asynchronous; never start a fresh request before WebKit returns its token.
-            if items[i].note == "Preparing page-download resume data…" {
-                showToast("Still preparing page-download resume data")
+            // While the originating WKWebView is alive, never switch engines.
+            if webHandler.hasSession(id) {
+                webHandler.restart(id)
                 return
             }
-            if webHandler.canResume(id) || webHandler.canRestart(id) {
-                items[i].status = .downloading
-                items[i].errorMessage = nil
-                items[i].note = webHandler.canResume(id)
-                    ? "Resuming page download…"
-                    : "Resume unavailable; restarting page download from the beginning…"
-                persist()
-                if webHandler.resume(id) { return }
-            }
-            // Only rows with no live originating WebKit session can fall back to the
-            // normal engine (for example after an app relaunch, when WKWebView is gone).
+            // The page session is gone (app relaunch): use the normal engine.
             items[i].isWeb = nil
         }
         if items[i].status == .paused && !items[i].parts.isEmpty {
@@ -435,14 +425,15 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard item.status == .paused || item.status == .failed else { return nil }
         if item.isWeb == true {
             if item.isHLS { return "Start it again from the video list on the page" }
-            if item.note == "Preparing page-download resume data…" { return "Preparing resume data…" }
-            if webHandler.canResume(item.id) {
-                return "Page download: Retry resumes from the interrupted point"
-            }
             if webHandler.canRestart(item.id) {
-                return "Page download: Retry restarts from the beginning in WebKit"
+                return item.status == .paused
+                    ? "Resume restarts from the beginning. Interrupted bytes cannot be continued."
+                    : "Retry restarts from the beginning. Interrupted bytes cannot be continued."
             }
-            return "Page download: Retry starts again from the beginning"
+            if webHandler.hasSession(item.id) {
+                return "This request cannot be safely repeated. Start the download again from the page."
+            }
+            return "Page session is gone: Retry starts a new request from the beginning"
         }
         if item.note == Self.pausedTaskNote {
             return "Resume continues the paused transfer; unavailable parts may restart"
@@ -494,6 +485,10 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         // Always store the latest byte count before throttling UI publication. Otherwise
         // the first resumed progress callback can be dropped and leave the row at Zero KB.
         received[id] = bytes
+        if bytes > 0, let i = index(of: id), items[i].note == Self.webRestartingNote {
+            items[i].note = "Restarted from zero. Interrupted bytes were not continued."
+            persist()
+        }
         let now = Date()
         if let last = lastPublish[id], now.timeIntervalSince(last) < 0.25 { return }
         lastPublish[id] = now
@@ -539,28 +534,22 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard let i = index(of: id) else { return }
         items[i].status = .paused
         items[i].errorMessage = nil
-        items[i].note = "Resume ready: continues from the interrupted point"
+        items[i].note = nil
         received[id] = max(0, bytes)
         lastPublish[id] = nil
         persist()
+        pump()
     }
+
+    static let webRestartingNote = "Restarting from the beginning… Interrupted bytes cannot be continued."
 
     func webRestartingFromBeginning(_ id: UUID) {
         guard let i = index(of: id) else { return }
         items[i].status = .downloading
         items[i].errorMessage = nil
-        items[i].note = "Resume failed; restarting from the beginning…"
+        items[i].note = Self.webRestartingNote
         received[id] = 0
         lastPublish[id] = nil
-        persist()
-    }
-
-    func webResumeUnavailable(_ id: UUID) {
-        guard let i = index(of: id) else { return }
-        items[i].status = .failed
-        items[i].errorMessage = "WebKit could not create resume data. Retry will start a new request."
-        items[i].note = nil
-        received[id] = nil
         persist()
     }
 
