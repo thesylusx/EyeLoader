@@ -319,8 +319,15 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
         let receivedBytes = download.progress.completedUnitCount
         if receivedBytes == 0 {
-            DownloadManager.shared.remove(entry.id, deleteFile: false)
-            if !cancelled { DownloadManager.shared.showToast("Download failed: no data received") }
+            if entry.isResuming {
+                DownloadManager.shared.webFailed(
+                    entry.id,
+                    message: "WebKit could not continue this page download. Tap Retry to start it again from the beginning."
+                )
+            } else {
+                DownloadManager.shared.remove(entry.id, deleteFile: false)
+                if !cancelled { DownloadManager.shared.showToast("Download failed: no data received") }
+            }
             return
         }
         DownloadManager.shared.webFailed(entry.id, message: cancelled
