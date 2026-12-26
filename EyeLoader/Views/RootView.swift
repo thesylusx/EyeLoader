@@ -74,7 +74,7 @@ struct RootView: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .overlay(alignment: .top) {
-            if let text = downloads.toast {
+            if !showLibrary, let text = downloads.toast {
                 Button {
                     libraryStart = .downloads
                     showLibrary = true
@@ -123,6 +123,8 @@ struct RootView: View {
         .sheet(isPresented: $showLibrary) {
             LibraryView(selection: $libraryStart)
                 .preferredColorScheme(themeManager.mode.colorScheme)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showMenu) {
             if let tab = browser.activeTab {
