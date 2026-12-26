@@ -549,6 +549,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard let i = index(of: id) else { return }
         items[i].status = .failed
         items[i].errorMessage = message
+        items[i].note = nil
         received[id] = nil
         persist()
         showToast("Download failed: \(items[i].fileName)")
