@@ -539,6 +539,16 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         persist()
     }
 
+    func webRestartingFromBeginning(_ id: UUID) {
+        guard let i = index(of: id) else { return }
+        items[i].status = .downloading
+        items[i].errorMessage = nil
+        items[i].note = "Resume failed; restarting from the beginning…"
+        received[id] = 0
+        lastPublish[id] = nil
+        persist()
+    }
+
     func webResumeUnavailable(_ id: UUID) {
         guard let i = index(of: id) else { return }
         items[i].status = .failed
