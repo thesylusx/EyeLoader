@@ -554,7 +554,8 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
     }
 
     /// Hands a browser GET over to the URLSession engine, which can resume at the interrupted byte.
-    func webHandOff(_ id: UUID, url: URL, headers: [String: String], fileName: String, mime: String?) {
+    func webHandOff(_ id: UUID, url: URL, headers: [String: String], fileName: String, mime: String?,
+                    probe: HTTPURLResponse) {
         guard let i = index(of: id), items[i].status == .downloading else { return }
         items[i].url = url
         items[i].headers = headers
@@ -562,13 +563,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         items[i].nameFromServer = true
         items[i].mimeType = mime
         items[i].isWeb = nil
-        items[i].parts = []
-        items[i].totalBytes = -1
         items[i].note = nil
-        items[i].status = .queued
         received[id] = nil
+        // The verified probe is reused: no second request before the transfer starts.
+        // The row already holds a running slot, so its parts start right away.
+        applyProbe(probe, at: i)
         persist()
-        pump()
+        launchPendingParts(id)
     }
 
     func webFailed(_ id: UUID, message: String) {
@@ -658,7 +659,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     private func finishProbe(_ id: UUID, _ response: HTTPURLResponse?) {
         guard let i = index(of: id), items[i].status == .probing else { return }
+        applyProbe(response, at: i)
+        items[i].status = .downloading
+        persist()
+        launchPendingParts(id)
+    }
 
+    private func applyProbe(_ response: HTTPURLResponse?, at i: Int) {
         var size: Int64 = -1
         var ranged = false
         if let r = response {
@@ -708,9 +715,6 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             items[i].ranged = false
         }
         items[i].parts = parts
-        items[i].status = .downloading
-        persist()
-        launchPendingParts(id)
     }
 
     private func makeRequest(url: URL, headers: [String: String], range: String?, timeout: TimeInterval) -> URLRequest {

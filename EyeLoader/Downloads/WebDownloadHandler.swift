@@ -31,9 +31,11 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         /// Strong reference: the session must outlive a closed popup tab.
         let webView: WKWebView
         let request: URLRequest?
+        let pageURL: URL?
         var mimeType: String?
 
-        init(webView: WKWebView, request: URLRequest?) {
+        init(webView: WKWebView, request: URLRequest?, pageURL: URL?) {
+            self.pageURL = pageURL
             self.webView = webView
             self.request = request
         }
@@ -78,7 +80,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let url = download.originalRequest?.url ?? pageURL
         let id = DownloadManager.shared.webBegin(url: url)
         if let webView = download.webView {
-            sessions[id] = Session(webView: webView, request: download.originalRequest)
+            sessions[id] = Session(webView: webView, request: download.originalRequest, pageURL: pageURL)
         }
         entries[ObjectIdentifier(download)] = Entry(id: id, download: download, isRestart: false)
         download.delegate = self
@@ -213,14 +215,14 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             return
         }
         var decided = false
-        let decide: ([String: String]?) -> Void = { [weak self] headers in
+        let decide: ([String: String], HTTPURLResponse?) -> Void = { [weak self] headers, verified in
             guard !decided else { return }
             decided = true
             guard let self = self, self.entries[key] === entry else {
                 completionHandler(nil)
                 return
             }
-            guard let headers = headers else {
+            guard let probe = verified else {
                 self.beginWebDownload(entry, response: response, name: name, completionHandler: completionHandler)
                 return
             }
@@ -229,16 +231,27 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             self.watchdogs.removeValue(forKey: entry.id)?.cancel()
             completionHandler(nil)
             DownloadManager.shared.webHandOff(entry.id, url: url, headers: headers,
-                                              fileName: name, mime: response.mimeType)
+                                              fileName: name, mime: response.mimeType, probe: probe)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { decide(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { decide([:], nil) }
 
         let webView = session.webView
-        let referer = session.request?.value(forHTTPHeaderField: "Referer")
+        var carried: [String: String] = [:]
+        for field in ["Referer", "Accept", "Accept-Language"] {
+            if let value = session.request?.value(forHTTPHeaderField: field) { carried[field] = value }
+        }
+        // Credentials never follow a redirect to another host.
+        if session.request?.url?.host == url.host,
+           let auth = session.request?.value(forHTTPHeaderField: "Authorization") {
+            carried["Authorization"] = auth
+        }
+        if carried["Referer"] == nil, let page = session.pageURL,
+           let scheme = page.scheme, scheme.hasPrefix("http"), let host = page.host {
+            carried["Referer"] = "\(scheme)://\(host)/"
+        }
         webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
             webView.evaluateJavaScript("navigator.userAgent") { value, _ in
-                var headers: [String: String] = [:]
-                if let referer = referer { headers["Referer"] = referer }
+                var headers = carried
                 if let agent = value as? String, !agent.isEmpty { headers["User-Agent"] = agent }
                 if let cookie = DownloadManager.cookieHeader(for: url, cookies: cookies) { headers["Cookie"] = cookie }
                 var probe = URLRequest(url: url)
@@ -251,9 +264,12 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
                 Task {
                     let reply = await LinkProber().run(request)
                     await MainActor.run {
-                        let total = reply?.value(forHTTPHeaderField: "Content-Range")?
-                            .split(separator: "/").last.flatMap { Int64($0) }
-                        decide(reply?.statusCode == 206 && total == expected ? found : nil)
+                        let range = reply?.value(forHTTPHeaderField: "Content-Range")?
+                            .trimmingCharacters(in: .whitespaces).lowercased()
+                        let encoding = (reply?.value(forHTTPHeaderField: "Content-Encoding") ?? "identity").lowercased()
+                        let verified = reply?.statusCode == 206 && range == "bytes 0-0/\(expected)"
+                            && (encoding.isEmpty || encoding == "identity")
+                        decide(found, verified ? reply : nil)
                     }
                 }
             }
