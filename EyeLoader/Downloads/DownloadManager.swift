@@ -553,6 +553,24 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         persist()
     }
 
+    /// Hands a browser GET over to the URLSession engine, which can resume at the interrupted byte.
+    func webHandOff(_ id: UUID, url: URL, headers: [String: String], fileName: String, mime: String?) {
+        guard let i = index(of: id), items[i].status == .downloading else { return }
+        items[i].url = url
+        items[i].headers = headers
+        items[i].fileName = Self.withExtension(Self.sanitize(fileName), mime: mime)
+        items[i].nameFromServer = true
+        items[i].mimeType = mime
+        items[i].isWeb = nil
+        items[i].parts = []
+        items[i].totalBytes = -1
+        items[i].note = nil
+        items[i].status = .queued
+        received[id] = nil
+        persist()
+        pump()
+    }
+
     func webFailed(_ id: UUID, message: String) {
         guard let i = index(of: id) else { return }
         items[i].status = .failed
@@ -1443,7 +1461,7 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
 /// Sends `GET` with `Range: bytes=0-0` and cancels as soon as the response headers arrive,
 /// so nothing of the body is downloaded. Returns nil when the request fails.
-private final class LinkProber: NSObject, URLSessionDataDelegate {
+final class LinkProber: NSObject, URLSessionDataDelegate {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<HTTPURLResponse?, Never>?
     private var session: URLSession?

@@ -195,6 +195,77 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         }
         if !entry.isRestart { sessions[entry.id]?.mimeType = response.mimeType }
 
+        if response.expectedContentLength > 0 && canRestart(entry.id) {
+            tryHandOff(entry, response: response, name: suggestedFilename, completionHandler: completionHandler)
+        } else {
+            beginWebDownload(entry, response: response, name: suggestedFilename, completionHandler: completionHandler)
+        }
+    }
+
+    /// Moves the row to the URLSession engine only when the server proves it honours Range.
+    /// WebKit waits for the destination meanwhile and carries on itself if the test fails.
+    private func tryHandOff(_ entry: Entry, response: URLResponse, name: String,
+                            completionHandler: @escaping (URL?) -> Void) {
+        let key = ObjectIdentifier(entry.download)
+        let expected = response.expectedContentLength
+        guard let session = sessions[entry.id], let url = response.url ?? session.request?.url else {
+            beginWebDownload(entry, response: response, name: name, completionHandler: completionHandler)
+            return
+        }
+        var decided = false
+        let decide: ([String: String]?) -> Void = { [weak self] headers in
+            guard !decided else { return }
+            decided = true
+            guard let self = self, self.entries[key] === entry else {
+                completionHandler(nil)
+                return
+            }
+            guard let headers = headers else {
+                self.beginWebDownload(entry, response: response, name: name, completionHandler: completionHandler)
+                return
+            }
+            self.entries[key] = nil
+            self.sessions[entry.id] = nil
+            self.watchdogs.removeValue(forKey: entry.id)?.cancel()
+            completionHandler(nil)
+            DownloadManager.shared.webHandOff(entry.id, url: url, headers: headers,
+                                              fileName: name, mime: response.mimeType)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { decide(nil) }
+
+        let webView = session.webView
+        let referer = session.request?.value(forHTTPHeaderField: "Referer")
+        webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+            webView.evaluateJavaScript("navigator.userAgent") { value, _ in
+                var headers: [String: String] = [:]
+                if let referer = referer { headers["Referer"] = referer }
+                if let agent = value as? String, !agent.isEmpty { headers["User-Agent"] = agent }
+                if let cookie = DownloadManager.cookieHeader(for: url, cookies: cookies) { headers["Cookie"] = cookie }
+                var probe = URLRequest(url: url)
+                probe.timeoutInterval = 10
+                for (field, text) in headers { probe.setValue(text, forHTTPHeaderField: field) }
+                probe.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+                let request = probe
+                let found = headers
+                Task {
+                    let reply = await LinkProber().run(request)
+                    await MainActor.run {
+                        let total = reply?.value(forHTTPHeaderField: "Content-Range")?
+                            .split(separator: "/").last.flatMap { Int64($0) }
+                        decide(reply?.statusCode == 206 && total == expected ? found : nil)
+                    }
+                }
+            }
+        }
+    }
+
+    private func beginWebDownload(_ entry: Entry, response: URLResponse, name suggestedFilename: String,
+                                  completionHandler: @escaping (URL?) -> Void) {
+        let download = entry.download
+        let key = ObjectIdentifier(download)
+        let http = response as? HTTPURLResponse
+
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("EyeLoaderWeb", isDirectory: true)
             .appendingPathComponent(entry.id.uuidString, isDirectory: true)
