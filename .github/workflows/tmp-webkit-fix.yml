@@ -1,0 +1,117 @@
+name: Temporary WebKit fix (patch and build)
+
+on:
+  push:
+    branches: [integration/download-stability]
+    paths: [.github/workflows/tmp-webkit-fix.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch DownloadManager
+        run: |
+          python3 - <<'PY'
+          path = "EyeLoader/Downloads/DownloadManager.swift"
+          s = open(path, encoding="utf-8").read()
+
+          def swap(start, end, new):
+              global s
+              assert s.count(start) == 1, ("start", start, s.count(start))
+              a = s.index(start)
+              b = s.index(end, a) + len(end)
+              s = s[:a] + new + s[b:]
+
+          # pause()
+          swap("            // WKDownload.cancel(completionHandler:) can return WebKit resume data.\n",
+               'items[i].note = "Preparing page-download resume data…"\n',
+               "            // Interrupted WebKit bytes are not continued; Resume starts a fresh download.\n"
+               "            items[i].status = .paused\n"
+               "            items[i].errorMessage = nil\n"
+               "            items[i].note = nil\n")
+
+          # resume()
+          swap("        if items[i].isWeb == true {\n            // Pause cancellation is asynchronous",
+               "            items[i].isWeb = nil\n        }\n",
+               "        if items[i].isWeb == true {\n"
+               "            // While the originating WKWebView is alive, never switch engines.\n"
+               "            if webHandler.hasSession(id) {\n"
+               "                webHandler.restart(id)\n"
+               "                return\n"
+               "            }\n"
+               "            // The page session is gone (app relaunch): use the normal engine.\n"
+               "            items[i].isWeb = nil\n"
+               "        }\n")
+
+          # resumeNote()
+          swap('            if item.note == "Preparing page-download resume data…" { return "Preparing resume data…" }\n',
+               'return "Page download: Retry starts again from the beginning"\n',
+               "            if webHandler.canRestart(item.id) {\n"
+               "                return item.status == .paused\n"
+               '                    ? "Resume restarts from the beginning. Interrupted bytes cannot be continued."\n'
+               '                    : "Retry restarts from the beginning. Interrupted bytes cannot be continued."\n'
+               "            }\n"
+               "            if webHandler.hasSession(item.id) {\n"
+               '                return "This request cannot be safely repeated. Start the download again from the page."\n'
+               "            }\n"
+               '            return "Page session is gone: Retry starts a new request from the beginning"\n')
+
+          # webProgress()
+          anchor = "leave the row at Zero KB.\n        received[id] = bytes\n"
+          assert s.count(anchor) == 1, "progress"
+          s = s.replace(anchor, anchor +
+              "        if bytes > 0, let i = index(of: id), items[i].note == Self.webRestartingNote {\n"
+              '            items[i].note = "Restarted from zero. Interrupted bytes were not continued."\n'
+              "            persist()\n"
+              "        }\n")
+
+          # paused / restarting states (replaces the resume-data helpers)
+          a = s.index("    func webResumeSaved(")
+          b = s.index("    func webFailed(")
+          s = s[:a] + (
+              "    func webResumeSaved(_ id: UUID, bytes: Int64) {\n"
+              "        guard let i = index(of: id) else { return }\n"
+              "        items[i].status = .paused\n"
+              "        items[i].errorMessage = nil\n"
+              "        items[i].note = nil\n"
+              "        received[id] = max(0, bytes)\n"
+              "        lastPublish[id] = nil\n"
+              "        persist()\n"
+              "        pump()\n"
+              "    }\n\n"
+              '    static let webRestartingNote = "Restarting from the beginning… Interrupted bytes cannot be continued."\n\n'
+              "    func webRestartingFromBeginning(_ id: UUID) {\n"
+              "        guard let i = index(of: id) else { return }\n"
+              "        items[i].status = .downloading\n"
+              "        items[i].errorMessage = nil\n"
+              "        items[i].note = Self.webRestartingNote\n"
+              "        received[id] = 0\n"
+              "        lastPublish[id] = nil\n"
+              "        persist()\n"
+              "    }\n\n"
+          ) + s[b:]
+          open(path, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Build (unsigned, no release)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project EyeLoader.xcodeproj -scheme EyeLoader -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log \
+            || { grep -E "error:" build.log | sort -u | head -20 | sed 's/^/::error::/'; exit 1; }
+
+      - name: Commit patched file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add EyeLoader/Downloads/DownloadManager.swift
+          git commit -m "Report page-download restarts honestly and never switch engines mid-session"
+          git push
