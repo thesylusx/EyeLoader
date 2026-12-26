@@ -22,11 +22,14 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         var isCancellingForPause = false
         var isResuming = false
         var lastProgressBytes: Int64 = 0
+        var isRestartingFromBeginning = false
+        var originalRequest: URLRequest?
         var previousTempDirectories: [URL] = []
 
         init(id: UUID, download: WKDownload) {
             self.id = id
             self.download = download
+            self.originalRequest = download.originalRequest
         }
     }
 
@@ -36,16 +39,18 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let expected: Int64
         let encoded: Bool
         let bytes: Int64
+        let originalRequest: URLRequest?
         let tempDirectories: [URL]
         let createdAt = Date()
 
         init(fileURL: URL, webView: WKWebView, expected: Int64, encoded: Bool,
-             bytes: Int64, tempDirectories: [URL]) {
+             bytes: Int64, originalRequest: URLRequest?, tempDirectories: [URL]) {
             self.fileURL = fileURL
             self.webView = webView
             self.expected = expected
             self.encoded = encoded
             self.bytes = bytes
+            self.originalRequest = originalRequest
             self.tempDirectories = tempDirectories
         }
     }
@@ -152,6 +157,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             entry.encoded = record.encoded
             entry.isResuming = true
             entry.lastProgressBytes = download.progress.completedUnitCount
+            entry.originalRequest = record.originalRequest
             entry.previousTempDirectories = record.tempDirectories
             let key = ObjectIdentifier(download)
             self.entries[key] = entry
@@ -182,6 +188,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             resumable[entry.id] = ResumeRecord(fileURL: fileURL, webView: webView,
                                                expected: entry.expected, encoded: entry.encoded,
                                                bytes: entry.download.progress.completedUnitCount,
+                                               originalRequest: entry.originalRequest ?? entry.download.originalRequest,
                                                tempDirectories: Array(Set(directories)))
             pruneResumableRecords()
             if let record = resumable[entry.id] {
@@ -213,13 +220,58 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         resumeWatchdogs.removeValue(forKey: id)?.cancel()
     }
 
+    /// Starts one clean GET through the original WKWebView when WebKit's opaque resume
+    /// data is rejected, stalls, or completes without data. Non-GET requests are never
+    /// replayed automatically because doing so could repeat a non-idempotent operation.
+    @discardableResult
+    private func restartFromBeginning(_ entry: Entry, key: ObjectIdentifier? = nil) -> Bool {
+        guard let webView = entry.webView,
+              var request = entry.originalRequest else { return false }
+        let method = (request.httpMethod ?? "GET").uppercased()
+        guard method == "GET",
+              request.httpBody == nil,
+              request.httpBodyStream == nil,
+              let scheme = request.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return false }
+
+        if let key = key { entries[key] = nil }
+        cancelResumeWatchdog(entry.id)
+        entry.observation = nil
+        entry.download.cancel(nil)
+        clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+
+        // The new WKDownload must be a full request, not a second range continuation.
+        request.setValue(nil, forHTTPHeaderField: "Range")
+        request.setValue(nil, forHTTPHeaderField: "If-Range")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        DownloadManager.shared.webRestartingFromBeginning(entry.id)
+
+        webView.startDownload(using: request) { [weak self] download in
+            guard let self = self else {
+                download.cancel(nil)
+                return
+            }
+            let restarted = Entry(id: entry.id, download: download)
+            restarted.webView = webView
+            restarted.originalRequest = request
+            restarted.expected = entry.expected
+            restarted.isRestartingFromBeginning = true
+            restarted.previousTempDirectories = []
+            let newKey = ObjectIdentifier(download)
+            self.entries[newKey] = restarted
+            download.delegate = self
+            self.scheduleResumeWatchdog(for: restarted, key: newKey)
+        }
+        return true
+    }
+
     private func scheduleResumeWatchdog(for entry: Entry, key: ObjectIdentifier) {
         let id = entry.id
         cancelResumeWatchdog(id)
         let watchdog = DispatchWorkItem { [weak self, weak entry] in
             guard let self = self, let entry = entry,
                   self.entries[key] === entry,
-                  entry.isResuming else { return }
+                  entry.isResuming || entry.isRestartingFromBeginning else { return }
             let currentBytes = entry.download.progress.completedUnitCount
             // This is an inactivity watchdog, not merely a zero-byte check. A resumed
             // WKDownload can report a non-zero Progress value and then stall forever.
@@ -229,9 +281,12 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
                 entry.download.cancel(nil)
                 self.clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
                 self.resumeWatchdogs[id] = nil
+                if entry.isResuming && self.restartFromBeginning(entry) { return }
                 DownloadManager.shared.webFailed(
                     id,
-                    message: "Page download made no progress for 45 seconds. Tap Retry to restart from the beginning."
+                    message: entry.isRestartingFromBeginning
+                        ? "The fresh download restart made no progress. Tap Retry to try again."
+                        : "Page download made no progress, and WebKit could not safely restart the original request. Tap Retry to try again."
                 )
                 return
             }
@@ -262,14 +317,17 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         // Keep the row visible and let Retry fall back to a fresh request.
         if response.expectedContentLength == 0 {
             let key = ObjectIdentifier(download)
+            completionHandler(nil)
+            if entry.isResuming && restartFromBeginning(entry, key: key) { return }
             entries[key] = nil
             cancelResumeWatchdog(entry.id)
             entry.observation = nil
-            completionHandler(nil)
             clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
             DownloadManager.shared.webFailed(
                 entry.id,
-                message: "The server returned an empty response. Tap Retry to try the download again."
+                message: entry.isRestartingFromBeginning
+                    ? "The fresh download restart returned an empty response. Tap Retry to try again."
+                    : "The server returned an empty response. Tap Retry to try the download again."
             )
             return
         }
@@ -296,7 +354,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             let bytes = progress.completedUnitCount
             DispatchQueue.main.async {
                 guard let self = self, let entry = entry, self.entries[key] === entry else { return }
-                if entry.isResuming && bytes > entry.lastProgressBytes {
+                if (entry.isResuming || entry.isRestartingFromBeginning) && bytes > entry.lastProgressBytes {
                     entry.lastProgressBytes = bytes
                     self.scheduleResumeWatchdog(for: entry, key: key)
                 }
@@ -318,11 +376,16 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             size = number.int64Value
         }
         if size == 0 {
-            // Preserve the row so an empty/stalled response is diagnosable and retryable.
+            // A resumed WKDownload can report success with an empty destination when its
+            // opaque resume token is rejected by the server. Replay only a safe GET request
+            // through the same WKWebView session, once, with Range headers removed.
+            if entry.isResuming && restartFromBeginning(entry) { return }
             clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
             DownloadManager.shared.webFailed(
                 entry.id,
-                message: "The server finished the download without any file data. Tap Retry to try again."
+                message: entry.isRestartingFromBeginning
+                    ? "The fresh download restart finished without file data. Tap Retry to try again."
+                    : "The server finished the download without any file data. Tap Retry to try again."
             )
             return
         }
@@ -343,12 +406,13 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let ns = error as NSError
         let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
         if entry.isResuming {
-            // Do not loop forever by saving another resume token after WebKit has already
-            // rejected a resume attempt. The row becomes explicitly retryable from byte zero.
+            // Resume data is opaque and WebKit owns its Range/If-Range request. If WebKit
+            // rejects it, make one safe GET restart in the originating WKWebView session.
+            if restartFromBeginning(entry) { return }
             clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
             DownloadManager.shared.webFailed(
                 entry.id,
-                message: "WebKit rejected the saved resume data. Tap Retry to start the download again from the beginning."
+                message: "Resume failed; the original request could not be safely restarted. Tap Retry to try again."
             )
             return
         }
