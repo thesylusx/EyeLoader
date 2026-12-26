@@ -55,10 +55,28 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         }
     }
 
+    private final class RestartRecord {
+        let webView: WKWebView
+        let originalRequest: URLRequest
+        var expected: Int64
+        var encoded: Bool
+        var tempDirectories: [URL]
+
+        init(webView: WKWebView, originalRequest: URLRequest, expected: Int64,
+             encoded: Bool, tempDirectories: [URL] = []) {
+            self.webView = webView
+            self.originalRequest = originalRequest
+            self.expected = expected
+            self.encoded = encoded
+            self.tempDirectories = tempDirectories
+        }
+    }
+
     private var entries: [ObjectIdentifier: Entry] = [:]
-    // WKDownload resume data is process/session-bound in practice: retain the originating WKWebView in memory.
-    // The data itself is stored outside items.json; stale records are discarded on the next launch.
+    // Resume data is process/session-bound. Keep a separate original-request fallback even
+    // after the opaque token is consumed, so Retry never silently switches WebKit to URLSession.
     private var resumable: [UUID: ResumeRecord] = [:]
+    private var restartable: [UUID: RestartRecord] = [:]
     private var pendingResumes = Set<UUID>()
     /// Bounds both a resume request that never returns a WKDownload and one that starts but never transfers bytes.
     private var resumeWatchdogs: [UUID: DispatchWorkItem] = [:]
@@ -87,6 +105,17 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         return FileManager.default.fileExists(atPath: record.fileURL.path)
     }
 
+    /// True when a failed/paused page download can be safely replayed as a fresh GET
+    /// through the original WKWebView session, even if WebKit supplied no resume token.
+    func canRestart(_ id: UUID) -> Bool {
+        guard let record = restartable[id] else { return false }
+        let method = (record.originalRequest.httpMethod ?? "GET").uppercased()
+        return method == "GET"
+            && record.originalRequest.httpBody == nil
+            && record.originalRequest.httpBodyStream == nil
+            && ["http", "https"].contains(record.originalRequest.url?.scheme?.lowercased() ?? "")
+    }
+
     /// Call on the main thread from the web view's `didBecome download` callbacks.
     func adopt(_ download: WKDownload, pageURL: URL?) {
         let url = download.originalRequest?.url ?? pageURL
@@ -94,6 +123,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let entry = Entry(id: id, download: download)
         entry.webView = download.webView
         entries[ObjectIdentifier(download)] = entry
+        rememberRestartRequest(for: entry)
         download.delegate = self
     }
 
@@ -126,9 +156,17 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     /// Resume a failed/paused page download using the same WebKit session and request state.
     @discardableResult
     func resume(_ id: UUID) -> Bool {
-        guard !pendingResumes.contains(id),
-              let record = resumable[id],
+        // A second tap while the same resume/restart is already being handled must not
+        // be interpreted by DownloadManager as permission to switch download engines.
+        if pendingResumes.contains(id) { return true }
+
+        guard let record = resumable[id],
               let data = try? Data(contentsOf: record.fileURL), !data.isEmpty else {
+            if let fallback = restartable[id], canRestart(id),
+               restartFromBeginning(fallback, id: id) {
+                discardResume(id, cleanTempDirectories: false)
+                return true
+            }
             discardResume(id)
             return false
         }
@@ -136,7 +174,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let pendingWatchdog = DispatchWorkItem { [weak self] in
             guard let self = self, self.pendingResumes.remove(id) != nil else { return }
             self.resumeWatchdogs[id] = nil
-            let record = self.resumable[id]
+            let record = self.restartable[id]
             if let record, self.restartFromBeginning(record, id: id) {
                 self.discardResume(id, cleanTempDirectories: false)
                 return
@@ -166,6 +204,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             entry.previousTempDirectories = record.tempDirectories
             let key = ObjectIdentifier(download)
             self.entries[key] = entry
+            self.rememberRestartRequest(for: entry)
             download.delegate = self
             self.discardResume(id, cleanTempDirectories: false)
             self.scheduleResumeWatchdog(for: entry, key: key)
@@ -177,6 +216,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     func cancel(_ id: UUID) {
         cancelResumeWatchdog(id)
         discardResume(id)
+        restartable[id] = nil
         guard let found = entries.first(where: { $0.value.id == id }) else { return }
         entries[found.key] = nil
         found.value.observation = nil
@@ -195,6 +235,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
                                                bytes: entry.download.progress.completedUnitCount,
                                                originalRequest: entry.originalRequest ?? entry.download.originalRequest,
                                                tempDirectories: Array(Set(directories)))
+            rememberRestartRequest(for: entry, webView: webView, tempDirectories: directories)
             pruneResumableRecords()
             if let record = resumable[entry.id] {
                 DownloadManager.shared.webResumeSaved(entry.id, bytes: record.bytes)
@@ -225,10 +266,24 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         resumeWatchdogs.removeValue(forKey: id)?.cancel()
     }
 
+    private func rememberRestartRequest(for entry: Entry, webView: WKWebView? = nil,
+                                         tempDirectories: [URL]? = nil) {
+        guard let request = entry.originalRequest ?? entry.download.originalRequest,
+              let view = webView ?? entry.webView else { return }
+        restartable[entry.id] = RestartRecord(
+            webView: view,
+            originalRequest: request,
+            expected: entry.expected,
+            encoded: entry.encoded,
+            tempDirectories: tempDirectories ?? entry.previousTempDirectories
+        )
+    }
+
+
     /// Starts a fresh GET when the resume callback itself never returns a WKDownload.
     @discardableResult
-    private func restartFromBeginning(_ record: ResumeRecord, id: UUID) -> Bool {
-        guard var request = record.originalRequest else { return false }
+    private func restartFromBeginning(_ record: RestartRecord, id: UUID) -> Bool {
+        var request = record.originalRequest
         let method = (request.httpMethod ?? "GET").uppercased()
         guard method == "GET",
               request.httpBody == nil,
@@ -255,6 +310,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             restarted.isRestartingFromBeginning = true
             let key = ObjectIdentifier(download)
             self.entries[key] = restarted
+            self.rememberRestartRequest(for: restarted)
             download.delegate = self
             self.scheduleResumeWatchdog(for: restarted, key: key)
         }
@@ -275,6 +331,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
               let scheme = request.url?.scheme?.lowercased(),
               scheme == "http" || scheme == "https" else { return false }
 
+        rememberRestartRequest(for: entry)
         if let key = key { entries[key] = nil }
         cancelResumeWatchdog(entry.id)
         entry.observation = nil
@@ -301,6 +358,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             restarted.previousTempDirectories = []
             let newKey = ObjectIdentifier(download)
             self.entries[newKey] = restarted
+            self.rememberRestartRequest(for: restarted)
             download.delegate = self
             self.scheduleResumeWatchdog(for: restarted, key: newKey)
         }
@@ -433,6 +491,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         }
         // With Content-Encoding the on-disk size can differ from Content-Length: skip the size check then.
         DownloadManager.shared.webFinished(entry.id, file: entry.temp, expected: entry.encoded ? -1 : entry.expected)
+        restartable[entry.id] = nil
         clean(entry.previousTempDirectories)
     }
 
