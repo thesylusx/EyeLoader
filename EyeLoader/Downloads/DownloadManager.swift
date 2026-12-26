@@ -485,10 +485,12 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
 
     func webProgress(_ id: UUID, bytes: Int64) {
         guard index(of: id) != nil else { return }
+        // Always store the latest byte count before throttling UI publication. Otherwise
+        // the first resumed progress callback can be dropped and leave the row at Zero KB.
+        received[id] = bytes
         let now = Date()
         if let last = lastPublish[id], now.timeIntervalSince(last) < 0.25 { return }
         lastPublish[id] = now
-        received[id] = bytes
     }
 
     func webFinished(_ id: UUID, file: URL?, expected: Int64) {
@@ -527,12 +529,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         pump()
     }
 
-    func webResumeSaved(_ id: UUID) {
+    func webResumeSaved(_ id: UUID, bytes: Int64) {
         guard let i = index(of: id) else { return }
         items[i].status = .paused
         items[i].errorMessage = nil
         items[i].note = "Resume ready: continues from the interrupted point"
-        received[id] = nil
+        received[id] = max(0, bytes)
+        lastPublish[id] = nil
         persist()
     }
 
