@@ -121,7 +121,7 @@ struct RootView: View {
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }
         .sheet(isPresented: $showLibrary) {
-            LibraryView(initialTab: libraryStart)
+            LibraryView(selection: $libraryStart)
                 .preferredColorScheme(themeManager.mode.colorScheme)
         }
         .sheet(isPresented: $showMenu) {
