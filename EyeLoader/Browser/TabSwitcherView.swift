@@ -81,6 +81,10 @@ struct TabSwitcherView: View {
         VStack(alignment: .leading, spacing: 22) {
             groupSections
             ungroupedSection
+            // Bottom anchor keeps the newest/ungrouped cards near the thumb when the list is long.
+            Color.clear
+                .frame(height: 1)
+                .id("tab-switcher-bottom")
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)
@@ -96,10 +100,17 @@ struct TabSwitcherView: View {
 
     var body: some View {
         GeometryReader { geo in
-            ScrollView {
-                tabSections(minHeight: geo.size.height)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    tabSections(minHeight: geo.size.height)
+                }
+                .onAppear {
+                    // Start at the bottom on every open, without expanding any collapsed group.
+                    DispatchQueue.main.async {
+                        proxy.scrollTo("tab-switcher-bottom", anchor: .bottom)
+                    }
+                }
             }
-            // No active-tab auto-scroll: reopening must not change the user's scroll or group state.
         }
         .background(Theme.background.ignoresSafeArea())
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
