@@ -353,15 +353,17 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
                 showToast("Still preparing page-download resume data")
                 return
             }
-            if webHandler.canResume(id) {
+            if webHandler.canResume(id) || webHandler.canRestart(id) {
                 items[i].status = .downloading
                 items[i].errorMessage = nil
-                items[i].note = "Resuming page download…"
+                items[i].note = webHandler.canResume(id)
+                    ? "Resuming page download…"
+                    : "Resume unavailable; restarting page download from the beginning…"
                 persist()
                 if webHandler.resume(id) { return }
             }
-            // No usable WebKit resume state: retry the stored URL through the normal engine.
-            // This fallback may not work for one-time URLs or POST-only downloads.
+            // Only rows with no live originating WebKit session can fall back to the
+            // normal engine (for example after an app relaunch, when WKWebView is gone).
             items[i].isWeb = nil
         }
         if items[i].status == .paused && !items[i].parts.isEmpty {
@@ -434,9 +436,13 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         if item.isWeb == true {
             if item.isHLS { return "Start it again from the video list on the page" }
             if item.note == "Preparing page-download resume data…" { return "Preparing resume data…" }
-            return webHandler.canResume(item.id)
-                ? "Page download: Retry resumes from the interrupted point"
-                : "Page download: Retry starts again from the beginning"
+            if webHandler.canResume(item.id) {
+                return "Page download: Retry resumes from the interrupted point"
+            }
+            if webHandler.canRestart(item.id) {
+                return "Page download: Retry restarts from the beginning in WebKit"
+            }
+            return "Page download: Retry starts again from the beginning"
         }
         if item.note == Self.pausedTaskNote {
             return "Resume continues the paused transfer; unavailable parts may restart"
