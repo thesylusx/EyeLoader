@@ -1,0 +1,112 @@
+name: Temporary single-probe patch (patch and build)
+
+on:
+  push:
+    branches: [integration/download-stability]
+    paths: [.github/workflows/tmp-singleprobe.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch sources
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          def edit(path, pairs):
+              s = open(path, encoding="utf-8").read()
+              for old, new in pairs:
+                  assert s.count(old) == 1, (path, old, s.count(old))
+                  s = s.replace(old, new)
+              open(path, "w", encoding="utf-8").write(s)
+
+          M = "EyeLoader/Downloads/DownloadManager.swift"
+          H = "EyeLoader/Downloads/WebDownloadHandler.swift"
+
+          edit(M, [
+              # One place turns a probe response into size, validator and parts.
+              ("    private func finishProbe(_ id: UUID, _ response: HTTPURLResponse?) {\n        guard let i = index(of: id), items[i].status == .probing else { return }\n\n",
+               "    private func finishProbe(_ id: UUID, _ response: HTTPURLResponse?) {\n"
+               "        guard let i = index(of: id), items[i].status == .probing else { return }\n"
+               "        applyProbe(response, at: i)\n"
+               "        items[i].status = .downloading\n"
+               "        persist()\n"
+               "        launchPendingParts(id)\n"
+               "    }\n\n"
+               "    private func applyProbe(_ response: HTTPURLResponse?, at i: Int) {\n"),
+              ("        items[i].parts = parts\n        items[i].status = .downloading\n        persist()\n        launchPendingParts(id)\n    }\n\n    private func makeRequest",
+               "        items[i].parts = parts\n    }\n\n    private func makeRequest"),
+              ("fileName: String, mime: String?) {\n",
+               "fileName: String, mime: String?,\n                    probe: HTTPURLResponse) {\n"),
+              ("        items[i].parts = []\n        items[i].totalBytes = -1\n        items[i].note = nil\n        items[i].status = .queued\n        received[id] = nil\n        persist()\n        pump()\n",
+               "        items[i].note = nil\n"
+               "        received[id] = nil\n"
+               "        // The verified probe is reused: no second request before the transfer starts.\n"
+               "        // The row already holds a running slot, so its parts start right away.\n"
+               "        applyProbe(probe, at: i)\n"
+               "        persist()\n"
+               "        launchPendingParts(id)\n"),
+          ])
+
+          edit(H, [
+              ("        let request: URLRequest?\n        var mimeType: String?\n",
+               "        let request: URLRequest?\n        let pageURL: URL?\n        var mimeType: String?\n"),
+              ("        init(webView: WKWebView, request: URLRequest?) {\n",
+               "        init(webView: WKWebView, request: URLRequest?, pageURL: URL?) {\n            self.pageURL = pageURL\n"),
+              ("Session(webView: webView, request: download.originalRequest)",
+               "Session(webView: webView, request: download.originalRequest, pageURL: pageURL)"),
+              ("        let decide: ([String: String]?) -> Void = { [weak self] headers in\n",
+               "        let decide: ([String: String], HTTPURLResponse?) -> Void = { [weak self] headers, verified in\n"),
+              ("            guard let headers = headers else {\n",
+               "            guard let probe = verified else {\n"),
+              ("fileName: name, mime: response.mimeType)\n",
+               "fileName: name, mime: response.mimeType, probe: probe)\n"),
+              ("{ decide(nil) }", "{ decide([:], nil) }"),
+              ("        let referer = session.request?.value(forHTTPHeaderField: \"Referer\")\n",
+               "        var carried: [String: String] = [:]\n"
+               "        for field in [\"Referer\", \"Accept\", \"Accept-Language\"] {\n"
+               "            if let value = session.request?.value(forHTTPHeaderField: field) { carried[field] = value }\n"
+               "        }\n"
+               "        // Credentials never follow a redirect to another host.\n"
+               "        if session.request?.url?.host == url.host,\n"
+               "           let auth = session.request?.value(forHTTPHeaderField: \"Authorization\") {\n"
+               "            carried[\"Authorization\"] = auth\n"
+               "        }\n"
+               "        if carried[\"Referer\"] == nil, let page = session.pageURL,\n"
+               "           let scheme = page.scheme, scheme.hasPrefix(\"http\"), let host = page.host {\n"
+               "            carried[\"Referer\"] = \"\\(scheme)://\\(host)/\"\n"
+               "        }\n"),
+              ("                var headers: [String: String] = [:]\n                if let referer = referer { headers[\"Referer\"] = referer }\n",
+               "                var headers = carried\n"),
+              ("                        let total = reply?.value(forHTTPHeaderField: \"Content-Range\")?\n                            .split(separator: \"/\").last.flatMap { Int64($0) }\n                        decide(reply?.statusCode == 206 && total == expected ? found : nil)\n",
+               "                        let range = reply?.value(forHTTPHeaderField: \"Content-Range\")?\n"
+               "                            .trimmingCharacters(in: .whitespaces).lowercased()\n"
+               "                        let encoding = (reply?.value(forHTTPHeaderField: \"Content-Encoding\") ?? \"identity\").lowercased()\n"
+               "                        let verified = reply?.statusCode == 206 && range == \"bytes 0-0/\\(expected)\"\n"
+               "                            && (encoding.isEmpty || encoding == \"identity\")\n"
+               "                        decide(found, verified ? reply : nil)\n"),
+          ])
+          PY
+          python3 /tmp/patch.py
+
+      - name: Build (unsigned, no release)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project EyeLoader.xcodeproj -scheme EyeLoader -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log \
+            || { grep -E "error:" build.log | sort -u | head -20 | sed 's/^/::error::/'; exit 1; }
+
+      - name: Commit patched files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add EyeLoader/Downloads/DownloadManager.swift EyeLoader/Downloads/WebDownloadHandler.swift
+          git commit -m "Reuse the verified Range probe on browser hand-off"
+          git push
