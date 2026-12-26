@@ -241,14 +241,15 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         request.cachePolicy = .reloadIgnoringLocalCacheData
         clean(record.tempDirectories)
         DownloadManager.shared.webRestartingFromBeginning(id)
-        record.webView.startDownload(using: request) { [weak self] download in
+        let freshRequest = request
+        record.webView.startDownload(using: freshRequest) { [weak self] download in
             guard let self = self else {
                 download.cancel(nil)
                 return
             }
             let restarted = Entry(id: id, download: download)
             restarted.webView = record.webView
-            restarted.originalRequest = request
+            restarted.originalRequest = freshRequest
             restarted.expected = record.expected
             restarted.encoded = record.encoded
             restarted.isRestartingFromBeginning = true
@@ -285,15 +286,16 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         request.setValue(nil, forHTTPHeaderField: "If-Range")
         request.cachePolicy = .reloadIgnoringLocalCacheData
         DownloadManager.shared.webRestartingFromBeginning(entry.id)
+        let freshRequest = request
 
-        webView.startDownload(using: request) { [weak self] download in
+        webView.startDownload(using: freshRequest) { [weak self] download in
             guard let self = self else {
                 download.cancel(nil)
                 return
             }
             let restarted = Entry(id: entry.id, download: download)
             restarted.webView = webView
-            restarted.originalRequest = request
+            restarted.originalRequest = freshRequest
             restarted.expected = entry.expected
             restarted.isRestartingFromBeginning = true
             restarted.previousTempDirectories = []
