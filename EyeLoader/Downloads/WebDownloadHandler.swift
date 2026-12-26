@@ -311,6 +311,16 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
         let ns = error as NSError
         let cancelled = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled
+        if entry.isResuming {
+            // Do not loop forever by saving another resume token after WebKit has already
+            // rejected a resume attempt. The row becomes explicitly retryable from byte zero.
+            clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+            DownloadManager.shared.webFailed(
+                entry.id,
+                message: "WebKit rejected the saved resume data. Tap Retry to start the download again from the beginning."
+            )
+            return
+        }
         if let resumeData = resumeData, !resumeData.isEmpty, let webView = entry.webView {
             storeResumeData(resumeData, for: entry, webView: webView)
             return
