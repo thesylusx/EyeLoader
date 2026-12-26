@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Tab overview built bottom-up for thumb reach: the cards sit at the bottom of the screen (the newest row nearest
-/// the thumb) and every action (menu, tab count, new tab, Done) lives in a floating bar at the bottom.
+/// Tab overview keeps groups at the top, ungrouped tabs below, and the action bar within thumb reach.
 struct TabSwitcherView: View {
     @EnvironmentObject private var browser: BrowserManager
     @Environment(\.dismiss) private var dismiss
@@ -53,26 +52,39 @@ struct TabSwitcherView: View {
 
     private func groupSection(_ group: TabGroup) -> some View {
         let groupTabs = tabs(in: group)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             groupHeader(group, count: groupTabs.count)
             if !group.isCollapsed {
                 if groupTabs.isEmpty {
                     Text("No tabs in this group")
-                        .font(.system(size: 13))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundColor(Theme.textSecondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 14)
                 } else {
                     tabGrid(groupTabs)
                 }
             }
         }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Theme.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Theme.surfaceStroke.opacity(0.9), lineWidth: 1.4)
+        )
     }
 
     private func tabSections(minHeight: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            ungroupedSection
+        VStack(alignment: .leading, spacing: 22) {
             groupSections
+            ungroupedSection
+            // Bottom anchor keeps the newest/ungrouped cards near the thumb when the list is long.
+            Color.clear
+                .frame(height: 1)
+                .id("tab-switcher-bottom")
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)
@@ -93,7 +105,10 @@ struct TabSwitcherView: View {
                     tabSections(minHeight: geo.size.height)
                 }
                 .onAppear {
-                    DispatchQueue.main.async { scrollToActive(proxy) }
+                    // Start at the bottom on every open, without expanding any collapsed group.
+                    DispatchQueue.main.async {
+                        proxy.scrollTo("tab-switcher-bottom", anchor: .bottom)
+                    }
                 }
             }
         }
@@ -149,22 +164,6 @@ struct TabSwitcherView: View {
         dropTargetTabID = nil
     }
 
-    private func scrollToActive(_ proxy: ScrollViewProxy) {
-        guard let active = browser.activeTabID else { return }
-        if let activeTab = browser.tabs.first(where: { $0.id == active }),
-           let groupID = activeTab.groupID,
-           let group = browser.groups.first(where: { $0.id == groupID }),
-           group.isCollapsed {
-            browser.toggleGroupCollapsed(groupID)
-            // Wait for the expanded section to enter the view hierarchy before scrolling to its card.
-            DispatchQueue.main.async {
-                proxy.scrollTo(active, anchor: .center)
-            }
-        } else {
-            proxy.scrollTo(active, anchor: .center)
-        }
-    }
-
     private func sectionHeading(_ title: String, count: Int) -> some View {
         HStack {
             Text(title)
@@ -206,19 +205,20 @@ struct TabSwitcherView: View {
                 browser.toggleGroupCollapsed(group.id)
             } label: {
                 Image(systemName: group.isCollapsed ? "chevron.right" : "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Theme.textSecondary)
-                    .frame(width: 24, height: 32)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(Theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(Theme.accent.opacity(0.14)))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(group.isCollapsed ? "Expand \(group.name)" : "Collapse \(group.name)")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(group.name)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundColor(Theme.textPrimary)
                 Text(count == 1 ? "1 tab" : "\(count) tabs")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundColor(Theme.textSecondary)
             }
 
@@ -251,9 +251,11 @@ struct TabSwitcherView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Theme.textSecondary)
-                    .frame(width: 36, height: 36)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(Theme.textPrimary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Theme.background.opacity(0.75)))
+                    .overlay(Circle().stroke(Theme.surfaceStroke, lineWidth: 1))
                     .contentShape(Rectangle())
             }
         }
@@ -428,18 +430,20 @@ private struct TabCard: View {
                 .foregroundColor(Theme.textSecondary)
                 .lineLimit(1)
         }
-        .padding(12)
-        .frame(height: 110)
+        .padding(14)
+        .frame(height: 116)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.surface)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Theme.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(
                     dropTargetTabID == tab.id ? Theme.accent : (isActive ? Theme.accent : Theme.surfaceStroke),
-                    lineWidth: dropTargetTabID == tab.id ? 3 : (isActive ? 2 : 1)
+                    lineWidth: dropTargetTabID == tab.id ? 3 : (isActive ? 2.5 : 1.4)
                 )
         )
+        .shadow(color: .black.opacity(isActive ? 0.12 : 0.07), radius: isActive ? 9 : 5, x: 0, y: 3)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture(perform: onSelect)
         .offset(x: dragX)
