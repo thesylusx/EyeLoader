@@ -60,7 +60,7 @@ struct LibraryView: View {
                                     .foregroundColor(Theme.accent)
                                 Text(downloads.activeCount == 1
                                      ? "1 download in progress"
-                                     : "\\(downloads.activeCount) downloads in progress")
+                                     : "\(downloads.activeCount) downloads in progress")
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundColor(Theme.textPrimary)
                                 Spacer()
