@@ -1,0 +1,148 @@
+name: Temporary hand-off patch (patch and build)
+
+on:
+  push:
+    branches: [integration/download-stability]
+    paths: [.github/workflows/tmp-handoff.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Patch sources
+        run: |
+          cat > /tmp/patch.py <<'PY'
+          def edit(path, pairs):
+              s = open(path, encoding="utf-8").read()
+              for old, new in pairs:
+                  assert s.count(old) == 1, (path, old, s.count(old))
+                  s = s.replace(old, new)
+              open(path, "w", encoding="utf-8").write(s)
+
+          hand_off = '''    /// Hands a browser GET over to the URLSession engine, which can resume at the interrupted byte.
+              func webHandOff(_ id: UUID, url: URL, headers: [String: String], fileName: String, mime: String?) {
+                  guard let i = index(of: id), items[i].status == .downloading else { return }
+                  items[i].url = url
+                  items[i].headers = headers
+                  items[i].fileName = Self.withExtension(Self.sanitize(fileName), mime: mime)
+                  items[i].nameFromServer = true
+                  items[i].mimeType = mime
+                  items[i].isWeb = nil
+                  items[i].parts = []
+                  items[i].totalBytes = -1
+                  items[i].note = nil
+                  items[i].status = .queued
+                  received[id] = nil
+                  persist()
+                  pump()
+              }
+
+          '''
+
+          edit("EyeLoader/Downloads/DownloadManager.swift", [
+              ("    func webFailed(_ id: UUID, message: String) {", hand_off + "    func webFailed(_ id: UUID, message: String) {"),
+              ("private final class LinkProber", "final class LinkProber"),
+          ])
+
+          split = '''        if !entry.isRestart { sessions[entry.id]?.mimeType = response.mimeType }
+
+                  if response.expectedContentLength > 0 && canRestart(entry.id) {
+                      tryHandOff(entry, response: response, name: suggestedFilename, completionHandler: completionHandler)
+                  } else {
+                      beginWebDownload(entry, response: response, name: suggestedFilename, completionHandler: completionHandler)
+                  }
+              }
+
+              /// Moves the row to the URLSession engine only when the server proves it honours Range.
+              /// WebKit waits for the destination meanwhile and carries on itself if the test fails.
+              private func tryHandOff(_ entry: Entry, response: URLResponse, name: String,
+                                      completionHandler: @escaping (URL?) -> Void) {
+                  let key = ObjectIdentifier(entry.download)
+                  let expected = response.expectedContentLength
+                  guard let session = sessions[entry.id], let url = response.url ?? session.request?.url else {
+                      beginWebDownload(entry, response: response, name: name, completionHandler: completionHandler)
+                      return
+                  }
+                  var decided = false
+                  let decide: ([String: String]?) -> Void = { [weak self] headers in
+                      guard !decided else { return }
+                      decided = true
+                      guard let self = self, self.entries[key] === entry else {
+                          completionHandler(nil)
+                          return
+                      }
+                      guard let headers = headers else {
+                          self.beginWebDownload(entry, response: response, name: name, completionHandler: completionHandler)
+                          return
+                      }
+                      self.entries[key] = nil
+                      self.sessions[entry.id] = nil
+                      self.watchdogs.removeValue(forKey: entry.id)?.cancel()
+                      completionHandler(nil)
+                      DownloadManager.shared.webHandOff(entry.id, url: url, headers: headers,
+                                                        fileName: name, mime: response.mimeType)
+                  }
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 10) { decide(nil) }
+
+                  let webView = session.webView
+                  let referer = session.request?.value(forHTTPHeaderField: "Referer")
+                  webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                      webView.evaluateJavaScript("navigator.userAgent") { value, _ in
+                          var headers: [String: String] = [:]
+                          if let referer = referer { headers["Referer"] = referer }
+                          if let agent = value as? String, !agent.isEmpty { headers["User-Agent"] = agent }
+                          if let cookie = DownloadManager.cookieHeader(for: url, cookies: cookies) { headers["Cookie"] = cookie }
+                          var probe = URLRequest(url: url)
+                          probe.timeoutInterval = 10
+                          for (field, text) in headers { probe.setValue(text, forHTTPHeaderField: field) }
+                          probe.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                          probe.setValue("bytes=0-0", forHTTPHeaderField: "Range")
+                          let request = probe
+                          let found = headers
+                          Task {
+                              let reply = await LinkProber().run(request)
+                              await MainActor.run {
+                                  let total = reply?.value(forHTTPHeaderField: "Content-Range")?
+                                      .split(separator: "/").last.flatMap { Int64($0) }
+                                  decide(reply?.statusCode == 206 && total == expected ? found : nil)
+                              }
+                          }
+                      }
+                  }
+              }
+
+              private func beginWebDownload(_ entry: Entry, response: URLResponse, name suggestedFilename: String,
+                                            completionHandler: @escaping (URL?) -> Void) {
+                  let download = entry.download
+                  let key = ObjectIdentifier(download)
+                  let http = response as? HTTPURLResponse
+          '''
+
+          edit("EyeLoader/Downloads/WebDownloadHandler.swift", [
+              ("        if !entry.isRestart { sessions[entry.id]?.mimeType = response.mimeType }\n", split),
+          ])
+          PY
+          python3 /tmp/patch.py
+
+      - name: Build (unsigned, no release)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project EyeLoader.xcodeproj -scheme EyeLoader -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log \
+            || { grep -E "error:" build.log | sort -u | head -20 | sed 's/^/::error::/'; exit 1; }
+
+      - name: Commit patched files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add EyeLoader/Downloads/DownloadManager.swift EyeLoader/Downloads/WebDownloadHandler.swift
+          git commit -m "Resume browser downloads at the interrupted byte when the server supports Range"
+          git push
