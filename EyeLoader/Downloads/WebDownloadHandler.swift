@@ -21,6 +21,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         var observation: NSKeyValueObservation?
         var isCancellingForPause = false
         var isResuming = false
+        var lastProgressBytes: Int64 = 0
         var previousTempDirectories: [URL] = []
 
         init(id: UUID, download: WKDownload) {
@@ -34,15 +35,17 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let webView: WKWebView
         let expected: Int64
         let encoded: Bool
+        let bytes: Int64
         let tempDirectories: [URL]
         let createdAt = Date()
 
         init(fileURL: URL, webView: WKWebView, expected: Int64, encoded: Bool,
-             tempDirectories: [URL]) {
+             bytes: Int64, tempDirectories: [URL]) {
             self.fileURL = fileURL
             self.webView = webView
             self.expected = expected
             self.encoded = encoded
+            self.bytes = bytes
             self.tempDirectories = tempDirectories
         }
     }
@@ -148,6 +151,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             entry.expected = record.expected
             entry.encoded = record.encoded
             entry.isResuming = true
+            entry.lastProgressBytes = download.progress.completedUnitCount
             entry.previousTempDirectories = record.tempDirectories
             let key = ObjectIdentifier(download)
             self.entries[key] = entry
@@ -177,9 +181,12 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             let directories = entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? [])
             resumable[entry.id] = ResumeRecord(fileURL: fileURL, webView: webView,
                                                expected: entry.expected, encoded: entry.encoded,
+                                               bytes: entry.download.progress.completedUnitCount,
                                                tempDirectories: Array(Set(directories)))
             pruneResumableRecords()
-            if resumable[entry.id] != nil { DownloadManager.shared.webResumeSaved(entry.id) }
+            if let record = resumable[entry.id] {
+                DownloadManager.shared.webResumeSaved(entry.id, bytes: record.bytes)
+            }
         } catch {
             clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
             DownloadManager.shared.webResumeUnavailable(entry.id)
@@ -208,20 +215,28 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
     private func scheduleResumeWatchdog(for entry: Entry, key: ObjectIdentifier) {
         let id = entry.id
+        cancelResumeWatchdog(id)
         let watchdog = DispatchWorkItem { [weak self, weak entry] in
             guard let self = self, let entry = entry,
                   self.entries[key] === entry,
-                  entry.isResuming,
-                  entry.download.progress.completedUnitCount == 0 else { return }
-            self.entries[key] = nil
-            entry.observation = nil
-            entry.download.cancel(nil)
-            self.clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
-            self.resumeWatchdogs[id] = nil
-            DownloadManager.shared.webFailed(
-                id,
-                message: "Page download resumed but no data arrived. Tap Retry to restart from the beginning."
-            )
+                  entry.isResuming else { return }
+            let currentBytes = entry.download.progress.completedUnitCount
+            // This is an inactivity watchdog, not merely a zero-byte check. A resumed
+            // WKDownload can report a non-zero Progress value and then stall forever.
+            guard currentBytes > entry.lastProgressBytes else {
+                self.entries[key] = nil
+                entry.observation = nil
+                entry.download.cancel(nil)
+                self.clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+                self.resumeWatchdogs[id] = nil
+                DownloadManager.shared.webFailed(
+                    id,
+                    message: "Page download made no progress for 45 seconds. Tap Retry to restart from the beginning."
+                )
+                return
+            }
+            entry.lastProgressBytes = currentBytes
+            self.scheduleResumeWatchdog(for: entry, key: key)
         }
         resumeWatchdogs[id] = watchdog
         DispatchQueue.main.asyncAfter(deadline: .now() + resumeStartTimeout, execute: watchdog)
@@ -242,12 +257,20 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             return
         }
 
-        // The server says the body is empty: nothing to save, drop the list entry again.
+        // Do not silently remove a row based only on expectedContentLength. Some resumed
+        // WebKit responses report zero/unknown length even when the transfer is recoverable.
+        // Keep the row visible and let Retry fall back to a fresh request.
         if response.expectedContentLength == 0 {
-            entries[ObjectIdentifier(download)] = nil
+            let key = ObjectIdentifier(download)
+            entries[key] = nil
+            cancelResumeWatchdog(entry.id)
+            entry.observation = nil
             completionHandler(nil)
-            let id = entry.id
-            DispatchQueue.main.async { DownloadManager.shared.remove(id, deleteFile: false) }
+            clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+            DownloadManager.shared.webFailed(
+                entry.id,
+                message: "The server returned an empty response. Tap Retry to try the download again."
+            )
             return
         }
 
@@ -268,10 +291,15 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
         let id = entry.id
         DownloadManager.shared.webNamed(id, name: name, mime: response.mimeType, total: entry.expected)
-        entry.observation = download.progress.observe(\.completedUnitCount) { [weak self] progress, _ in
+        let key = ObjectIdentifier(download)
+        entry.observation = download.progress.observe(\.completedUnitCount) { [weak self, weak entry] progress, _ in
             let bytes = progress.completedUnitCount
             DispatchQueue.main.async {
-                if bytes > 0 { self?.cancelResumeWatchdog(id) }
+                guard let self = self, let entry = entry, self.entries[key] === entry else { return }
+                if entry.isResuming && bytes > entry.lastProgressBytes {
+                    entry.lastProgressBytes = bytes
+                    self.scheduleResumeWatchdog(for: entry, key: key)
+                }
                 DownloadManager.shared.webProgress(id, bytes: bytes)
             }
         }
@@ -290,9 +318,12 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             size = number.int64Value
         }
         if size == 0 {
-            // Finished without any data: remove the entry and the empty file, keep nothing.
+            // Preserve the row so an empty/stalled response is diagnosable and retryable.
             clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
-            DownloadManager.shared.remove(entry.id, deleteFile: false)
+            DownloadManager.shared.webFailed(
+                entry.id,
+                message: "The server finished the download without any file data. Tap Retry to try again."
+            )
             return
         }
         // With Content-Encoding the on-disk size can differ from Content-Length: skip the size check then.
@@ -335,8 +366,12 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
                     message: "WebKit could not continue this page download. Tap Retry to start it again from the beginning."
                 )
             } else {
-                DownloadManager.shared.remove(entry.id, deleteFile: false)
-                if !cancelled { DownloadManager.shared.showToast("Download failed: no data received") }
+                DownloadManager.shared.webFailed(
+                    entry.id,
+                    message: cancelled
+                        ? "The page download was cancelled. Tap Retry to try again."
+                        : "The page download failed before receiving data. Tap Retry to try again."
+                )
             }
             return
         }
