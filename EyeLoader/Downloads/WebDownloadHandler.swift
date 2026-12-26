@@ -8,7 +8,7 @@ import WebKit
 /// Trade-off: these downloads are single-stream. WebKit resume data is used for pause and recoverable failures
 /// while the originating WKWebView remains alive; it cannot be restored after process relaunch.
 ///
-/// Zero-byte junk (empty responses, downloads that end without data) is removed instead of being listed.
+/// Empty or invalid responses remain visible as Failed; safe GET resumes may restart once from byte zero.
 final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     private final class Entry {
         let id: UUID
@@ -136,10 +136,15 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let pendingWatchdog = DispatchWorkItem { [weak self] in
             guard let self = self, self.pendingResumes.remove(id) != nil else { return }
             self.resumeWatchdogs[id] = nil
+            let record = self.resumable[id]
+            if let record, self.restartFromBeginning(record, id: id) {
+                self.discardResume(id, cleanTempDirectories: false)
+                return
+            }
             self.discardResume(id)
             DownloadManager.shared.webFailed(
                 id,
-                message: "WebKit did not restart this page download. Tap Retry to start it again."
+                message: "Resume failed; WebKit did not restart the download and the original request could not be safely replayed. Tap Retry to try again."
             )
         }
         resumeWatchdogs[id] = pendingWatchdog
@@ -218,6 +223,41 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
     private func cancelResumeWatchdog(_ id: UUID) {
         resumeWatchdogs.removeValue(forKey: id)?.cancel()
+    }
+
+    /// Starts a fresh GET when the resume callback itself never returns a WKDownload.
+    @discardableResult
+    private func restartFromBeginning(_ record: ResumeRecord, id: UUID) -> Bool {
+        guard var request = record.originalRequest else { return false }
+        let method = (request.httpMethod ?? "GET").uppercased()
+        guard method == "GET",
+              request.httpBody == nil,
+              request.httpBodyStream == nil,
+              let scheme = request.url?.scheme?.lowercased(),
+              scheme == "http" || scheme == "https" else { return false }
+
+        request.setValue(nil, forHTTPHeaderField: "Range")
+        request.setValue(nil, forHTTPHeaderField: "If-Range")
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        clean(record.tempDirectories)
+        DownloadManager.shared.webRestartingFromBeginning(id)
+        record.webView.startDownload(using: request) { [weak self] download in
+            guard let self = self else {
+                download.cancel(nil)
+                return
+            }
+            let restarted = Entry(id: id, download: download)
+            restarted.webView = record.webView
+            restarted.originalRequest = request
+            restarted.expected = record.expected
+            restarted.encoded = record.encoded
+            restarted.isRestartingFromBeginning = true
+            let key = ObjectIdentifier(download)
+            self.entries[key] = restarted
+            download.delegate = self
+            self.scheduleResumeWatchdog(for: restarted, key: key)
+        }
+        return true
     }
 
     /// Starts one clean GET through the original WKWebView when WebKit's opaque resume
