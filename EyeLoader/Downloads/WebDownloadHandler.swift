@@ -52,6 +52,9 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     // The data itself is stored outside items.json; stale records are discarded on the next launch.
     private var resumable: [UUID: ResumeRecord] = [:]
     private var pendingResumes = Set<UUID>()
+    /// Bounds both a resume request that never returns a WKDownload and one that starts but never transfers bytes.
+    private var resumeWatchdogs: [UUID: DispatchWorkItem] = [:]
+    private let resumeStartTimeout: TimeInterval = 45
     private let maxRetainedWebViews = 3
 
     private static var resumeDirectory: URL {
@@ -95,6 +98,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         let key = found.key
         let entry = found.value
         guard !entry.isCancellingForPause else { return }
+        cancelResumeWatchdog(id)
         entry.isCancellingForPause = true
         entry.download.cancel { [weak self, weak entry] data in
             DispatchQueue.main.async {
@@ -121,8 +125,20 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             return false
         }
         pendingResumes.insert(id)
+        let pendingWatchdog = DispatchWorkItem { [weak self] in
+            guard let self = self, self.pendingResumes.remove(id) != nil else { return }
+            self.resumeWatchdogs[id] = nil
+            self.discardResume(id)
+            DownloadManager.shared.webFailed(
+                id,
+                message: "WebKit did not restart this page download. Tap Retry to start it again."
+            )
+        }
+        resumeWatchdogs[id] = pendingWatchdog
+        DispatchQueue.main.asyncAfter(deadline: .now() + resumeStartTimeout, execute: pendingWatchdog)
         record.webView.resumeDownload(fromResumeData: data) { [weak self] download in
             guard let self = self else { download.cancel(nil); return }
+            self.cancelResumeWatchdog(id)
             guard self.pendingResumes.remove(id) != nil, self.resumable[id] != nil else {
                 download.cancel(nil)
                 return
@@ -133,15 +149,18 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
             entry.encoded = record.encoded
             entry.isResuming = true
             entry.previousTempDirectories = record.tempDirectories
-            self.entries[ObjectIdentifier(download)] = entry
+            let key = ObjectIdentifier(download)
+            self.entries[key] = entry
             download.delegate = self
             self.discardResume(id, cleanTempDirectories: false)
+            self.scheduleResumeWatchdog(for: entry, key: key)
         }
         return true
     }
 
     /// Cancels a WebKit download permanently (remove row). No resume data is retained.
     func cancel(_ id: UUID) {
+        cancelResumeWatchdog(id)
         discardResume(id)
         guard let found = entries.first(where: { $0.value.id == id }) else { return }
         entries[found.key] = nil
@@ -181,6 +200,31 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
         guard let record = resumable.removeValue(forKey: id) else { return }
         try? FileManager.default.removeItem(at: record.fileURL)
         if cleanTempDirectories { clean(record.tempDirectories) }
+    }
+
+    private func cancelResumeWatchdog(_ id: UUID) {
+        resumeWatchdogs.removeValue(forKey: id)?.cancel()
+    }
+
+    private func scheduleResumeWatchdog(for entry: Entry, key: ObjectIdentifier) {
+        let id = entry.id
+        let watchdog = DispatchWorkItem { [weak self, weak entry] in
+            guard let self = self, let entry = entry,
+                  self.entries[key] === entry,
+                  entry.isResuming,
+                  entry.download.progress.completedUnitCount == 0 else { return }
+            self.entries[key] = nil
+            entry.observation = nil
+            entry.download.cancel(nil)
+            self.clean(entry.previousTempDirectories + (entry.temp.map { [$0.deletingLastPathComponent()] } ?? []))
+            self.resumeWatchdogs[id] = nil
+            DownloadManager.shared.webFailed(
+                id,
+                message: "Page download resumed but no data arrived. Tap Retry to restart from the beginning."
+            )
+        }
+        resumeWatchdogs[id] = watchdog
+        DispatchQueue.main.asyncAfter(deadline: .now() + resumeStartTimeout, execute: watchdog)
     }
 
     private func clean(_ directories: [URL]) {
@@ -224,15 +268,19 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
 
         let id = entry.id
         DownloadManager.shared.webNamed(id, name: name, mime: response.mimeType, total: entry.expected)
-        entry.observation = download.progress.observe(\.completedUnitCount) { progress, _ in
+        entry.observation = download.progress.observe(\.completedUnitCount) { [weak self] progress, _ in
             let bytes = progress.completedUnitCount
-            DispatchQueue.main.async { DownloadManager.shared.webProgress(id, bytes: bytes) }
+            DispatchQueue.main.async {
+                if bytes > 0 { self?.cancelResumeWatchdog(id) }
+                DownloadManager.shared.webProgress(id, bytes: bytes)
+            }
         }
         completionHandler(destination)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let entry = entries.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        cancelResumeWatchdog(entry.id)
         entry.observation = nil
 
         var size: Int64 = 0
@@ -255,6 +303,7 @@ final class WebDownloadHandler: NSObject, WKDownloadDelegate {
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let key = ObjectIdentifier(download)
         guard let entry = entries[key] else { return }
+        cancelResumeWatchdog(entry.id)
         // The explicit cancel completion handler owns pause finalization and avoids racing this delegate callback.
         if entry.isCancellingForPause { return }
         entries[key] = nil
