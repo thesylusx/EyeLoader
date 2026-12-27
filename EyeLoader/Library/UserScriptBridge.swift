@@ -120,6 +120,57 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         if entries[oid] != nil { entries[oid] = nil }
     }
 
+    // MARK: Native authorization
+
+    /// Returns the browser-owned URL for the frame that sent the message.
+    /// Main-frame SPA changes use WKWebView.url; subframes use WebKit's frame request URL.
+    private func trustedFrameURL(for message: WKScriptMessage, webView: WKWebView? = nil) -> URL? {
+        if message.frameInfo.isMainFrame {
+            return (webView ?? message.webView)?.url ?? message.frameInfo.request.url
+        }
+        return message.frameInfo.request.url
+    }
+
+    /// Defense-in-depth checks applied before every privileged GM operation.
+    /// This does not replace isolated-world execution; the bridge is still page-world until Phase 2.
+    private func isAuthorized(message: WKScriptMessage, script: UserScript, webView: WKWebView) -> Bool {
+        guard liveWebViews?().contains(where: { $0 === webView }) == true else { return false }
+        if script.noFrames && !message.frameInfo.isMainFrame { return false }
+
+        guard let frameURL = trustedFrameURL(for: message, webView: webView),
+              let scheme = frameURL.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = frameURL.host?.lowercased() else { return false }
+
+        let origin = message.frameInfo.securityOrigin
+        guard origin.protocol.lowercased() == scheme,
+              origin.host.lowercased() == host else { return false }
+
+        if !script.matchPatterns.isEmpty &&
+            !Self.url(frameURL, matchesAny: script.matchPatterns) {
+            return false
+        }
+        if Self.url(frameURL, matchesAny: script.excludePatterns) {
+            return false
+        }
+        return true
+    }
+
+    private static func url(_ url: URL, matchesAny patterns: [String]) -> Bool {
+        guard !patterns.isEmpty else { return false }
+        let text = url.absoluteString
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return patterns.contains { pattern in
+            let parts = UserScriptCompiler.matcher(forMatch: pattern)
+            let options: NSRegularExpression.Options =
+                parts.count > 1 && parts[1].contains("i") ? [.caseInsensitive] : []
+            guard let regex = try? NSRegularExpression(pattern: parts[0], options: options) else {
+                return false
+            }
+            return regex.firstMatch(in: text, options: [], range: range) != nil
+        }
+    }
+
     // MARK: Menu commands (UI)
 
     func commands(for webView: WKWebView) -> [ScriptCommand] {
@@ -137,15 +188,18 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard let body = message.body as? [String: Any],
+        guard message.name == Self.handlerName,
+              message.world == .page,
+              let body = message.body as? [String: Any],
               let token = body["token"] as? String, token == Self.sessionToken,
               let sid = body["script"] as? String, let scriptID = UUID(uuidString: sid),
               let type = body["type"] as? String,
-              let script = scriptProvider?(scriptID), script.enabled else {
+              let script = scriptProvider?(scriptID), script.enabled,
+              let webView = message.webView,
+              isAuthorized(message: message, script: script, webView: webView) else {
             replyHandler(nil, "Rejected")
             return
         }
-        let webView = message.webView
 
         switch type {
         case "setValue":
@@ -267,7 +321,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             reply(nil, "Only http(s) addresses can be requested")
             return
         }
-        let pageHost = message.frameInfo.request.url?.host?.lowercased()
+        let pageHost = trustedFrameURL(for: message)?.host?.lowercased()
         guard Self.connectAllowed(host: host, pageHost: pageHost, list: script.connectList) else {
             reply(nil, "Blocked by @connect: \(host) is not listed in the script header")
             return
@@ -425,7 +479,8 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             reply(nil, "Only http(s) addresses can be downloaded")
             return
         }
-        let pageURL = (body["page"] as? String).flatMap { URL(string: $0) } ?? message.frameInfo.request.url
+        // Never trust a page-supplied "page" field for @connect or Referer decisions.
+        let pageURL = trustedFrameURL(for: message)
         guard Self.connectAllowed(host: host, pageHost: pageURL?.host?.lowercased(), list: script.connectList) else {
             reply(nil, "Blocked by @connect: \(host) is not listed in the script header")
             return
