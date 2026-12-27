@@ -18,11 +18,12 @@
 - **Remaining:** run a complete visual review of Start Page, Address Bar, Menu, Tabs, Library, Settings, AdBlock and Toolbox in light/dark appearances.
 - **Verification:** Xcode/iOS build and full iPhone visual regression are not confirmed by this checkpoint.
 
-### 2. Media Player / fullscreen — source work exists; build/device verification pending
-- Native WebKit fullscreen changes were made to avoid the previous JS interception path.
-- Player source includes portrait-first entry, orientation toggle/restoration, swipe-down dismissal, seeking, speed, and external subtitle support.
-- **Remaining:** build and test fullscreen enter/exit on multiple sites, playback continuity, black-screen behavior, status bar/Home Indicator/toolbar overlap, orientation changes, cancelled swipe behavior, subtitles, seek controls, volume/brightness gestures, and PiP feasibility.
-- Do not call this complete until real-device tests pass.
+### 2. Native Media Player / fullscreen — source implementation complete; verification gate remains
+- The candidate uses native AVPlayer only for NovaSurf's custom player. It does not import the stale branch's CSS fullscreen implementation or Aloha player.
+- Implemented: per-tab AVPlayer ownership/reuse; release on tab switch/navigation; conditional prewarm while the page continues playing; safe position/audio handoff; readiness/retry handling; background audio and Now Playing; native PiP; SRT/WebVTT file import, overlay and delay; 0.5x–4x speed; double-tap ±10 s; press-and-hold 2x; horizontal swipe-to-seek with live preview; scrubber; orientation/portrait-first entry; swipe-down dismissal; brightness/volume gestures; buffering/failure UI.
+- Unsupported containers are no longer advertised as native AVPlayer formats; they remain available through Quick Look.
+- **Remaining is verification only:** exact-branch XcodeGen/iOS Release build and owner iPhone regression. No build, Actions run or iPhone test has been performed for this candidate.
+- Do not merge or mark released until the exact candidate builds and the iPhone matrix passes. HLS download audio rendition/muxing is a separate task, not a Native Player blocker.
 
 ### 3. Download reliability — critical real-device test pending
 - A WKDownload resume-data source fix exists on the separate `fix/webkit-download-resume` branch. It resumes through the originating WKWebView where possible and has bounded retained WebViews.
@@ -50,7 +51,7 @@
 ## Recommended order
 
 1. Finish the remaining Premium UI/branding item: new AppIcon asset and visual consistency review.
-2. Build and device-test the current Player/UI branch; fix only confirmed defects.
+2. Build and device-test the Native Player completion candidate; fix only confirmed device defects.
 3. Build and device-test the download-resume branch, prioritizing the reported large `.m4v` Airplane Mode failure.
 4. Verify Advanced Tab Management persistence and group operations.
 5. Complete AdBlock/Settings behavior and documentation.

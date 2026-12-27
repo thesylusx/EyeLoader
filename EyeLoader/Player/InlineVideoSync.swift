@@ -30,11 +30,14 @@ extension BrowserTab {
 
     /// Main frame plus every frame that played video, including the frame the custom player was opened from
     /// (its "playing" state ends as soon as the page video is paused, but it must still be held and resumed).
-    private func runInPageFrames(_ js: String) {
+    private func runInPageFrames(_ js: String, including extraFrame: WKFrameInfo? = nil) {
         webView.evaluateJavaScript(js, completionHandler: nil)
         var frames = Array(playingFrames.values)
         if let source = playerSourceFrame, !frames.contains(where: { $0 === source }) {
             frames.append(source)
+        }
+        if let extraFrame, !frames.contains(where: { $0 === extraFrame }) {
+            frames.append(extraFrame)
         }
         for frame in frames where !frame.isMainFrame {
             webView.evaluateJavaScript(js, in: frame, in: .page) { _ in }
@@ -51,11 +54,12 @@ extension BrowserTab {
 
     /// Custom player closed: release the hold, jump the page video to the player's time (if it differs) and
     /// continue playing when the player was playing. `seconds` < 0 = only release the hold.
-    func resumeInlineVideo(at seconds: Double, playing: Bool) {
+    func resumeInlineVideo(at seconds: Double, playing: Bool, in frame: WKFrameInfo? = nil) {
         let t = seconds.isFinite ? seconds : -1
         let p = playing ? "true" : "false"
         let js = #"""
         (function(t,p){
+          if(window.__eyeConfirm)window.__eyeConfirm();
           if(window.__elHold){clearInterval(window.__elHold);window.__elHold=null;}
           var list=[].slice.call(document.querySelectorAll('video,audio'));
           var v=null;
@@ -66,7 +70,7 @@ extension BrowserTab {
           if(p){var r=v.play();if(r&&r.catch)r.catch(function(){});}
         })(\#(t),\#(p));
         """#
-        runInPageFrames(js)
+        runInPageFrames(js, including: frame)
         playerSourceFrame = nil
         isOpeningPlayer = false
     }

@@ -22,7 +22,7 @@ Private tab, DNS section, Live Activity / widget extension, extended clipboard a
 1. ~~Page tools~~ (in code)
 2. ~~Start page search suggestions~~ (in code)
 3. Overview list of customised sites in Settings (per-site settings).
-4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; player swipe volume / brightness, long-press 2x, `.srt` / `.vtt` subtitles, Picture in Picture; HLS video + audio merge (feasibility check first); mkv / webm via a library (last, build-risk check first). (auto-resume on network drop: done in code)
+4. Own picks, in this order: backup / restore (bookmarks, history, userscripts, settings as JSON via Files); Downloads search / filter / rename; HLS video + audio rendition/merge feasibility (separate from Native Player); codec-library support only after a separate build-risk review. Native Player source completion is tracked on feat/native-player-completion; exact-build and iPhone acceptance remain.
 
 ## Known limits (short)
 - Page-click downloads (WebKit) cannot pause and die when the app is killed.
@@ -84,7 +84,7 @@ Draft PR #6 (`integration/download-stability` → `main`) is the active download
 - Current main head: `534f452534003d11dd4bbe8585aca4140557e0e8`.
 - Active code candidate: Draft PR #6 / `integration/download-stability`, 3 ahead / 0 behind main, three download source files only.
 - Source-level review is in progress. It does not count as compilation, Xcode build, CI, or device verification.
-- Player-only implementation is paused. HLS audio/video muxing is deferred until download reliability and tab-management gates are cleared.
+- Native Player source completion is now on feat/native-player-completion; it is not merged or built. Exact-head XcodeGen/iOS Release build and owner iPhone acceptance remain. HLS download audio/video muxing remains a separate deferred task.
 - Next owner action, when ready: explicitly authorize the manual unsigned IPA workflow for PR #6 and run the documented download regression matrix on the iPhone.
 
 
@@ -104,3 +104,10 @@ After the main-only documentation updates, live compare now reports `integration
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Native Player completion candidate
+
+- Created feat/native-player-completion from current main; no stale CSS fullscreen/Aloha code was imported.
+- Source candidate includes per-tab AVPlayer reuse, conditional prewarm and safe handoff, subtitle integration, native PiP, background/Now Playing lifecycle, long-press 2x, Native Player settings, and conservative supported-format handling.
+- No build, Actions run, merge or iPhone test has been performed.
+- Remaining Player gate is verification only: exact-head XcodeGen/iOS Release build and the documented MP4/HLS, fullscreen, close/reopen, audio, PiP, subtitle, speed, orientation, interruption and tab/navigation matrix.

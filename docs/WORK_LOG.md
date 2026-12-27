@@ -109,3 +109,15 @@ Download reliability → tab management → consolidated browser regression → 
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Native Player source completion batch
+
+- Created feat/native-player-completion from current main 050f7d6061967da8ccc7fe35089741223c5fa343; no old branch was merged.
+- Ported only native AVPlayer lifecycle/subtitle/background work from the stale browser feature branch. CSS fullscreen and Aloha player code were not imported.
+- Added per-tab AVPlayer ownership/reuse keyed by media URL + request headers; release on tab switch and page navigation.
+- Added conditional prewarm while the page continues playing, deferred audio-session activation, safe final-position handoff, and fallback paths that avoid double audio.
+- Added SRT/WebVTT file import, parser/controller/overlay, subtitle delay and enable/disable.
+- Added native AVPlayer PiP following the existing setting, preserving its layer during background transition, press-and-hold 2x and horizontal swipe-to-seek with live preview.
+- Exposed the Native Player enable switch in Settings > Player & Media and made script refresh respect it.
+- Restricted native player to explicit AVPlayer-supported file extensions; unsupported containers remain available through Quick Look.
+- No Swift syntax check, XcodeGen/iOS Release build, GitHub Actions run, merge or owner iPhone test was performed.

@@ -1,26 +1,26 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import UniformTypeIdentifiers
 
 /// Which downloaded files open in the custom player (only non-media files use Quick Look).
 enum MediaKind {
     private static let playable: Set<String> = [
-        "mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac",
-        "mkv", "webm", "avi", "mpg", "mpeg", "3gp", "3g2", "wmv", "flv", "ogv",
-        "ogg", "oga", "opus", "wma", "mka", "amr"
+        "mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac"
     ]
 
+    /// AVPlayer support is codec/container dependent. Only advertise the formats this player explicitly supports;
+    /// other downloaded files stay available in Files / Quick Look instead of opening a guaranteed-failure screen.
     static func isPlayable(_ url: URL) -> Bool {
-        let ext = url.pathExtension.lowercased()
-        if playable.contains(ext) { return true }
-        guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return false }
-        return type.conforms(to: .audiovisualContent) || type.conforms(to: .movie) || type.conforms(to: .audio)
+        playable.contains(url.pathExtension.lowercased())
     }
 }
 
 // MARK: - Model
 
 final class MediaPlayerModel: ObservableObject {
+    private static let audioSessionQueue = DispatchQueue(label: "com.novasurf.player-audio-session")
+
     let player: AVPlayer
     private var item: AVPlayerItem
     private let sourceURL: URL
@@ -47,6 +47,13 @@ final class MediaPlayerModel: ObservableObject {
     private var loadGeneration = 0
     private var reachedEnd = false
     private var audioCheckScheduled = false
+    /// A fullscreen presentation waits for audio-session activation and a ready item before seeking/playing.
+    private var presentationGeneration = 0
+    private var pendingPresentationPosition: Double?
+    private var presentationSessionReady = false
+    private var presentationSeekInFlight = false
+    private var handoffPreparationGeneration = 0
+    private var handoffPreparation: ((Bool) -> Void)?
     private var timeObserver: Any?
     private var playerObservations: [NSKeyValueObservation] = []
     private var itemObservations: [NSKeyValueObservation] = []
@@ -56,10 +63,13 @@ final class MediaPlayerModel: ObservableObject {
     private var extras: PlayerExtras?
 
     private var isStream: Bool { !sourceURL.isFileURL }
+    /// Preserves the user's play/pause intent even if the stream enters the failure state before dismissal.
+    var shouldResumePlayback: Bool { wantsToPlay }
 
     /// `headers` (Referer / User-Agent / Cookie) are used for web streams so protected CDNs answer like they do to the
     /// page; `startAt` continues a web video where the page left off.
-    init(url: URL, headers: [String: String] = [:], startAt: Double = 0) {
+    init(url: URL, headers: [String: String] = [:], startAt: Double = 0,
+         restoresSavedPosition: Bool = true) {
         let first = AVPlayerItem(asset: Self.makeAsset(url: url, headers: headers))
         sourceURL = url
         self.headers = headers
@@ -67,15 +77,15 @@ final class MediaPlayerModel: ObservableObject {
         player = AVPlayer(playerItem: first)
         // Start as soon as the first data is there; normal stall handling returns once playback runs (see observePlayer()).
         player.automaticallyWaitsToMinimizeStalling = false
-        configureAudioSession()
         observePlayer()
         observeItem()
         detectVideo()
-        if startAt > 1 {
-            current = startAt
-            seekLoose(to: startAt)
+        current = max(0, startAt.isFinite ? startAt : 0)
+        // Web-stream models are created during prewarm while the webpage is still playing. Do not claim
+        // Now Playing or install remote commands until the native player is actually presented.
+        if restoresSavedPosition {
+            extras = PlayerExtras(model: self, url: url, restoresPosition: true)
         }
-        extras = PlayerExtras(model: self, url: url)
         watchLoad()
     }
 
@@ -91,11 +101,121 @@ final class MediaPlayerModel: ObservableObject {
             : AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
 
-    private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        // Activation can block for a while; keep it off the main thread so the picture is never held back.
-        DispatchQueue.global(qos: .userInitiated).async { try? session.setActive(true) }
+    private func configureAudioSession(completion: (() -> Void)? = nil) {
+        // A serial queue preserves activation/deactivation order across rapid close/reopen transitions.
+        Self.audioSessionQueue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .moviePlayback)
+            try? session.setActive(true)
+            if let completion {
+                DispatchQueue.main.async { completion() }
+            }
+        }
+    }
+
+    private func deactivateAudioSession() {
+        Self.audioSessionQueue.async {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+
+    /// Reuses this exact AVPlayer/AVPlayerItem for a new fullscreen presentation.
+    func matches(url: URL, headers: [String: String]) -> Bool {
+        !failed && item.status != .failed && sourceURL == url && self.headers == headers
+    }
+
+    /// Called when the retained web player is presented again. Page time always wins, including 0 seconds.
+    func resumeForPresentation(at position: Double, autoplay: Bool = true) {
+        presentationGeneration += 1
+        let generation = presentationGeneration
+        let target = max(0, position.isFinite ? position : current)
+        pendingPresentationPosition = target
+        presentationSessionReady = false
+        presentationSeekInFlight = false
+        wantsToPlay = autoplay
+        isBuffering = true
+        reachedEnd = false
+
+        if extras == nil {
+            extras = PlayerExtras(model: self, url: sourceURL, restoresPosition: false)
+        }
+
+        configureAudioSession { [weak self] in
+            guard let self, self.presentationGeneration == generation,
+                  self.pendingPresentationPosition != nil else { return }
+            self.presentationSessionReady = true
+            self.beginPendingPresentationIfReady(generation: generation)
+        }
+        // stop() invalidates the previous timeout; restart it for a retained item that is still loading.
+        watchLoad()
+    }
+
+    private func beginPendingPresentationIfReady(generation: Int) {
+        guard generation == presentationGeneration,
+              presentationSessionReady, !presentationSeekInFlight,
+              let target = pendingPresentationPosition,
+              !failed, item.status == .readyToPlay else { return }
+
+        let now = player.currentTime().seconds
+        let currentTime = now.isFinite ? max(0, now) : current
+
+        guard abs(currentTime - target) > 0.25 else {
+            pendingPresentationPosition = nil
+            presentationSessionReady = false
+            current = target
+            if wantsToPlay {
+                startPresentationPlayback(generation: generation)
+            } else {
+                player.pause()
+                isBuffering = false
+            }
+            return
+        }
+
+        let boundedTarget = duration > 0 ? min(target, duration) : target
+        current = boundedTarget
+        presentationSeekInFlight = true
+        let tolerance = isStream ? CMTime(seconds: 1, preferredTimescale: 600) : .zero
+        let seekingItem = item
+        runSeek(to: boundedTarget, tolerance: tolerance) { [weak self] finished in
+            guard let self, self.presentationGeneration == generation else { return }
+            self.presentationSeekInFlight = false
+            guard !self.failed else { return }
+            if finished {
+                self.current = boundedTarget
+                self.pendingPresentationPosition = nil
+                self.presentationSessionReady = false
+                if self.wantsToPlay {
+                    self.startPresentationPlayback(generation: generation)
+                } else {
+                    self.player.pause()
+                    self.isBuffering = false
+                }
+            } else if self.item === seekingItem, self.item.status == .readyToPlay {
+                // A user seek may supersede this seek on the same item; follow the settled player clock.
+                let actual = self.player.currentTime().seconds
+                if actual.isFinite { self.current = max(0, actual) }
+                self.pendingPresentationPosition = nil
+                self.presentationSessionReady = false
+                if self.wantsToPlay {
+                    self.startPresentationPlayback(generation: generation)
+                } else {
+                    self.player.pause()
+                    self.isBuffering = false
+                }
+            } else {
+                // The item was replaced during the seek. Keep the page position pending until the new item is ready.
+                self.presentationSessionReady = true
+                self.beginPendingPresentationIfReady(generation: generation)
+            }
+        }
+    }
+
+    private func startPresentationPlayback(generation: Int) {
+        guard generation == presentationGeneration, wantsToPlay, !failed else { return }
+        isBuffering = true
+        player.defaultRate = rate
+        player.play()
     }
 
     /// Player-level state: play / buffering status, the clock and phone-call interruptions. Lives as long as the model.
@@ -109,6 +229,8 @@ final class MediaPlayerModel: ObservableObject {
                 }
                 self.isPlaying = status != .paused
                 self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                    || self.pendingPresentationPosition != nil
+                    || self.presentationSeekInFlight
             }
         })
 
@@ -131,7 +253,6 @@ final class MediaPlayerModel: ObservableObject {
                   let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
                   AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume),
                   self.wantsToPlay else { return }
-            try? AVAudioSession.sharedInstance().setActive(true)
             self.play()
         }
     }
@@ -143,9 +264,17 @@ final class MediaPlayerModel: ObservableObject {
             watched.observe(\.status, options: [.new]) { [weak self] observed, _ in
                 DispatchQueue.main.async {
                     guard let self, observed === self.item else { return }
-                    if observed.status == .failed { self.handleFailure() }
-                    if observed.status == .readyToPlay { self.confirmAudioOnlyLater() }
+                    if observed.status == .failed {
+                        self.handleFailure()
+                        // Keep prewarming through the model's silent retry; fail only after retries are exhausted.
+                        if self.failed { self.finishHandoffPreparation(false) }
+                    }
                     self.updateDuration(observed.duration)
+                    if observed.status == .readyToPlay {
+                        self.finishHandoffPreparation(true)
+                        self.confirmAudioOnlyLater()
+                        self.beginPendingPresentationIfReady(generation: self.presentationGeneration)
+                    }
                 }
             },
             watched.observe(\.duration, options: [.new]) { [weak self] observed, _ in
@@ -215,11 +344,33 @@ final class MediaPlayerModel: ObservableObject {
         player.replaceCurrentItem(with: fresh)
         observeItem()
         if resumeAt > 1 { seekLoose(to: resumeAt) }
-        if wantsToPlay {
+        if wantsToPlay, pendingPresentationPosition == nil {
             player.defaultRate = rate
             player.play()
         }
         watchLoad()
+    }
+
+    /// Loads the native item while the webpage keeps playing. The caller pauses the page only after this succeeds.
+    func prepareForHandoff(timeout: TimeInterval = 16, completion: @escaping (Bool) -> Void) {
+        if item.status == .readyToPlay { completion(true); return }
+        if item.status == .failed || failed { completion(false); return }
+
+        handoffPreparationGeneration += 1
+        let generation = handoffPreparationGeneration
+        handoffPreparation = completion
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+            guard let self, self.handoffPreparationGeneration == generation,
+                  self.handoffPreparation != nil else { return }
+            self.finishHandoffPreparation(false)
+        }
+    }
+
+    private func finishHandoffPreparation(_ ready: Bool) {
+        guard let completion = handoffPreparation else { return }
+        handoffPreparation = nil
+        handoffPreparationGeneration += 1
+        completion(ready)
     }
 
     /// Failure screen > Retry.
@@ -272,12 +423,22 @@ final class MediaPlayerModel: ObservableObject {
 
     func play() {
         wantsToPlay = true
+        // The presentation handoff owns the initial seek; controls/remote commands may request play,
+        // but must wait for that seek and session activation to finish.
+        if pendingPresentationPosition != nil || presentationSeekInFlight {
+            beginPendingPresentationIfReady(generation: presentationGeneration)
+            return
+        }
         if reachedEnd {
             reachedEnd = false
             seek(to: 0)
         }
-        player.defaultRate = rate
-        player.play()
+        configureAudioSession { [weak self] in
+            guard let self, self.wantsToPlay, self.pendingPresentationPosition == nil,
+                  !self.presentationSeekInFlight, !self.failed else { return }
+            self.player.defaultRate = self.rate
+            self.player.play()
+        }
     }
 
     func pause() {
@@ -289,18 +450,25 @@ final class MediaPlayerModel: ObservableObject {
         if player.timeControlStatus == .paused { play() } else { pause() }
     }
 
-    func stop() {
+    func stop(deactivateAudioSession shouldDeactivate: Bool = true) {
+        presentationGeneration += 1
+        pendingPresentationPosition = nil
+        presentationSessionReady = false
+        presentationSeekInFlight = false
+        finishHandoffPreparation(false)
         wantsToPlay = false
+        isBuffering = false
         loadGeneration += 1
-        // Saves the position and clears the lock screen entry before the player goes quiet.
+
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite { current = max(0, seconds) }
+
+        // Save the final position and unregister lock-screen/remote-command observers.
         extras?.shutdown()
         extras = nil
         player.pause()
-        // Deactivating can block; doing it off the main thread keeps the close (and the page video behind it) instant.
-        let session = AVAudioSession.sharedInstance()
-        DispatchQueue.global(qos: .utility).async {
-            try? session.setActive(false, options: .notifyOthersOnDeactivation)
-        }
+
+        if shouldDeactivate { deactivateAudioSession() }
     }
 
     func setRate(_ value: Float) {
@@ -315,13 +483,14 @@ final class MediaPlayerModel: ObservableObject {
         runSeek(to: seconds, tolerance: tolerance)
     }
 
-    private func runSeek(to seconds: Double, tolerance: CMTime) {
+    private func runSeek(to seconds: Double, tolerance: CMTime, completion: ((Bool) -> Void)? = nil) {
         seeking += 1
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
-                    toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
+                    toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] finished in
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.seeking = max(0, self.seeking - 1)
+                completion?(finished)
             }
         }
     }
@@ -351,9 +520,67 @@ final class MediaPlayerModel: ObservableObject {
 
 // MARK: - Video surface
 
-final class PlayerLayerView: UIView {
+final class PlayerLayerView: UIView, AVPictureInPictureControllerDelegate {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    private(set) var pictureInPictureController: AVPictureInPictureController?
+    private var pictureInPicturePossibleObservation: NSKeyValueObservation?
+    private var firstFrameObservation: NSKeyValueObservation?
+    var onPictureInPictureStateChange: ((Bool, Bool, Bool) -> Void)?
+    var onFirstFrameReadyChange: ((Bool) -> Void)?
+    var isPictureInPictureActive: Bool { pictureInPictureController?.isPictureInPictureActive ?? false }
+
+    func observeFirstFrameReadiness() {
+        guard firstFrameObservation == nil else { return }
+        firstFrameObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            DispatchQueue.main.async {
+                self?.onFirstFrameReadyChange?(layer.isReadyForDisplay)
+            }
+        }
+    }
+
+    func configurePictureInPicture() {
+        guard BrowserSettings.pictureInPicture,
+              AVPictureInPictureController.isPictureInPictureSupported() else {
+            onPictureInPictureStateChange?(false, false, false)
+            return
+        }
+        if pictureInPictureController == nil {
+            pictureInPictureController = AVPictureInPictureController(playerLayer: playerLayer)
+            pictureInPictureController?.delegate = self
+            pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = true
+            pictureInPicturePossibleObservation = pictureInPictureController?.observe(
+                \.isPictureInPicturePossible, options: [.initial, .new]
+            ) { [weak self] controller, _ in
+                DispatchQueue.main.async {
+                    self?.onPictureInPictureStateChange?(true, controller.isPictureInPictureActive,
+                                                         controller.isPictureInPicturePossible)
+                }
+            }
+        }
+        let controller = pictureInPictureController
+        onPictureInPictureStateChange?(true, controller?.isPictureInPictureActive ?? false,
+                                       controller?.isPictureInPicturePossible ?? false)
+    }
+
+    func startPictureInPicture() {
+        configurePictureInPicture()
+        guard let controller = pictureInPictureController, controller.isPictureInPicturePossible else { return }
+        controller.startPictureInPicture()
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        onPictureInPictureStateChange?(true, true, true)
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        onPictureInPictureStateChange?(true, false, pictureInPictureController.isPictureInPicturePossible)
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
+                                    failedToStartPictureInPictureWithError error: Error) {
+        onPictureInPictureStateChange?(true, false, pictureInPictureController.isPictureInPicturePossible)
+    }
 
     private var foregroundObserver: NSObjectProtocol?
     private var attachedBefore = false
@@ -361,7 +588,8 @@ final class PlayerLayerView: UIView {
     /// Re-binds the player to the layer. A layer that lost its video output keeps the audio running while the
     /// screen stays black; binding again when the view re-enters the window (or the app returns) restores the picture.
     private func rebind() {
-        guard let player = playerLayer.player else { return }
+        // PiP owns this layer while active; rebinding it can interrupt the system presentation.
+        guard !isPictureInPictureActive, let player = playerLayer.player else { return }
         playerLayer.player = nil
         playerLayer.player = player
     }
@@ -373,6 +601,7 @@ final class PlayerLayerView: UIView {
             // picture for a moment right when the player opened.
             if attachedBefore { rebind() }
             attachedBefore = true
+            configurePictureInPicture()
             if foregroundObserver == nil {
                 foregroundObserver = NotificationCenter.default.addObserver(
                     forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
@@ -389,20 +618,49 @@ final class PlayerLayerView: UIView {
     }
 }
 
+final class PlayerSurfaceController: ObservableObject {
+    @Published private(set) var isPiPAvailable = false
+    @Published private(set) var isPiPActive = false
+    @Published private(set) var isPiPPossible = false
+    @Published private(set) var isFirstFrameReady = false
+    weak var view: PlayerLayerView?
+
+    func attach(_ view: PlayerLayerView) {
+        self.view = view
+        view.onPictureInPictureStateChange = { [weak self] available, active, possible in
+            DispatchQueue.main.async {
+                self?.isPiPAvailable = available
+                self?.isPiPActive = active
+                self?.isPiPPossible = possible
+            }
+        }
+        view.onFirstFrameReadyChange = { [weak self] ready in
+            DispatchQueue.main.async { self?.isFirstFrameReady = ready }
+        }
+        view.observeFirstFrameReadiness()
+        view.configurePictureInPicture()
+    }
+
+    func startPictureInPicture() { view?.startPictureInPicture() }
+}
+
 private struct PlayerSurface: UIViewRepresentable {
     let player: AVPlayer
     let gravity: AVLayerVideoGravity
+    let controller: PlayerSurfaceController
 
     func makeUIView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.backgroundColor = .black
         view.playerLayer.player = player
         view.playerLayer.videoGravity = gravity
+        controller.attach(view)
         return view
     }
 
     func updateUIView(_ view: PlayerLayerView, context: Context) {
         view.playerLayer.videoGravity = gravity
+        controller.attach(view)
     }
 }
 
@@ -410,41 +668,87 @@ private struct PlayerSurface: UIViewRepresentable {
 
 struct MediaPlayerView: View {
     let url: URL
+    /// nil = restore a local file's saved position; a value (including 0) = explicit page/request position.
+    private let startAt: Double?
     /// Shown instead of the file name (web videos use the page title).
     private let customTitle: String?
     /// Web videos: lets the download button list / save the qualities of the video being played (nil = no button).
     private let downloadSource: PlayerDownloadSource?
+    /// The page's play/pause state at the moment it was handed off.
+    private let autoplay: Bool
     /// Called once when the player goes away with the last position and whether it was playing
     /// (web videos use it to continue the page's own video at the same time).
     private let onClose: ((Double, Bool) -> Void)?
+    /// Web-stream models are retained by BrowserTab across fullscreen dismissal.
+    private let retainsModelForReuse: Bool
 
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: MediaPlayerModel
     @StateObject private var volume = SystemVolume()
+    @StateObject private var surfaceController = PlayerSurfaceController()
+    /// External subtitle file (.srt / .vtt) loaded by the user (see PlayerSubtitles.swift).
+    @StateObject private var subtitles = NovaSubtitleController()
 
     @State private var controlsVisible = true
     @State private var fillScreen = false
-    @State private var rotatedByUser = false
     @State private var hideTask: DispatchWorkItem?
 
-    // Vertical swipe (left half brightness, right half volume)
+    // Orientation: the player opens in portrait; `isLandscapeUI` mirrors the real screen shape (rotate button state),
+    // `entryWasLandscape` remembers how the app looked when the player opened so closing can put it back.
+    @State private var isLandscapeUI = false
+    @State private var entryWasLandscape: Bool?
+
+    // Player gestures: side-zone vertical = brightness/volume, center horizontal = seek, center downward = close.
+    @State private var swipeMode: SwipeMode = .undecided
     @State private var hud: PlayerHUD?
     @State private var hudTask: DispatchWorkItem?
     @State private var dragBase: Float?
     @State private var dragOrigin: CGFloat = 0
     @State private var originalBrightness: CGFloat?
     @State private var brightnessChanged = false
+    @State private var dismissOffset: CGFloat = 0
+    @State private var isDismissing = false
+    @State private var heldPlaybackRate: Float?
+    @State private var seekStart: Double?
+    @State private var seekPreview: Double?
 
-    private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+    // Subtitle import
+    @State private var showSubtitleImporter = false
+    @State private var subtitleError: String?
 
-    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double = 0,
+    private static let speeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0]
+
+    /// What the current finger drag does. Decided once per drag from where it started, so a drag never changes role.
+    private enum SwipeMode { case undecided, adjust, seek, dismiss, ignored }
+
+    /// Share of the screen width on each side that belongs to brightness (left) / volume (right).
+    private static let sideZoneFraction: CGFloat = 0.30
+    /// A downward swipe in the center closes the player after this distance (or a short fast flick).
+    private static let dismissMinDistance: CGFloat = 120
+
+    /// Picker types for subtitle files: the .srt / .vtt extension types plus plain text. If the system cannot
+    /// resolve the extension types, any file can be picked (the extension is checked again after picking).
+    private static let subtitleTypes: [UTType] = {
+        let known = ["srt", "vtt"].compactMap { UTType(filenameExtension: $0) }
+        return known.count == 2 ? known + [.plainText] : [.data]
+    }()
+    private static let subtitleExtensions: Set<String> = ["srt", "vtt"]
+
+    init(url: URL, title: String? = nil, headers: [String: String] = [:], startAt: Double? = nil,
+         model: MediaPlayerModel? = nil, autoplay: Bool = true,
          downloadSource: PlayerDownloadSource? = nil,
          onClose: ((Double, Bool) -> Void)? = nil) {
         self.url = url
+        self.startAt = startAt
         self.customTitle = title
         self.downloadSource = downloadSource
+        self.autoplay = autoplay
         self.onClose = onClose
-        _model = StateObject(wrappedValue: MediaPlayerModel(url: url, headers: headers, startAt: startAt))
+        retainsModelForReuse = model != nil
+        _model = StateObject(wrappedValue: model ?? MediaPlayerModel(
+            url: url, headers: headers, startAt: startAt ?? 0,
+            restoresSavedPosition: startAt == nil
+        ))
     }
 
     private var displayTitle: String {
@@ -457,13 +761,40 @@ struct MediaPlayerView: View {
             Color.black.ignoresSafeArea()
 
             if model.hasVideo {
-                PlayerSurface(player: model.player, gravity: fillScreen ? .resizeAspectFill : .resizeAspect)
+                PlayerSurface(player: model.player, gravity: fillScreen ? .resizeAspectFill : .resizeAspect,
+                              controller: surfaceController)
                     .ignoresSafeArea()
             } else {
                 audioArtwork
             }
 
             tapLayer
+
+            // Keep the first fullscreen frame from appearing as an unexplained black screen.
+            if model.hasVideo, !surfaceController.isFirstFrameReady, !model.failed {
+                ProgressView()
+                    .progressViewStyle(.circular)
+                    .tint(.white)
+                    .scaleEffect(1.5)
+                    .allowsHitTesting(false)
+            }
+
+            if let seekPreview, model.duration > 0 {
+                Label("\(Self.clock(seekPreview)) / \(Self.clock(model.duration))",
+                      systemImage: "arrow.left.and.right")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .allowsHitTesting(false)
+            }
+
+            // External subtitles: above the picture, below the controls, never takes touches. Video only.
+            if model.hasVideo, !model.failed {
+                NovaSubtitleOverlay(controller: subtitles,
+                                    bottomPadding: controlsVisible ? 108 : 24)
+            }
 
             // With the controls shown the spinner sits inside the play button instead.
             if model.isBuffering, !controlsVisible, !model.failed {
@@ -494,12 +825,30 @@ struct MediaPlayerView: View {
                 .frame(width: 1, height: 1)
                 .allowsHitTesting(false)
         }
+        // Swipe-down to exit moves the whole player; the static black behind it keeps the sides clean while it slides.
+        .offset(y: dismissOffset)
+        .background(Color.black.ignoresSafeArea())
+        // Follows the real screen shape (also when the phone is turned by hand) without touching the layout.
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { isLandscapeUI = proxy.size.width > proxy.size.height }
+                    .onChange(of: proxy.size) { size in isLandscapeUI = size.width > size.height }
+            }
+        )
         .statusBarHidden(true)
+        .persistentSystemOverlays(.hidden)
         .preferredColorScheme(.dark)
         .onAppear {
             originalBrightness = playerScreen.brightness
-            model.play()
+            applyPortraitFirst()
+            if retainsModelForReuse || startAt != nil {
+                model.resumeForPresentation(at: startAt ?? 0, autoplay: autoplay)
+            } else {
+                model.play()
+            }
             scheduleHide()
+            subtitles.update(time: model.current)
         }
         .onDisappear {
             hideTask?.cancel()
@@ -507,10 +856,11 @@ struct MediaPlayerView: View {
             // Report the last position before the player goes quiet (page video continues from here).
             let seconds = model.player.currentTime().seconds
             let last = seconds.isFinite ? max(0, seconds) : model.current
-            onClose?(model.failed ? -1 : last, model.isPlaying && !model.failed)
-            model.stop()
+            onClose?(last, model.shouldResumePlayback)
+            model.stop(deactivateAudioSession: !retainsModelForReuse)
             if brightnessChanged, let originalBrightness { playerScreen.brightness = originalBrightness }
-            if rotatedByUser { requestOrientation(.portrait) }
+            restoreOrientation()
+            subtitles.clear()
         }
         .onChange(of: model.isPlaying) { playing in
             if playing {
@@ -520,48 +870,98 @@ struct MediaPlayerView: View {
                 withAnimation(Motion.standard) { controlsVisible = true }
             }
         }
-        .onChange(of: model.isLandscapeVideo) { wide in
-            if wide { rotateToLandscapeIfNeeded() }
+        .onChange(of: model.current) { time in
+            subtitles.update(time: time)
+        }
+        .fileImporter(isPresented: $showSubtitleImporter,
+                      allowedContentTypes: Self.subtitleTypes,
+                      allowsMultipleSelection: false) { result in
+            handleSubtitleImport(result)
+        }
+        .alert("Subtitles can't be loaded", isPresented: subtitleAlertBinding) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(subtitleError ?? "")
         }
     }
 
     // MARK: Pieces
 
+    /// Audio-only: soft accent glow, a glass disc with the waveform, title and play state.
     private var audioArtwork: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "waveform")
-                .font(.system(size: 64, weight: .light))
-                .foregroundColor(Theme.accent)
-            Text(displayTitle)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundColor(.white.opacity(0.85))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
+        ZStack {
+            RadialGradient(colors: [Theme.accent.opacity(0.35), Color.black],
+                           center: .center, startRadius: 20, endRadius: 420)
+                .ignoresSafeArea()
+
+            VStack(spacing: 26) {
+                ZStack {
+                    Circle()
+                        .fill(Theme.accentGradient)
+                        .opacity(0.22)
+                        .frame(width: 196, height: 196)
+                    Circle()
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .frame(width: 196, height: 196)
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .frame(width: 142, height: 142)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    Image(systemName: "waveform")
+                        .font(.system(size: 54, weight: .light))
+                        .foregroundStyle(Theme.accentGradient)
+                }
+                .shadow(color: Theme.accent.opacity(0.35), radius: 30, x: 0, y: 10)
+
+                VStack(spacing: 6) {
+                    Text(displayTitle)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                    Text(model.isPlaying ? "Playing" : "Paused")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
+                }
                 .padding(.horizontal, 32)
+            }
         }
     }
 
-    /// Tap toggles the controls, double-tap the left / right half skips 10 s,
-    /// vertical swipe on the left half = brightness, on the right half = volume.
+    /// Tap toggles controls; double-tap skips 10 s; long-press temporarily switches to 2x. Side vertical swipes
+    /// adjust brightness/volume, center horizontal swipes seek, and center downward swipes close the player.
     private var tapLayer: some View {
         GeometryReader { geo in
+            let halfSize = CGSize(width: geo.size.width / 2, height: geo.size.height)
             HStack(spacing: 0) {
-                half(kind: .brightness, height: geo.size.height, skip: -10)
-                half(kind: .volume, height: geo.size.height, skip: 10)
+                half(kind: .brightness, size: halfSize, skip: -10)
+                half(kind: .volume, size: halfSize, skip: 10)
             }
         }
         .ignoresSafeArea()
     }
 
-    private func half(kind: PlayerHUD.Kind, height: CGFloat, skip: Double) -> some View {
+    private func half(kind: PlayerHUD.Kind, size: CGSize, skip: Double) -> some View {
         Color.clear
             .contentShape(Rectangle())
             .onTapGesture(count: 2) { model.skip(by: skip); scheduleHide() }
             .onTapGesture { toggleControls() }
-            .gesture(
+            .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
+                if pressing {
+                    if heldPlaybackRate == nil {
+                        heldPlaybackRate = model.rate
+                        model.setRate(2.0)
+                    }
+                } else if let previous = heldPlaybackRate {
+                    model.setRate(previous)
+                    heldPlaybackRate = nil
+                    scheduleHide()
+                }
+            }, perform: {})
+            .simultaneousGesture(
                 DragGesture(minimumDistance: 12)
-                    .onChanged { value in adjust(kind, drag: value, height: height) }
-                    .onEnded { _ in dragBase = nil }
+                    .onChanged { value in handleDrag(value, kind: kind, size: size) }
+                    .onEnded { value in endDrag(value, size: size) }
             )
     }
 
@@ -594,11 +994,11 @@ struct MediaPlayerView: View {
     private var controls: some View {
         ZStack {
             VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.65), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 110)
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 120)
                 Spacer()
-                LinearGradient(colors: [.clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 170)
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 190)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
@@ -616,17 +1016,15 @@ struct MediaPlayerView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button { closePlayer() } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(Color.white.opacity(0.14)))
+                PlayerGlassIcon(symbol: "chevron.left", size: 42, iconSize: 17)
             }
+            .buttonStyle(.novaPress)
             .accessibilityLabel("Close player")
 
             Text(displayTitle)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
                 .foregroundColor(.white)
+                .shadow(color: .black.opacity(0.5), radius: 3, x: 0, y: 1)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
@@ -639,9 +1037,9 @@ struct MediaPlayerView: View {
                                        tint: .white,
                                        onOpenPicker: { hideTask?.cancel() },
                                        onDone: { scheduleHide() })
-                    .padding(.horizontal, 10)
-                    .frame(height: 40)
-                    .background(Capsule().fill(Color.white.opacity(0.14)))
+                    .padding(.horizontal, 12)
+                    .frame(height: 42)
+                    .playerPill()
             }
         }
         .padding(.horizontal, 16)
@@ -649,33 +1047,42 @@ struct MediaPlayerView: View {
     }
 
     private func skipButton(_ symbol: String, label: String, delta: Double) -> some View {
-        Button { model.skip(by: delta); scheduleHide() } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 24))
-                .foregroundColor(.white)
-                .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.white.opacity(0.14)))
+        Button {
+            Haptics.tap()
+            model.skip(by: delta)
+            scheduleHide()
+        } label: {
+            PlayerGlassIcon(symbol: symbol, size: 56, iconSize: 24)
         }
+        .buttonStyle(.novaPress)
         .accessibilityLabel(label)
     }
 
     private var centerButtons: some View {
-        HStack(spacing: 36) {
+        HStack(spacing: 34) {
             skipButton("gobackward.10", label: "Back 10 seconds", delta: -10)
 
-            Button { model.toggle() } label: {
+            Button {
+                Haptics.tap()
+                model.toggle()
+            } label: {
                 ZStack {
-                    Circle().fill(Theme.accent.opacity(0.9))
+                    Circle().fill(Theme.accentGradient)
+                    Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
                     if model.isBuffering {
                         ProgressView().progressViewStyle(.circular).tint(.white).scaleEffect(1.3)
                     } else {
                         Image(systemName: model.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 30, weight: .semibold))
+                            .font(.system(size: 32, weight: .semibold))
                             .foregroundColor(.white)
+                            // The play triangle looks centered a little to the right of the circle's middle.
+                            .offset(x: model.isPlaying ? 0 : 2)
                     }
                 }
-                .frame(width: 74, height: 74)
+                .frame(width: 78, height: 78)
+                .shadow(color: Theme.accent.opacity(0.45), radius: 20, x: 0, y: 6)
             }
+            .buttonStyle(.novaPress)
             .accessibilityLabel(model.isPlaying ? "Pause" : "Play")
 
             skipButton("goforward.10", label: "Forward 10 seconds", delta: 10)
@@ -688,19 +1095,23 @@ struct MediaPlayerView: View {
                 Text(Self.clock(model.current))
                     .frame(minWidth: 44, alignment: .leading)
 
-                Slider(
+                PlayerScrubber(
                     value: Binding(get: { model.current }, set: { model.current = $0 }),
-                    in: 0...max(model.duration, 1)
-                ) { editing in
-                    if editing {
+                    range: max(model.duration, 1),
+                    format: Self.clock,
+                    onBegin: {
                         model.beginScrub()
                         hideTask?.cancel()
-                    } else {
+                    },
+                    onEnd: {
                         model.endScrub()
                         scheduleHide()
+                    },
+                    onAdjust: { delta in
+                        model.skip(by: delta)
+                        scheduleHide()
                     }
-                }
-                .tint(Theme.accent)
+                )
 
                 Text(Self.clock(model.duration))
                     .frame(minWidth: 44, alignment: .trailing)
@@ -708,7 +1119,7 @@ struct MediaPlayerView: View {
             .font(.system(size: 12, weight: .medium).monospacedDigit())
             .foregroundColor(.white)
 
-            HStack(spacing: 18) {
+            HStack(spacing: 12) {
                 Menu {
                     ForEach(Self.speeds, id: \.self) { value in
                         Button {
@@ -724,31 +1135,52 @@ struct MediaPlayerView: View {
                     }
                 } label: {
                     Text(Self.rateLabel(model.rate))
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .playerPill()
                 }
                 .accessibilityLabel("Playback speed")
+
+                if model.hasVideo {
+                    subtitleMenu
+                    if surfaceController.isPiPAvailable {
+                        Button {
+                            surfaceController.startPictureInPicture()
+                            scheduleHide()
+                        } label: {
+                            PlayerGlassIcon(symbol: "pip.enter", size: 38, iconSize: 16,
+                                            tint: surfaceController.isPiPActive ? Theme.accent : .white)
+                        }
+                        .buttonStyle(.novaPress)
+                        .disabled(!surfaceController.isPiPPossible || surfaceController.isPiPActive)
+                        .accessibilityLabel("Picture in Picture")
+                    }
+                }
 
                 Spacer()
 
                 if model.hasVideo {
-                    Button { rotate() } label: {
-                        Image(systemName: "rotate.right").font(.system(size: 19))
+                    // The icon shows the orientation a tap switches to; it turns accent-colored while in landscape.
+                    Button { toggleOrientation() } label: {
+                        PlayerGlassIcon(symbol: orientationSymbol, size: 38, iconSize: 16,
+                                        tint: isLandscapeUI ? Theme.accent : .white)
                     }
-                    .accessibilityLabel("Rotate")
+                    .buttonStyle(.novaPress)
+                    .accessibilityLabel(isLandscapeUI ? "Switch to portrait" : "Switch to landscape")
+                    .accessibilityValue(isLandscapeUI ? "Landscape" : "Portrait")
 
                     Button {
                         withAnimation(Motion.standard) { fillScreen.toggle() }
                         scheduleHide()
                     } label: {
-                        Image(systemName: fillScreen
-                              ? "arrow.down.right.and.arrow.up.left"
-                              : "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 19))
+                        PlayerGlassIcon(symbol: fillScreen
+                                        ? "arrow.down.right.and.arrow.up.left"
+                                        : "arrow.up.left.and.arrow.down.right",
+                                        size: 38, iconSize: 16)
                     }
+                    .buttonStyle(.novaPress)
                     .accessibilityLabel("Fullscreen")
                 }
             }
@@ -787,12 +1219,90 @@ struct MediaPlayerView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: work)
     }
 
-    // MARK: Brightness / volume swipe
+    // MARK: Player gestures (brightness / volume / horizontal seek / swipe down to exit)
 
     private var playerScreen: UIScreen {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first(where: { $0.activationState == .foregroundActive })?.screen ?? UIScreen.main
+    }
+
+    /// Routes one drag by where it started: side zones adjust brightness / volume; center horizontal seeks and downward closes.
+    private func handleDrag(_ value: DragGesture.Value, kind: PlayerHUD.Kind, size: CGSize) {
+        guard !isDismissing else { return }
+
+        if swipeMode == .undecided {
+            // `size` is one half of the screen; the start point is turned into a share of the full width.
+            let startX = (kind == .volume ? size.width : 0) + value.startLocation.x
+            let fraction = startX / max(size.width * 2, 1)
+            if fraction < Self.sideZoneFraction || fraction > 1 - Self.sideZoneFraction {
+                swipeMode = .adjust
+            } else {
+                // Center: horizontal = seek preview; downward vertical = dismiss.
+                let t = value.translation
+                if abs(t.width) > abs(t.height) {
+                    guard model.duration > 0 else { swipeMode = .ignored; return }
+                    swipeMode = .seek
+                    seekStart = model.current
+                    seekPreview = model.current
+                } else {
+                    swipeMode = t.height > 0 ? .dismiss : .ignored
+                }
+            }
+        }
+
+        switch swipeMode {
+        case .adjust:
+            adjust(kind, drag: value, height: size.height)
+        case .seek:
+            guard model.duration > 0, let origin = seekStart else { return }
+            let fullWidth = max(size.width * 2, 1)
+            let delta = Double(value.translation.width / fullWidth) * model.duration
+            seekPreview = min(max(origin + delta, 0), model.duration)
+        case .dismiss:
+            dismissOffset = max(0, value.translation.height)
+        case .undecided, .ignored:
+            break
+        }
+    }
+
+    private func endDrag(_ value: DragGesture.Value, size: CGSize) {
+        let completedMode = swipeMode
+        let finalSeek = seekPreview
+        defer {
+            swipeMode = .undecided
+            dragBase = nil
+            seekStart = nil
+            seekPreview = nil
+        }
+
+        if completedMode == .seek {
+            if let finalSeek {
+                model.seek(to: finalSeek)
+                scheduleHide()
+            }
+            return
+        }
+        guard completedMode == .dismiss, !isDismissing else { return }
+
+        let distance = value.translation.height
+        let threshold = max(Self.dismissMinDistance, size.height * 0.15)
+        // A short but fast flick also counts; slow, short drags spring back.
+        let flick = distance > 60 && value.predictedEndTranslation.height > threshold * 3
+        if distance > threshold || flick {
+            commitDismiss(height: size.height)
+        } else {
+            withAnimation(Motion.spring) { dismissOffset = 0 }
+        }
+    }
+
+    /// Slides the player off the bottom, then closes it through the normal close path (same cleanup as the back button).
+    private func commitDismiss(height: CGFloat) {
+        isDismissing = true
+        hideTask?.cancel()
+        let duration = 0.22
+        withAnimation(.easeIn(duration: duration)) { dismissOffset = height }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { closePlayer() }
     }
 
     private func adjust(_ kind: PlayerHUD.Kind, drag: DragGesture.Value, height: CGFloat) {
@@ -829,32 +1339,170 @@ struct MediaPlayerView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
     }
 
-    private func rotate() {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
-        let toLandscape = scene.interfaceOrientation.isPortrait
-        rotatedByUser = true
-        requestOrientation(toLandscape ? .landscape : .portrait)
+    // MARK: Orientation
+
+    private var activeScene: UIWindowScene? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first(where: { $0.activationState == .foregroundActive })
+    }
+
+    /// Icon of the rotate button: the shape a tap switches to (falls back to the old arrow if a symbol is missing).
+    private var orientationSymbol: String {
+        let preferred = isLandscapeUI ? "rectangle.portrait.rotate" : "rectangle.landscape.rotate"
+        return UIImage(systemName: preferred) != nil ? preferred : "rotate.right"
+    }
+
+    /// Portrait first: remembers how the app looked when the player opened and, if that was landscape, asks for portrait.
+    /// Playback is not touched; the player view and its model stay the same while the screen turns.
+    private func applyPortraitFirst() {
+        guard let scene = activeScene else { return }
+        entryWasLandscape = scene.interfaceOrientation.isLandscape
+        if scene.interfaceOrientation.isLandscape { requestOrientation(.portrait) }
+    }
+
+    /// Rotate button: switches by the real current screen orientation.
+    private func toggleOrientation() {
+        let landscapeNow = activeScene?.interfaceOrientation.isLandscape ?? isLandscapeUI
+        requestOrientation(landscapeNow ? .portrait : .landscape)
         scheduleHide()
     }
 
-    /// A wide video fills the screen in landscape right away, like fullscreen in the page's own player. Closing the
-    /// player returns to portrait (the rotate button still switches by hand).
-    private func rotateToLandscapeIfNeeded() {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-            scene.interfaceOrientation.isPortrait else { return }
-        rotatedByUser = true
-        requestOrientation(.landscape)
+    /// On close: if the player left the screen in a different shape than it had when it opened, put that shape back.
+    /// Nothing stays locked (the request is one-shot; the app still allows every orientation and turns freely again).
+    private func restoreOrientation() {
+        guard let entryLandscape = entryWasLandscape, let scene = activeScene else { return }
+        guard scene.interfaceOrientation.isLandscape != entryLandscape else { return }
+        requestOrientation(entryLandscape ? .landscape : .portrait)
     }
 
     private func requestOrientation(_ mask: UIInterfaceOrientationMask) {
-        guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }) else { return }
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+        activeScene?.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in }
+    }
+
+    // MARK: Subtitles
+
+    private var subtitleAlertBinding: Binding<Bool> {
+        Binding(
+            get: { subtitleError != nil },
+            set: { shown in
+                if !shown { subtitleError = nil }
+            }
+        )
+    }
+
+    private var subtitlesActive: Bool {
+        subtitles.hasSubtitles && subtitles.isEnabled
+    }
+
+    /// CC menu: Off / loaded file / Load file / delay controls (delay only while a file is loaded).
+    private var subtitleMenu: some View {
+        Menu {
+            Button {
+                subtitles.setEnabled(false)
+                scheduleHide()
+            } label: {
+                menuLabel("Off", checked: !subtitlesActive)
+            }
+
+            if subtitles.hasSubtitles {
+                Button {
+                    subtitles.setEnabled(true)
+                    scheduleHide()
+                } label: {
+                    menuLabel(subtitles.sourceName ?? "Subtitles", checked: subtitles.isEnabled)
+                }
+            }
+
+            Button {
+                hideTask?.cancel()
+                showSubtitleImporter = true
+            } label: {
+                Label("Load subtitle file\u{2026}", systemImage: "doc.badge.plus")
+            }
+
+            if subtitles.hasSubtitles {
+                Section("Delay: \(subtitles.delayText)") {
+                    Button {
+                        subtitles.adjustDelay(by: -0.5)
+                        scheduleHide()
+                    } label: {
+                        Label("Delay \u{2212}0.5 s", systemImage: "minus")
+                    }
+                    Button {
+                        subtitles.adjustDelay(by: 0.5)
+                        scheduleHide()
+                    } label: {
+                        Label("Delay +0.5 s", systemImage: "plus")
+                    }
+                    Button {
+                        subtitles.resetDelay()
+                        scheduleHide()
+                    } label: {
+                        Label("Reset delay", systemImage: "arrow.counterclockwise")
+                    }
+                    .disabled(subtitles.delay == 0)
+                }
+            }
+        } label: {
+            PlayerGlassIcon(symbol: subtitlesActive ? "captions.bubble.fill" : "captions.bubble",
+                            size: 38, iconSize: 16,
+                            tint: subtitlesActive ? Theme.accent : .white)
+        }
+        .accessibilityLabel("Subtitles")
+    }
+
+    @ViewBuilder
+    private func menuLabel(_ title: String, checked: Bool) -> some View {
+        if checked {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
+    /// fileImporter result: a cancelled picker is silent, everything else that goes wrong shows the alert.
+    private func handleSubtitleImport(_ result: Result<[URL], Error>) {
+        defer { scheduleHide() }
+        switch result {
+        case .failure(let error):
+            if (error as? CocoaError)?.code == .userCancelled { return }
+            subtitleError = "The file couldn't be opened."
+        case .success(let urls):
+            guard let picked = urls.first else { return }
+            importSubtitle(from: picked)
+        }
+    }
+
+    /// Only a successful parse replaces the loaded subtitles; any failure leaves them (and the delay) untouched.
+    private func importSubtitle(from url: URL) {
+        guard Self.subtitleExtensions.contains(url.pathExtension.lowercased()) else {
+            subtitleError = "Choose a .srt or .vtt subtitle file."
+            return
+        }
+        switch readSubtitleData(from: url) {
+        case .failure(let error):
+            subtitleError = error.message
+        case .success(let data):
+            switch subtitles.load(data: data, name: url.deletingPathExtension().lastPathComponent) {
+            case .success:
+                subtitles.update(time: model.current)
+            case .failure(let error):
+                subtitleError = error.message
+            }
+        }
+    }
+
+    /// Reads the picked file inside its security scope. The scope ends here, before the data is parsed.
+    private func readSubtitleData(from url: URL) -> Result<Data, NovaSubtitleLoadError> {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > NovaSubtitleParser.maxInputBytes {
+            return .failure(.tooLarge)
+        }
+        guard let data = try? Data(contentsOf: url) else { return .failure(.unreadableEncoding) }
+        return .success(data)
     }
 
     // MARK: Formatting
@@ -872,5 +1520,115 @@ struct MediaPlayerView: View {
 
     private static func rateLabel(_ value: Float) -> String {
         String(format: "%gx", Double(value))
+    }
+}
+
+// MARK: - Player chrome (glass buttons, pill, scrubber)
+
+/// Round frosted-glass icon button face (the tap action stays on the surrounding Button / Menu).
+private struct PlayerGlassIcon: View {
+    let symbol: String
+    var size: CGFloat = 44
+    var iconSize: CGFloat = 18
+    var tint: Color = .white
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: iconSize, weight: .semibold))
+            .foregroundColor(tint)
+            .frame(width: size, height: size)
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+            .contentShape(Circle())
+    }
+}
+
+private extension View {
+    /// Frosted-glass capsule behind a label (speed, quality download).
+    func playerPill() -> some View {
+        background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+    }
+}
+
+/// Seek bar: slim accent track, round thumb that grows while dragging, a time bubble above the thumb, and
+/// VoiceOver adjust support (+/- 10 s). Same hooks as the old Slider: `onBegin` before the first change,
+/// `value` updated while dragging, `onEnd` once on release.
+private struct PlayerScrubber: View {
+    @Binding var value: Double
+    /// Length of the track in seconds (the player passes `max(duration, 1)`).
+    let range: Double
+    let format: (Double) -> String
+    let onBegin: () -> Void
+    let onEnd: () -> Void
+    let onAdjust: (Double) -> Void
+
+    @State private var dragging = false
+
+    private var fraction: CGFloat {
+        range > 0 ? CGFloat(min(max(value / range, 0), 1)) : 0
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = max(geo.size.width, 1)
+            let trackHeight: CGFloat = dragging ? 8 : 4
+            let thumb: CGFloat = dragging ? 22 : 14
+            let bubbleWidth: CGFloat = 58
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(height: trackHeight)
+                Capsule()
+                    .fill(Theme.accentGradient)
+                    .frame(width: max(trackHeight, width * fraction), height: trackHeight)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumb, height: thumb)
+                    .shadow(color: Color.black.opacity(0.35), radius: 4, x: 0, y: 1)
+                    .offset(x: width * fraction - thumb / 2)
+                if dragging {
+                    Text(format(value))
+                        .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .foregroundColor(.white)
+                        .frame(width: bubbleWidth, height: 26)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                        .offset(x: min(max(width * fraction - bubbleWidth / 2, 0), max(width - bubbleWidth, 0)),
+                                y: -34)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: width, height: geo.size.height, alignment: .leading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        if !dragging {
+                            dragging = true
+                            onBegin()
+                        }
+                        let position = min(max(drag.location.x / width, 0), 1)
+                        value = Double(position) * range
+                    }
+                    .onEnded { _ in
+                        dragging = false
+                        onEnd()
+                    }
+            )
+            .animation(Motion.spring, value: dragging)
+        }
+        .frame(height: 36)
+        .accessibilityElement()
+        .accessibilityLabel("Seek")
+        .accessibilityValue("\(format(value)) of \(format(range))")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: onAdjust(10)
+            case .decrement: onAdjust(-10)
+            @unknown default: break
+            }
+        }
     }
 }

@@ -36,10 +36,17 @@ Goal: predictable behavior through network changes, retries, and app lifecycle e
 Exit gate: Xcode build passes and owner confirms the interruption/regression matrix on iPhone.
 Boundary: WebKit resume is same-process only in this design. If no resume data is returned, URLSession fallback may fail for one-time or POST-only links.
 
-## Phase 2 — Media player and fullscreen
-- Audit WKWebView fullscreen callbacks and custom AVPlayer ownership before changes.
-- Preserve playback session when entering/exiting fullscreen where possible; test multiple sites, orientation, background audio, Now Playing, interruptions, route changes, and return-to-page.
-- Evaluate PiP, subtitles, swipe brightness/volume, and long-press 2x independently; do not promise DRM or unsupported codecs.
+## Phase 2 — Native media player and fullscreen
+- [SOURCE COMPLETE — NOT BUILT] Native AVPlayer is the only NovaSurf custom-player engine; no Aloha player or CSS fullscreen player is used.
+- Retain one AVPlayer model per tab across fullscreen dismissal; reuse only when the exact media URL and request headers match. Release it on tab change or page navigation.
+- Conditional prewarm loads the native AVPlayerItem while the webpage keeps playing; activate the audio session and pause the webpage only after the item is ready. On preparation/handoff failure, keep or return to webpage playback.
+- Safe handoff captures the final page position and prevents simultaneous page/native audio. Closing the custom player resumes the page at the saved position.
+- Native controls include seek/scrubber, horizontal swipe-to-seek with live preview, double-tap ±10 s, press-and-hold 2x, 0.5x–4x speed, orientation, portrait-first entry, swipe-down dismissal, brightness/volume gestures, buffering/failure/retry UI.
+- External SRT/WebVTT subtitles include Files import, validation, cue timing, enable/disable and delay.
+- Native AVPlayer PiP follows Settings > Player & Media; background audio, Now Playing and remote commands use the existing audio background capability.
+- Only explicitly supported AVPlayer file containers are opened in the native player; unsupported containers stay available through Quick Look. DRM, DASH and unsupported codecs are not promised.
+- [DEVICE VERIFICATION REQUIRED] Build the exact candidate and test MP4 + HLS, first-frame/fullscreen, close/reopen, seek race, double audio, PiP, background/foreground, interruptions, orientation, subtitles, speed, tab switch and page navigation.
+- HLS download audio-rendition selection/muxing is a separate download task, not a Native Player UI blocker.
 
 ## Phase 3 — Browser UI/UX and settings
 - Finish customised-sites overview in Settings.

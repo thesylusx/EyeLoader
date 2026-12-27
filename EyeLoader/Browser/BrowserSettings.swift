@@ -10,6 +10,7 @@ enum BrowserSettings {
     static let pictureInPictureKey = "eyeloader.mediaPiP"
     static let airPlayKey = "eyeloader.mediaAirPlay"
     static let detectMediaKey = "eyeloader.detectMedia"
+    static let playInAppKey = "eyeloader.playInApp"
     static let blockPopupsKey = "eyeloader.blockPopups"
     static let hideBannersKey = "eyeloader.hideBanners"
 
@@ -17,7 +18,7 @@ enum BrowserSettings {
     /// (The ad blocker's own domain lists are user data and are kept; only its switch is reset.)
     static let resettableKeys = [
         desktopDefaultKey, saveHistoryKey, blockAutoDownloadsKey,
-        autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey,
+        autoplayKey, pictureInPictureKey, airPlayKey, detectMediaKey, playInAppKey,
         blockPopupsKey, hideBannersKey, AdBlocker.enabledKey
     ]
 
@@ -59,6 +60,11 @@ enum BrowserSettings {
     /// AirPlay for web videos (default on).
     static var airPlay: Bool {
         UserDefaults.standard.object(forKey: airPlayKey) as? Bool ?? true
+    }
+
+    /// Open supported web streams in NovaSurf's native AVPlayer (default on).
+    static var playInApp: Bool {
+        UserDefaults.standard.object(forKey: playInAppKey) as? Bool ?? true
     }
 
     /// Look for playable videos / streams on pages and offer them for download (default on).

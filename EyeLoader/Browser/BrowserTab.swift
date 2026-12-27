@@ -74,6 +74,27 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// A custom-player request is being prepared: a second open request is ignored meanwhile.
     var isOpeningPlayer = false
 
+    /// One native AVPlayer session per tab. It survives fullscreen dismissal for same-stream reopen.
+    private var keptPlayer: MediaPlayerModel?
+
+    func preparePlayerModel(url: URL, headers: [String: String]) -> MediaPlayerModel {
+        if let keptPlayer, keptPlayer.matches(url: url, headers: headers) { return keptPlayer }
+        keptPlayer?.stop()
+        let model = MediaPlayerModel(url: url, headers: headers, startAt: 0, restoresSavedPosition: false)
+        keptPlayer = model
+        return model
+    }
+
+    func playerModel(for request: StreamPlayRequest) -> MediaPlayerModel {
+        preparePlayerModel(url: request.url, headers: request.headers)
+    }
+
+    func releasePlayerModel() {
+        isOpeningPlayer = false
+        keptPlayer?.stop()
+        keptPlayer = nil
+    }
+
     /// Tab that opened this one (link with target=_blank, window.open, ad popup). Back / edge-swipe on the
     /// first page of a spawned tab closes it and returns to the parent.
     var parentID: UUID?
@@ -93,16 +114,19 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     /// Which PageGuard scripts the web view currently holds (re-checked when a navigation starts).
     private var appliedPopupGuard = false
     private var appliedCleanup = false
+    private var appliedPlayerHook = false
     /// Page of a tab restored after a relaunch; loaded lazily (see `resumeRestoredIfNeeded`).
     private var pendingRestoreURL: URL?
 
     /// Pop-up guard wanted for the next page: the site's own setting, else Settings > Ad Blocking.
     private var popupGuardWanted: Bool { siteOverridePopup ?? BrowserSettings.blockPopups }
 
-    /// Rebuilds the page scripts when the pop-up guard / banner cleanup wanted for the next page differs from the
-    /// ones the web view holds (Settings switch or per-site override).
+    /// Rebuilds page scripts when the pop-up guard, banner cleanup or Native Player preference differs from
+    /// the scripts currently installed in this WebView.
     func refreshScriptsIfNeeded() {
-        if appliedPopupGuard != popupGuardWanted || appliedCleanup != BrowserSettings.hideBanners {
+        if appliedPopupGuard != popupGuardWanted
+            || appliedCleanup != BrowserSettings.hideBanners
+            || appliedPlayerHook != WebPlayerHook.isEnabled {
             rebuildScripts()
         }
     }
@@ -166,6 +190,8 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
     }
 
     deinit {
+        isOpeningPlayer = false
+        keptPlayer?.stop()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: UrlLogStore.handlerName)
     }
 
@@ -295,6 +321,7 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         controller.removeAllUserScripts()
         appliedPopupGuard = popupGuardWanted
         appliedCleanup = BrowserSettings.hideBanners
+        appliedPlayerHook = WebPlayerHook.isEnabled
         if appliedPopupGuard { controller.addUserScript(PageGuard.popupScript) }
         if appliedCleanup { controller.addUserScript(PageGuard.cleanScript) }
         if BrowserSettings.detectMedia {

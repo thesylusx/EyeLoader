@@ -8,6 +8,7 @@ struct StreamPlayRequest: Identifiable {
     let title: String
     let headers: [String: String]
     let startAt: Double
+    let pageWasPlaying: Bool
     /// Address / length the page's own <video> reported: tells the player's download button which video this is.
     var pageSrc: URL? = nil
     var pageDuration: Double = 0
@@ -54,7 +55,7 @@ private let playerHookScript = #"""
     var t = 0;
     try { t = v.currentTime || 0; } catch (e) {}
     post({ kind: 'open', by: by, src: srcOf(v), page: location.href, title: document.title, t: t,
-           d: isFinite(v.duration) ? v.duration : 0 });
+           d: isFinite(v.duration) ? v.duration : 0, playing: !v.paused && !v.ended });
     return true;
   }
   // Native side could not open the custom player: the page's own fullscreen runs after all.
@@ -63,21 +64,25 @@ private let playerHookScript = #"""
     pending = null;
     if (f) f();
   };
+  // Successful native handoff: discard the page-fullscreen fallback.
+  window.__eyeConfirm = function () { pending = null; };
   // Hands the video over: returns its exact position (so the custom player starts there), pauses it and leaves
   // any native fullscreen. -1 = no video known in this frame.
   window.__eyeTaken = function () {
     var v = current;
-    pending = null;
-    if (!v) return -1;
+    if (!v) return null;
     var t = -1;
+    var wasPlaying = !v.paused && !v.ended;
     try { t = v.currentTime || 0; } catch (e) {}
+    if (!isFinite(t) || t < 0) return { time: -1, playing: wasPlaying };
+    try { if (v.dataset) v.dataset.elHeld = '1'; } catch (e) {}
     try { v.pause(); } catch (e) {}
     try { if (v.webkitDisplayingFullscreen && v.webkitExitFullscreen) v.webkitExitFullscreen(); } catch (e) {}
     try {
       var fe = document.fullscreenElement || document.webkitFullscreenElement;
       if (fe) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
     } catch (e) {}
-    return t;
+    return { time: t, playing: wasPlaying };
   };
   window.__eyeOpenPlaying = function () {
     if (current) take(current, null, 'bar');
@@ -152,10 +157,8 @@ private let playerHookScript = #"""
 
 enum WebPlayerHook {
     static let handlerName = "eyePlayer"
-    /// Hidden switch (no Settings row yet): defaults to on.
-    static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: "eyeloader.playInApp") as? Bool ?? true
-    }
+    /// User preference for opening supported web streams in NovaSurf's native player.
+    static var isEnabled: Bool { BrowserSettings.playInApp }
     static var script: WKUserScript {
         WKUserScript(source: playerHookScript, injectionTime: .atDocumentStart, forMainFrameOnly: false)
     }
@@ -203,6 +206,10 @@ extension BrowserTab {
     func resetPlayerState() {
         playingFrames.removeAll()
         if isVideoPlaying { isVideoPlaying = false }
+        playerSourceFrame = nil
+        // A new document invalidates the old page's media URL and its retained AVPlayer session.
+        playRequest = nil
+        releasePlayerModel()
     }
 
     /// Bar button: open the playing video in the custom player.
@@ -222,18 +229,20 @@ extension BrowserTab {
 
     /// Pauses the page video, leaves any native fullscreen and reports the exact position it stopped at
     /// (nil = the frame did not answer, the position from the open message is used).
-    private func takePageVideo(in frame: WKFrameInfo, done: @escaping (Double?) -> Void) {
-        webView.evaluateJavaScript("window.__eyeTaken?window.__eyeTaken():-1;", in: frame, in: .page) { result in
-            if case .success(let value) = result, let t = (value as? NSNumber)?.doubleValue, t >= 0 {
-                done(t)
+    private func takePageVideo(in frame: WKFrameInfo, done: @escaping (Double?, Bool?) -> Void) {
+        webView.evaluateJavaScript("window.__eyeTaken?window.__eyeTaken():null;", in: frame, in: .page) { result in
+            if case .success(let value) = result, let payload = value as? [String: Any],
+               let t = (payload["time"] as? NSNumber)?.doubleValue, t >= 0 {
+                done(t, payload["playing"] as? Bool)
             } else {
-                done(nil)
+                done(nil, nil)
             }
         }
     }
 
     /// Shows the custom player without the cover slide animation, so page -> player (and back) reads as one player.
     private func presentPlayer(_ request: StreamPlayRequest, from frame: WKFrameInfo) {
+        runInFrame("window.__eyeConfirm&&window.__eyeConfirm();", frame)
         playerSourceFrame = frame
         isOpeningPlayer = false
         var transaction = Transaction()
@@ -249,6 +258,7 @@ extension BrowserTab {
         let start = (b["t"] as? NSNumber)?.doubleValue ?? 0
         let rawTitle = (b["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let pageTitle = rawTitle.isEmpty ? title : rawTitle
+        let wasPlaying = b["playing"] as? Bool ?? true
 
         // One player at a time: a second request while the player is up or being prepared would swap the
         // cover's item and leave a detached player behind.
@@ -265,20 +275,56 @@ extension BrowserTab {
         }
         isOpeningPlayer = true
         requestContext { [weak self] ctx in
-            guard let self = self else { return }
+            guard let self = self, self.isOpeningPlayer else { return }
             let headers = ctx.headers(for: target, referer: frameURL)
-            // Pauses the page video and leaves any native fullscreen; its exact position becomes the start time.
-            self.takePageVideo(in: frame) { pageTime in
-                let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
-                                                startAt: pageTime ?? start,
-                                                pageSrc: src, pageDuration: duration)
-                if by == "native", #available(iOS 16.0, *) {
-                    // The native control button already started WebKit's own fullscreen: close it for good.
-                    self.webView.closeAllMediaPresentations(completionHandler: {})
+            // Prepare the native item first while the webpage continues playing. Do not activate the audio
+            // session or pause the page until AVPlayerItem is ready.
+            let model = self.preparePlayerModel(url: target, headers: headers)
+            model.prepareForHandoff { [weak self, weak model] ready in
+                guard let self, let model, self.isOpeningPlayer else { return }
+                guard ready else {
+                    self.releasePlayerModel()
+                    if by == "bar" {
+                        DownloadManager.shared.showToast("This video could not be prepared in the player")
+                    } else if by == "fs" {
+                        self.runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
+                    }
+                    return
                 }
-                let delay: TimeInterval = by == "native" ? 0.45 : 0
-                DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                    self.presentPlayer(request, from: frame)
+
+                // Only now pause the page and capture its final position. Retain the source frame so a tab switch
+                // during this short handoff can release the held webpage video.
+                self.playerSourceFrame = frame
+                self.takePageVideo(in: frame) { pageTime, pageWasPlayingAtTake in
+                    guard self.isOpeningPlayer else {
+                        // A tab switch may happen after the JS pause but before its callback reaches native.
+                        self.resumeInlineVideo(at: pageTime ?? start,
+                                               playing: pageWasPlayingAtTake ?? wasPlaying, in: frame)
+                        return
+                    }
+                    guard let pageTime else {
+                        self.releasePlayerModel()
+                        if by == "bar" {
+                            self.runInFrame("window.__eyeConfirm&&window.__eyeConfirm();", frame)
+                            DownloadManager.shared.showToast("The webpage video could not be handed off safely")
+                        } else if by == "fs" {
+                            self.runInFrame("window.__eyeFallback&&window.__eyeFallback();", frame)
+                        }
+                        return
+                    }
+
+                    let request = StreamPlayRequest(url: target, title: pageTitle, headers: headers,
+                                                    startAt: pageTime,
+                                                    pageWasPlaying: pageWasPlayingAtTake ?? wasPlaying,
+                                                    pageSrc: src, pageDuration: duration)
+                    if by == "native", #available(iOS 16.0, *) {
+                        self.webView.closeAllMediaPresentations(completionHandler: {})
+                    }
+                    let delay: TimeInterval = by == "native" ? 0.45 : 0
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                        guard self.isOpeningPlayer else { return }
+                        self.presentPlayer(request, from: frame)
+                    }
                 }
             }
         }
@@ -288,7 +334,10 @@ extension BrowserTab {
 // MARK: - Which address to play
 
 extension MediaDetector {
-    private static let notNative: Set<String> = ["webm", "mkv", "ogv", "flv", "avi", "wmv"]
+    private static let notNative: Set<String> = [
+        "webm", "mkv", "ogv", "flv", "avi", "wmv", "mpg", "mpeg", "3gp", "3g2",
+        "ogg", "oga", "opus", "wma", "mka", "amr", "mpd", "ism", "isml", "f4m", "m3u", "m4s", "ts"
+    ]
 
     private static func canPlayNatively(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }

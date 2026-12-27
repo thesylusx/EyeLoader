@@ -21,10 +21,10 @@ Statuses distinguish source implementation from build and iPhone verification. `
 | 8 | Reader mode | IN PROGRESS | Page-menu Reader action, heuristic article extraction and a native text-first reading sheet are implemented. Added adjustable text size (15–26 pt) and System/Light/Dark appearance controls. Extraction quality, accessibility/layout checks, build and device verification remain. |
 | 9 | Force Dark Mode for webpages | DONE | Per-tab `Dark page` / `forceDark` filter exists and is injected on subsequent page loads. Optional improvement: persist the choice per site and improve inversion exclusions. Do not duplicate it. |
 | 10 | Custom User-Agent switcher | IN PROGRESS | Added General > User-Agent presets (Default Safari, Chrome on iOS, Firefox on iOS, Desktop Safari) for new tabs, plus a per-site custom User-Agent field in Site Settings. Per-site Desktop/Mobile content mode determines whether Desktop Safari overrides the custom/preset string. Custom values persist by site and are capped at 512 characters. Live UA-version validation, build and device verification remain. |
-| 11 | Background audio playback | DONE | Player uses the playback audio session, Now Playing / remote controls and background audio capability in the app configuration. Preserve this implementation. |
-| 12 | 0.5x–4x speed, double-tap seek and SRT/VTT subtitles | IN PROGRESS | Added speed choices from 0.5x through 4.0x (including 1.75x, 2.5x, 3x and 3.5x) using the existing AVPlayer rate controller. Existing double-tap ±10-second seek and external SRT/WebVTT subtitle support are retained. Playback quality/sync at high rates and build/device regression remain to be verified. |
-| 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and quality behavior need completion and regression; current known limitations include separate audio output. |
-| 14 | Audio-only mode | IN PROGRESS | Audio playback and an audio-only player presentation/artwork exist. A dedicated, clearly controllable audio-only mode for eligible video streams is not confirmed. |
+| 11 | Background audio + native Picture in Picture | IN CODE — NOT BUILT | Native AVPlayer uses the playback audio session, Now Playing / remote controls and the app's audio background capability. Native PiP is implemented and follows Settings > Player & Media > Picture in Picture. Exact build and iPhone background/PiP verification remain. |
+| 12 | Native player controls, speed, gestures and external subtitles | IN CODE — NOT BUILT | Candidate includes 0.5x–4x speed, double-tap ±10 s, press-and-hold 2x, horizontal swipe-to-seek with live preview, custom scrubber, brightness/volume gestures, orientation/portrait-first entry, swipe-down close, external SRT/WebVTT import/overlay/delay, and buffering/retry handling. Build and device regression remain. |
+| 13 | HLS (.m3u8) video/audio quality selector | IN PROGRESS — SEPARATE DOWNLOAD TASK | HLS parsing, multi-stream detection and quality selection exist. Audio rendition selection/merging and download output behavior need separate feasibility and regression work. This is not a Native Player UI blocker; AVPlayer manages HLS playback adaptation itself. |
+| 14 | Audio-only mode | NOT IN APPROVED MASTER FEATURE SCOPE | The approved Master Feature List does not define a video-to-audio-only mode. Native audio streams already use the AVPlayer audio presentation; do not treat a separate video-to-audio-only toggle as a pending Native Player requirement. |
 | 15 | Pause/resume and multi-threaded downloads | IN PROGRESS | Ported the download-reliability source from Draft PR #2 into `integration/download-stability` based on current main: in-place background-task suspension/resume, task identity isolation, ETag/Last-Modified + If-Range, strict Content-Range/206/416 checks, completed-part size validation, and stale artifact cleanup. Xcode build and iPhone interruption/integrity matrix remain pending. |
 | 16 | Wi-Fi-only downloads and download speed limit | MISSING | No verified Wi-Fi-only policy or configurable bandwidth cap is present. |
 | 17 | Built-in file viewer and ZIP/RAR/PDF/media archive handling | IN PROGRESS | Quick Look preview and the NovaSurf media player exist; PDF viewing is available through system preview. ZIP/RAR/7z extraction and in-app archive browsing are not implemented/verified. |
@@ -225,3 +225,18 @@ The active candidate is Draft PR #6 on `integration/download-stability`, 3 ahead
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## Native Player completion candidate — 2026-12-26
+
+Branch: feat/native-player-completion, created from current main 050f7d6061967da8ccc7fe35089741223c5fa343.
+
+- Retained one AVPlayer model per tab and reused it only when URL + request headers match. Release on tab switch and page navigation.
+- Added conditional prewarming: AVPlayerItem preparation occurs while webpage playback continues; only after readiness does the app pause the page and capture its final position. Audio-session activation is deferred until native playback begins.
+- Added safe failure/fallback paths to avoid leaving the page paused or starting two audio sources when prewarm/handoff fails.
+- Added external SRT/WebVTT subtitle parser/controller integration, file import, overlay, enable/disable and timing delay.
+- Added native AVPlayer PiP, respecting the existing PiP setting, and preserved the PiP source layer during background transition.
+- Added press-and-hold 2x and retained 0.5x–4x speed, double-tap seek, orientation, scrubber, brightness/volume and swipe-down dismissal.
+- Exposed the existing playInApp preference as Settings > Player & Media > Native Player; script injection now refreshes when that setting changes.
+- Restricted the native local-file player list to explicitly supported AVPlayer containers; unsupported formats remain available through Quick Look.
+- No Aloha player or CSS fullscreen player code was imported. HLS download audio rendition/muxing remains separate.
+- Source-only candidate. No Swift syntax check, XcodeGen/iOS Release build, Actions run or owner iPhone test has been performed. Do not merge until exact-head build and device acceptance pass.

@@ -37,6 +37,12 @@ EyeLoader/
    |  |- MediaDetector.swift        In-page video / stream detection (every frame) + detected media model
    |  |- MediaSheet.swift           Bottom sheet listing detected video / audio with quality, size, duration
    |  `- LibraryView.swift          Bookmarks + History + Downloads sheet (LibraryTab enum)
+   |- Player/
+   |  |- MediaPlayerView.swift       Native AVPlayer model, fullscreen controls, PiP, speed, scrubber and gestures
+   |  |- PlayerExtras.swift          Now Playing, remote commands, playback position, background audio/layer lifecycle
+   |  |- PlayerSubtitles.swift       External SRT/WebVTT parser, timeline, controller and overlay
+   |  |- PlaybackPositionStore.swift Per-media remembered playback position
+   |  `- InlineVideoSync.swift       Keeps the page video and native AVPlayer handoff/resume in sync
    |- Downloads/
    |  |- DownloadModels.swift       DownloadStatus, DownloadPart, DownloadItem (Codable, optional isWeb), DownloadFormat helpers
    |  |- DownloadManager.swift      Engine: background session, probe, multi-part, merge, startup/recovery, web-download registration, clipboard check, toast
@@ -53,7 +59,7 @@ EyeLoader/
    `- Views/
       |- RootView.swift             Sheets host (settings, tabs, library, menu), toast, flight overlay, install-script alert, clipboard alert, BrowserScreen (content, bottom address bar, bottom bar)
       |- SettingsView.swift         Settings hub (section list)
-      |- SettingsPages.swift        General, Start Page, Player & Media, Privacy & Data, Downloads (incl. Notifications section), Userscripts, About
+      |- SettingsPages.swift        General, Start Page, Player & Media (including Native Player enable switch), Privacy & Data, Downloads, Userscripts, About
       `- UserScriptsView.swift      Userscript manager list + editor sheet
 ```
 
