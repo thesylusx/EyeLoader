@@ -438,6 +438,26 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
                  decisionHandler: @escaping (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         applySiteSettings(to: preferences, for: navigationAction)
 
+        // Clean campaign identifiers only on top-level HTTP(S) GET navigations.
+        // Never rewrite POST requests or WebKit-managed downloads, which may carry one-time tokens.
+        if !navigationAction.shouldPerformDownload,
+           navigationAction.targetFrame?.isMainFrame == true,
+           (navigationAction.request.httpMethod ?? "GET").uppercased() == "GET",
+           let originalURL = navigationAction.request.url,
+           let scheme = originalURL.scheme?.lowercased(),
+           scheme == "http" || scheme == "https" {
+            let cleanedURL = TrackingProtection.clean(originalURL)
+            if cleanedURL != originalURL {
+                var cleanedRequest = navigationAction.request
+                cleanedRequest.url = cleanedURL
+                decisionHandler(.cancel, preferences)
+                DispatchQueue.main.async {
+                    webView.load(cleanedRequest)
+                }
+                return
+            }
+        }
+
         if let target = navigationAction.request.url,
            let scheme = target.scheme?.lowercased(),
            !["http", "https", "about", "blob", "data", "file", "javascript"].contains(scheme) {
