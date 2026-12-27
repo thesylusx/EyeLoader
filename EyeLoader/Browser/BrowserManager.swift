@@ -86,7 +86,11 @@ final class BrowserManager: ObservableObject {
             .dropFirst()
             .sink { [weak self] scripts, enabled in
                 let compiled = UserScriptCompiler.compile(scripts, enabled: enabled)
-                self?.tabs.forEach { $0.setUserScripts(compiled) }
+                guard let self = self else { return }
+                self.tabs.forEach {
+                    $0.setUserScripts(compiled)
+                    UserScriptBridge.shared.updateHandlers(to: $0.webView, scripts: scripts, enabled: enabled)
+                }
             }
             .store(in: &cancellables)
 
@@ -151,7 +155,7 @@ final class BrowserManager: ObservableObject {
         tab.parentID = parent?.id
         // New windows/popups opened from a grouped tab stay in the same group.
         tab.groupID = parent?.groupID
-        UserScriptBridge.shared.attach(to: tab.webView)
+        UserScriptBridge.shared.attach(to: tab.webView, scripts: userScripts.scripts, enabled: userScripts.enabled)
         tab.setUserScripts(userScripts.compiled)
         applyAdRules(AdBlocker.shared.ruleList, to: tab)
         tab.onVisit = { [weak self] title, url in
