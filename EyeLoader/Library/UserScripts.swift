@@ -237,7 +237,7 @@ enum UserScriptCompiler {
             if (hit(exc)) { return null; }
 
             var post = null, atobFn = null, btoaFn = null;
-            try { var h = window.webkit.messageHandlers[#(handler)]; post = h.postMessage.bind(h); } catch (e) {}
+            try { var h = window.webkit.messageHandlers[\#(handler)]; post = h.postMessage.bind(h); } catch (e) {}
             try { atobFn = window.atob.bind(window); btoaFn = window.btoa.bind(window); } catch (e) {}
             var cache = \#(values);
             var listeners = {}, listenerSeq = 0, cmds = {}, cmdSeq = 0, xhrSeq = 0;
