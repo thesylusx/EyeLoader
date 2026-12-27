@@ -29,7 +29,7 @@ The current bridge handler does not visibly validate all of the following before
 - The message arrives in the expected content world, rather than merely from a page-world handler.
 - The frame URL and WebKit security origin agree.
 
-These checks are defense-in-depth. They reduce cross-frame, stale-tab, and scope-confusion risks, but they do not by themselves solve page-world tampering.
+These checks reduce cross-frame, stale-tab, and scope-confusion risks. Phase 2 additionally removes the privileged handler from the page world; verification is still pending.
 
 ## Implementation progress
 
@@ -37,7 +37,7 @@ These checks are defense-in-depth. They reduce cross-frame, stale-tab, and scope
 
 Implemented in `EyeLoader/Library/UserScriptBridge.swift`:
 
-- Reject messages unless they use the expected handler name and Page World.
+- Reject messages unless the per-script handler name and matching isolated content world are correct.
 - Require the originating WebView to still belong to BrowserManager's live tabs.
 - Enforce `@noframes`, `@match` / `@include`, and `@exclude` on the native side.
 - Compare the frame URL's scheme/host with WebKit's security origin.
