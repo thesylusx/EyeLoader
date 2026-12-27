@@ -65,8 +65,7 @@ struct ScriptCommand: Identifiable {
 /// without a known, enabled script or with the wrong token are rejected.
 final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply {
     static let shared = UserScriptBridge()
-    static let handlerName = "eyeloaderGM"
-    /// Random per app launch; compiled into every script and checked on every message.
+    /// Random per app launch; compiled into every isolated-world script and checked on every message.
     static let sessionToken = UUID().uuidString.replacingOccurrences(of: "-", with: "")
 
     /// Set by BrowserManager.
@@ -83,6 +82,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     @Published private var entries: [ObjectIdentifier: [CommandEntry]] = [:]
     private var loadObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
+    private var registeredHandlers: [ObjectIdentifier: [String: UserScript]] = [:]
     private var running: [String: URLSessionDataTask] = [:]
 
     private lazy var session: URLSession = {
@@ -102,17 +102,47 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     /// Registers the message handler on a tab's web view (before its first page load) and clears the menu commands
     /// whenever that web view starts loading a new page.
-    func attach(to webView: WKWebView) {
-        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Self.handlerName)
+    func attach(to webView: WKWebView, scripts: [UserScript], enabled: Bool) {
         let oid = ObjectIdentifier(webView)
+        updateHandlers(to: webView, scripts: scripts, enabled: enabled)
         loadObservers[oid] = webView.observe(\.isLoading) { [weak self] wv, _ in
             if wv.isLoading { self?.clearCommands(oid) }
+        }
+    }
+
+    /// Keeps one native handler per enabled script, registered only in that script's private content world.
+    func updateHandlers(to webView: WKWebView, scripts: [UserScript], enabled: Bool) {
+        let oid = ObjectIdentifier(webView)
+        let controller = webView.configuration.userContentController
+        let wanted = Dictionary(uniqueKeysWithValues: (enabled ? scripts.filter(\.enabled) : []).map {
+            (UserScriptCompiler.handlerName(for: $0), $0)
+        })
+        let current = registeredHandlers[oid] ?? [:]
+
+        for (name, script) in current where wanted[name] == nil {
+            controller.removeScriptMessageHandler(forName: name,
+                                                   contentWorld: UserScriptCompiler.contentWorld(for: script))
+        }
+        for (name, script) in wanted where current[name] == nil {
+            controller.addScriptMessageHandler(self,
+                                               contentWorld: UserScriptCompiler.contentWorld(for: script),
+                                               name: name)
+        }
+        registeredHandlers[oid] = wanted
+        if current.keys.contains(where: { wanted[$0] == nil }) {
+            clearCommands(oid)
         }
     }
 
     func detach(_ webView: WKWebView) {
         let oid = ObjectIdentifier(webView)
         loadObservers[oid] = nil
+        let controller = webView.configuration.userContentController
+        for (name, script) in registeredHandlers[oid] ?? [:] {
+            controller.removeScriptMessageHandler(forName: name,
+                                                   contentWorld: UserScriptCompiler.contentWorld(for: script))
+        }
+        registeredHandlers[oid] = nil
         clearCommands(oid)
     }
 
@@ -179,8 +209,9 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     func run(_ command: ScriptCommand, in webView: WKWebView) {
         guard let entry = entries[ObjectIdentifier(webView)]?.first(where: { $0.command.id == command.id }) else { return }
+        let world = UserScriptCompiler.contentWorld(for: (scriptProvider?(command.scriptID) ?? UserScript(id: command.scriptID, name: "", code: "")))
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(command.scriptID.uuidString))];if(s&&s.run){s.run(\(Self.js(entry.commandID)));}})();"
-        webView.evaluateJavaScript(js, in: entry.frame, in: .page, completionHandler: nil)
+        webView.evaluateJavaScript(js, in: entry.frame, in: world, completionHandler: nil)
     }
 
     // MARK: Messages
@@ -188,14 +219,15 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
-        guard message.name == Self.handlerName,
-              message.world == .page,
-              let body = message.body as? [String: Any],
+        guard let body = message.body as? [String: Any],
               let token = body["token"] as? String, token == Self.sessionToken,
               let sid = body["script"] as? String, let scriptID = UUID(uuidString: sid),
               let type = body["type"] as? String,
               let script = scriptProvider?(scriptID), script.enabled,
+              message.name == UserScriptCompiler.handlerName(for: script),
+              message.world == UserScriptCompiler.contentWorld(for: script),
               let webView = message.webView,
+              registeredHandlers[ObjectIdentifier(webView)]?[message.name]?.id == scriptID,
               isAuthorized(message: message, script: script, webView: webView) else {
             replyHandler(nil, "Rejected")
             return
@@ -279,9 +311,12 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     /// Tells the other open tabs (main frame) that a value changed so GM_addValueChangeListener fires there too.
     private func broadcast(scriptID: UUID, key: String, json: String?, except source: WKWebView?) {
         let value = json.map { Self.js($0) } ?? "null"
+        guard let script = scriptProvider?(scriptID) else { return }
+        let world = UserScriptCompiler.contentWorld(for: script)
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(scriptID.uuidString))];if(s&&s.remote){s.remote(\(Self.js(key)),\(value));}})();"
         for webView in liveWebViews?() ?? [] where webView !== source {
-            webView.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil)
+            guard registeredHandlers[ObjectIdentifier(webView)]?[UserScriptCompiler.handlerName(for: script)] != nil else { continue }
+            webView.evaluateJavaScript(js, in: nil, in: world, completionHandler: nil)
         }
     }
 
