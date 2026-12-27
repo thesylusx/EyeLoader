@@ -209,7 +209,8 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     func run(_ command: ScriptCommand, in webView: WKWebView) {
         guard let entry = entries[ObjectIdentifier(webView)]?.first(where: { $0.command.id == command.id }) else { return }
-        let world = UserScriptCompiler.contentWorld(for: (scriptProvider?(command.scriptID) ?? UserScript(id: command.scriptID, name: "", code: "")))
+        guard let script = scriptProvider?(command.scriptID), script.enabled else { return }
+        let world = UserScriptCompiler.contentWorld(for: script)
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(command.scriptID.uuidString))];if(s&&s.run){s.run(\(Self.js(entry.commandID)));}})();"
         webView.evaluateJavaScript(js, in: entry.frame, in: world, completionHandler: nil)
     }
