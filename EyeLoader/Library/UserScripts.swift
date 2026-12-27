@@ -80,12 +80,27 @@ extension UserScript {
 // MARK: - Compiler (UserScript -> WKUserScript)
 
 enum UserScriptCompiler {
+    /// Each userscript gets a distinct WebKit JavaScript world and native message-handler name.
+    /// Page-world JavaScript cannot access handlers registered in these worlds.
+    static func contentWorldName(for script: UserScript) -> String {
+        "novasurf.userscript." + script.id.uuidString.lowercased()
+    }
+
+    static func contentWorld(for script: UserScript) -> WKContentWorld {
+        .world(name: contentWorldName(for: script))
+    }
+
+    static func handlerName(for script: UserScript) -> String {
+        "eyeloaderGM_" + script.id.uuidString.replacingOccurrences(of: "-", with: "")
+    }
+
     static func compile(_ scripts: [UserScript], enabled: Bool) -> [WKUserScript] {
         guard enabled else { return [] }
         return scripts.filter { $0.enabled }.map { script in
             WKUserScript(source: wrap(script),
                          injectionTime: script.runsAtDocumentStart ? .atDocumentStart : .atDocumentEnd,
-                         forMainFrameOnly: script.noFrames)
+                         forMainFrameOnly: script.noFrames,
+                         in: contentWorld(for: script))
         }
     }
 
@@ -176,6 +191,7 @@ enum UserScriptCompiler {
     private static func wrap(_ script: UserScript) -> String {
         let sid = jsonText(script.id.uuidString) ?? "\"\""
         let tok = jsonText(UserScriptBridge.sessionToken) ?? "\"\""
+        let handler = jsonText(handlerName(for: script)) ?? "\"\""
         let name = jsonText(script.name) ?? "\"\""
         let include = jsonText(script.matchPatterns.map { matcher(forMatch: $0) }) ?? "[]"
         let exclude = jsonText(script.excludePatterns.map { matcher(forMatch: $0) }) ?? "[]"
@@ -200,7 +216,9 @@ enum UserScriptCompiler {
             .compactMap { script.requireCache?[$0] }
             .joined(separator: "\n;\n")
         let params = (apiNames + ["unsafeWindow"]).joined(separator: ", ")
-        let args = (apiNames.map { "__eyeGMApi." + $0 } + ["window"]).joined(separator: ", ")
+        // unsafeWindow cannot safely expose page-world JavaScript objects across WebKit content worlds.
+        // Keep the API parameter for compatibility, but fail closed rather than aliasing it to the isolated window.
+        let args = (apiNames.map { "__eyeGMApi." + $0 } + ["undefined"]).joined(separator: ", ")
         let apiObject = apiNames.map { "\($0): \($0)" }.joined(separator: ", ")
 
         return #"""
@@ -219,7 +237,7 @@ enum UserScriptCompiler {
             if (hit(exc)) { return null; }
 
             var post = null, atobFn = null, btoaFn = null;
-            try { var h = window.webkit.messageHandlers.eyeloaderGM; post = h.postMessage.bind(h); } catch (e) {}
+            try { var h = window.webkit.messageHandlers[\#(handler)]; post = h.postMessage.bind(h); } catch (e) {}
             try { atobFn = window.atob.bind(window); btoaFn = window.btoa.bind(window); } catch (e) {}
             var cache = \#(values);
             var listeners = {}, listenerSeq = 0, cmds = {}, cmdSeq = 0, xhrSeq = 0;
