@@ -2,7 +2,7 @@
 
 Updated: 2026-12-25
 Scope: source-level review of `EyeLoader/Library/UserScriptBridge.swift`, `EyeLoader/Library/UserScripts.swift`, and `EyeLoader/Browser/BrowserManager.swift` on current main.
-Status: initial audit finding; no security code changes made in this pass.
+Status: Phase 1 native containment checks implemented on `security/userscript-bridge-isolation` (commit `b8faa72`). Not yet built or device-tested. Phase 2 isolated-world migration remains pending.
 
 ## Current architecture observed
 
@@ -28,6 +28,23 @@ The current bridge handler does not visibly validate all of the following before
 - The frame URL and WebKit security origin agree.
 
 These checks are defense-in-depth. They reduce cross-frame, stale-tab, and scope-confusion risks, but they do not by themselves solve page-world tampering.
+
+## Implementation progress
+
+### Phase 1 — Native containment checks (source change committed; verification pending)
+
+Implemented in `EyeLoader/Library/UserScriptBridge.swift`:
+
+- Reject messages unless they use the expected handler name and Page World.
+- Require the originating WebView to still belong to BrowserManager's live tabs.
+- Enforce `@noframes`, `@match` / `@include`, and `@exclude` on the native side.
+- Compare the frame URL's scheme/host with WebKit's security origin.
+- Use the browser-owned frame URL for `@connect` host decisions and download Referer context; ignore the page-supplied `page` field.
+- Preserve the existing empty-`@connect` compatibility behavior.
+
+**Important limitation:** this is defense-in-depth only. The handler is still registered in `WKContentWorld.page`, and the session token remains visible to page-world JavaScript. A hostile page can still attempt to invoke the bridge for an enabled script whose scope matches the current frame. Do not call the bridge secure until Phase 2 removes privileged handlers from Page World.
+
+**Verification required:** build, then test matching/non-matching pages, excluded URLs, main-frame vs iframe behavior, `@noframes`, SPA navigation, redirects, closed tabs, and existing GM APIs.
 
 ## Recommended implementation sequence
 
