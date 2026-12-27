@@ -162,7 +162,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     }
 
     /// Defense-in-depth checks applied before every privileged GM operation.
-    /// This does not replace isolated-world execution; the bridge is still page-world until Phase 2.
+    /// These checks complement the per-script isolated content world and unique native handler.
     private func isAuthorized(message: WKScriptMessage, script: UserScript, webView: WKWebView) -> Bool {
         guard liveWebViews?().contains(where: { $0 === webView }) == true else { return false }
         if script.noFrames && !message.frameInfo.isMainFrame { return false }
