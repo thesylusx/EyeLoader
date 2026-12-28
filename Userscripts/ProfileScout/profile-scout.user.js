@@ -76,7 +76,10 @@
     if(url.protocol!=='https:')throw new Error('শুধু HTTPS search provider ব্যবহার করুন।');
     return url.href;
   }
-  function open(url) {
+  function open(rawURL) {
+    let url;
+    try { const parsed=new URL(rawURL,location.href); if(!['http:','https:'].includes(parsed.protocol))throw new Error('Only HTTP(S) links can be opened.'); url=parsed.href; }
+    catch(error) { note(error.message||'Invalid link.'); return; }
     try { if(typeof GM_openInTab==='function')GM_openInTab(url,{active:true,insert:true}); else window.open(url,'_blank','noopener,noreferrer'); }
     catch(_){window.open(url,'_blank','noopener,noreferrer');}
   }
@@ -105,10 +108,13 @@
   }
   function downloadMedia(item) {
     if (typeof GM_download !== 'function') { note('এই userscript manager GM_download সমর্থন করে না।'); return; }
-    const extension = (new URL(item.url)).pathname.split('/').pop().split('.').pop().replace(/[^a-z0-9]/gi,'').slice(0,8) || 'bin';
+    let parsed;
+    try { parsed=new URL(item.url); if(!['http:','https:'].includes(parsed.protocol))throw new Error('Only HTTP(S) media can be downloaded.'); }
+    catch(error) { note(error.message||'Invalid media URL.'); return; }
+    const extension = parsed.pathname.split('/').pop().split('.').pop().replace(/[^a-z0-9]/gi,'').slice(0,8) || 'bin';
     const filename = ('ProfileScout_'+(item.username||'media')+'_'+item.id+'.'+extension).replace(/[^a-z0-9._-]/gi,'_');
     try {
-      GM_download({url:item.url,name:filename,onload:()=>note('Download queued: '+filename),onerror:error=>note('Download failed: '+(error&&error.details||error&&error.error||'unknown error'))});
+      GM_download({url:parsed.href,name:filename,onload:()=>note('Download queued: '+filename),onerror:error=>note('Download failed: '+(error&&error.details||error&&error.error||'unknown error'))});
       note('Download requested: '+filename);
     } catch (error) { note('Download failed: '+error.message); }
   }
@@ -119,7 +125,7 @@
       try {
         const data=JSON.parse(await file.text());
         if(!data||typeof data!=='object')throw new Error('Invalid backup file.');
-        const media=Array.isArray(data.media)?data.media.filter(x=>x&&typeof x.url==='string'):[];
+        const media=Array.isArray(data.media)?data.media.filter(x=>{if(!x||typeof x.url!=='string')return false;try{return ['http:','https:'].includes(new URL(x.url).protocol);}catch(_){return false;}}):[];
         const favorites=Array.isArray(data.favorites)?data.favorites.filter(x=>x&&typeof x.username==='string'):[];
         const history=Array.isArray(data.history)?data.history.filter(x=>x&&typeof x.query==='string'):[];
         const albums=Array.isArray(data.albums)?data.albums.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'):[];
