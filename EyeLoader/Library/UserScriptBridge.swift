@@ -177,7 +177,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             replyHandler(nil, "Rejected")
             return
         }
-        guard message.world == Self.contentWorld,
+        guard message.world == Self.contentWorld(for: scriptID),
               let webView = message.webView,
               (liveWebViews?() ?? []).contains(where: { $0 === webView }) else {
             replyHandler(nil, "Untrusted or detached userscript context")
