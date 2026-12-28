@@ -68,6 +68,22 @@ extension UserScript {
 
     var runsAtDocumentStart: Bool { runAt == .start || runAt == .body }
 
+    /// Native-side URL scope check. This mirrors the wrapper's include/exclude filtering before any privileged call.
+    func allowsBridgeRequest(from url: URL) -> Bool {
+        let includes = matchPatterns.map { UserScriptCompiler.matcher(forMatch: $0) }
+        let excludes = excludePatterns.map { UserScriptCompiler.matcher(forMatch: $0) }
+        func matches(_ rules: [[String]]) -> Bool {
+            rules.contains { rule in
+                guard rule.count == 2,
+                      let regex = try? NSRegularExpression(pattern: rule[0],
+                                                           options: rule[1].contains("i") ? [.caseInsensitive] : []) else { return false }
+                let range = NSRange(url.absoluteString.startIndex..., in: url.absoluteString)
+                return regex.firstMatch(in: url.absoluteString, range: range) != nil
+            }
+        }
+        return (includes.isEmpty || matches(includes)) && !matches(excludes)
+    }
+
     /// Short text for the list row.
     var scopeText: String {
         let patterns = matchPatterns
@@ -85,7 +101,8 @@ enum UserScriptCompiler {
         return scripts.filter { $0.enabled }.map { script in
             WKUserScript(source: wrap(script),
                          injectionTime: script.runsAtDocumentStart ? .atDocumentStart : .atDocumentEnd,
-                         forMainFrameOnly: script.noFrames)
+                         forMainFrameOnly: script.noFrames,
+                         in: UserScriptBridge.contentWorld)
         }
     }
 
