@@ -86,6 +86,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     @Published private var entries: [ObjectIdentifier: [CommandEntry]] = [:]
     private var loadObservers: [ObjectIdentifier: NSKeyValueObservation] = [:]
     private var running: [String: URLSessionDataTask] = [:]
+    private var runningOwners: [String: ObjectIdentifier] = [:]
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -117,6 +118,12 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         loadObservers[oid] = nil
         webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.handlerName, contentWorld: Self.contentWorld)
         clearCommands(oid)
+        let requestIDs = runningOwners.compactMap { $0.value == oid ? $0.key : nil }
+        for id in requestIDs {
+            running[id]?.cancel()
+            running[id] = nil
+            runningOwners[id] = nil
+        }
     }
 
     private func clearCommands(_ oid: ObjectIdentifier) {
@@ -156,11 +163,10 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         }
         let frame = message.frameInfo
         guard frame.isMainFrame || !script.noFrames,
-              let frameURL = frame.request.url,
+              let frameURL = (frame.isMainFrame ? webView.url : frame.request.url),
               let scheme = frameURL.scheme?.lowercased(),
               scheme == "http" || scheme == "https",
-              let originHost = frame.securityOrigin.host.lowercased() as String?,
-              originHost == frameURL.host?.lowercased(),
+              frame.securityOrigin.host.lowercased() == frameURL.host?.lowercased(),
               script.allowsBridgeRequest(from: frameURL) else {
             replyHandler(nil, "Userscript is outside its permitted page scope")
             return
@@ -347,6 +353,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
                 }
             }
             self.running[id] = task
+            if let webView = webView { self.runningOwners[id] = ObjectIdentifier(webView) }
             task.resume()
         }
 
@@ -368,6 +375,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
                                webView: WKWebView?,
                                reply: (Any?, String?) -> Void) {
         running[id] = nil
+        runningOwners[id] = nil
         if let error = error as NSError? {
             if error.code == NSURLErrorCancelled {
                 reply(["aborted": true], nil)
