@@ -6,8 +6,9 @@ Status: implementation in progress on `feature/profile-scout-native-bridge-secur
 
 ## Current architecture observed
 
-- Userscript wrappers are now compiled into the named `com.novasurf.eyeloader.userscripts` content world.
-- `eyeloaderGM` is registered only in that isolated content world, not in `WKContentWorld.page`.
+- Each userscript wrapper is compiled into its own named `WKContentWorld`, separate from the website and other installed scripts.
+- `eyeloaderGM` is registered only in the requesting script's isolated content world, not in `WKContentWorld.page`.
+- Handler registrations are synchronized when scripts are added, removed, enabled, disabled, or globally toggled.
 - The wrapper still embeds a per-launch session token; this is defense-in-depth, not the primary trust boundary.
 - Native validation now checks the message content world, live WebView membership, frame/main-frame policy, HTTP(S) frame URL, security-origin host consistency, and the script's native-evaluated include/exclude scope before dispatching privileged actions.
 - Menu command execution and cross-tab value broadcasts now target the isolated userscript world.
@@ -25,7 +26,7 @@ Status: implementation in progress on `feature/profile-scout-native-bridge-secur
 - Detached tabs have their message handler removed and their tracked XHR tasks cancelled.
 
 ### Remaining trust boundaries
-- All installed userscripts currently share one isolated userscript content world. This protects them from the website page world, but does not provide mutually isolated worlds between separately installed userscripts. Treat installed userscripts as trusted code.
+- Each userscript now has a separate content world. Scripts cannot directly read one another's JavaScript globals through WebKit's world separation; their shared native capabilities remain governed by native script identity and scope checks.
 - `unsafeWindow` does not expose the page's JavaScript global in isolated mode; compatibility with scripts that rely on page-global variables is not guaranteed.
 - Redirect chains for `GM_xmlhttpRequest`, request size limits, URL/header validation, and asynchronous reply behavior still need a separate review and tests.
 
