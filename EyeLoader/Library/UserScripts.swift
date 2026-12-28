@@ -102,7 +102,7 @@ enum UserScriptCompiler {
             WKUserScript(source: wrap(script),
                          injectionTime: script.runsAtDocumentStart ? .atDocumentStart : .atDocumentEnd,
                          forMainFrameOnly: script.noFrames,
-                         in: UserScriptBridge.contentWorld)
+                         in: UserScriptBridge.contentWorld(for: script.id))
         }
     }
 
