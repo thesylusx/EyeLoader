@@ -74,9 +74,12 @@ extension UserScript {
         let excludes = excludePatterns.map { UserScriptCompiler.matcher(forMatch: $0) }
         func matches(_ rules: [[String]]) -> Bool {
             rules.contains { rule in
-                guard rule.count == 2,
-                      let regex = try? NSRegularExpression(pattern: rule[0],
-                                                           options: rule[1].contains("i") ? [.caseInsensitive] : []) else { return false }
+                guard rule.count == 2 else { return false }
+                var options: NSRegularExpression.Options = []
+                if rule[1].contains("i") { options.insert(.caseInsensitive) }
+                if rule[1].contains("m") { options.insert(.anchorsMatchLines) }
+                if rule[1].contains("s") { options.insert(.dotMatchesLineSeparators) }
+                guard let regex = try? NSRegularExpression(pattern: rule[0], options: options) else { return false }
                 let range = NSRange(url.absoluteString.startIndex..., in: url.absoluteString)
                 return regex.firstMatch(in: url.absoluteString, range: range) != nil
             }
