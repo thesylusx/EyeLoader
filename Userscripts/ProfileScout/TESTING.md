@@ -1,13 +1,13 @@
 # Profile Scout — Test Plan
 
-Status: test cases defined; no Xcode build, Safari device test, or NovaSurf iPhone test is claimed by this commit.
+Status: JavaScript parse check and source-level metadata/safety checks passed in the development tool. No Xcode build, Safari device test, or NovaSurf iPhone test is claimed by this commit.
 
 ## Static checks
 
-- [ ] Userscript metadata parses and version matches the UI.
-- [ ] JavaScript syntax check passes in the target runtime.
-- [ ] No remote @require dependency is present.
-- [ ] User-controlled text is inserted with textContent, not HTML interpolation.
+- [x] Userscript metadata reviewed; version matches the UI.
+- [x] JavaScript syntax parse check passes (development-tool parser; not a target-browser runtime test).
+- [x] No remote @require dependency is present.
+- [x] User-controlled text is inserted with textContent / DOM nodes, not HTML interpolation.
 - [ ] Search provider accepts HTTPS only and requires the {query} token.
 
 ## Platform / route checks
