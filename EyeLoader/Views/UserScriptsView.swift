@@ -19,7 +19,7 @@ struct UserScriptsView: View {
             Section {
                 Toggle("Enable userscripts", isOn: $store.enabled)
             } footer: {
-                Text("Scripts run in an isolated JavaScript world, separate from the website's page scripts. @match / @include / @exclude and @noframes are checked before native bridge access. Supported headers include @name, @namespace, @version, @description, @match, @include, @exclude, @noframes, @run-at, @connect and @require. Available APIs include GM_getValue / GM_setValue, GM_deleteValue, GM_listValues, value-change listeners, GM_xmlhttpRequest, GM_download, GM_openInTab and menu commands. unsafeWindow is not the page's JavaScript global in isolated mode. A script without @match runs on every HTTP(S) page.")
+                Text("Each script runs in its own isolated JavaScript world, separate from the website and other installed scripts. @match / @include / @exclude and @noframes are checked before native bridge access. Supported headers include @name, @namespace, @version, @description, @match, @include, @exclude, @noframes, @run-at, @connect and @require. Available APIs include GM_getValue / GM_setValue, GM_deleteValue, GM_listValues, value-change listeners, GM_xmlhttpRequest, GM_download, GM_openInTab and menu commands. unsafeWindow is not the page's JavaScript global in isolated mode. A script without @match runs on every HTTP(S) page.")
             }
 
             Section("Scripts") {
