@@ -2,32 +2,32 @@
 
 Updated: 2026-12-25
 Scope: source-level review of `EyeLoader/Library/UserScriptBridge.swift`, `EyeLoader/Library/UserScripts.swift`, and `EyeLoader/Browser/BrowserManager.swift` on current main.
-Status: initial audit finding; no security code changes made in this pass.
+Status: implementation in progress on `feature/profile-scout-native-bridge-security`. Initial isolated-world and native scope checks have been committed; full validation and device testing remain outstanding.
 
 ## Current architecture observed
 
-- `UserScriptCompiler.compile` creates enabled `WKUserScript` instances without specifying a `WKContentWorld`, so they use the page world.
-- `UserScriptBridge.attach(to:)` registers `eyeloaderGM` in `WKContentWorld.page`.
-- The wrapper embeds one per-launch `sessionToken` into every userscript and sends it with every native bridge message.
-- Native validation checks the token, a parseable script UUID, script existence, and the script's enabled flag.
+- Userscript wrappers are now compiled into the named `com.novasurf.eyeloader.userscripts` content world.
+- `eyeloaderGM` is registered only in that isolated content world, not in `WKContentWorld.page`.
+- The wrapper still embeds a per-launch session token; this is defense-in-depth, not the primary trust boundary.
+- Native validation now checks the message content world, live WebView membership, frame/main-frame policy, HTTP(S) frame URL, security-origin host consistency, and the script's native-evaluated include/exclude scope before dispatching privileged actions.
+- Menu command execution and cross-tab value broadcasts now target the isolated userscript world.
+- Detaching a tab removes its bridge handler and cancels tracked XHR tasks owned by that WebView.
 - `GM_xmlhttpRequest` and `GM_download` enforce the script's `@connect` list when it is non-empty. An empty `@connect` list currently means unrestricted HTTP(S) destinations; do not silently change that compatibility policy.
 - The bridge exposes privileged native actions: persistent GM values, XHR, download queue insertion, opening tabs, and native menu commands.
 - `unsafeWindow` is currently passed as the page world's `window`, so userscripts execute in the same JavaScript world as the page.
 
 ## Security findings
 
-### High priority: page-world trust boundary
-The userscript and website share the page JavaScript world. A hostile page can interfere with JavaScript globals and APIs used by userscripts. The session token is embedded in page-world injected code and is not a cryptographic identity boundary; page-world code can potentially observe or interfere with calls to the message handler. Therefore the token check alone must not be treated as proof that a message came from the intended userscript.
+### Addressed in the current implementation branch
+- The website page world no longer has the userscript bridge handler registered.
+- The userscript compiler and bridge callbacks use a named isolated content world.
+- Native-side live-tab, frame, URL-scope, origin-host, and `@noframes` checks run before privileged actions.
+- Detached tabs have their message handler removed and their tracked XHR tasks cancelled.
 
-### Missing native-side source checks
-The current bridge handler does not visibly validate all of the following before privileged actions:
-- `message.webView` is still one of BrowserManager's live tab WebViews.
-- The requesting frame URL matches the script's native-evaluated `@match` / `@include` patterns and does not match `@exclude`.
-- `@noframes` scripts cannot issue bridge messages from a subframe.
-- The message arrives in the expected content world, rather than merely from a page-world handler.
-- The frame URL and WebKit security origin agree.
-
-These checks are defense-in-depth. They reduce cross-frame, stale-tab, and scope-confusion risks, but they do not by themselves solve page-world tampering.
+### Remaining trust boundaries
+- All installed userscripts currently share one isolated userscript content world. This protects them from the website page world, but does not provide mutually isolated worlds between separately installed userscripts. Treat installed userscripts as trusted code.
+- `unsafeWindow` does not expose the page's JavaScript global in isolated mode; compatibility with scripts that rely on page-global variables is not guaranteed.
+- Redirect chains for `GM_xmlhttpRequest`, request size limits, URL/header validation, and asynchronous reply behavior still need a separate review and tests.
 
 ## Recommended implementation sequence
 
