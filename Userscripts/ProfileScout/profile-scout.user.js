@@ -7,6 +7,7 @@
 // @match        https://onlyfans.com/*
 // @match        https://www.onlyfans.com/*
 // @match        https://fansly.com/*
+// @match        https://privacy.com/*
 // @match        https://www.privacy.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -34,6 +35,11 @@
     } catch (_) { return copyDefaults(); }
   }
   let state = load();
+  for (const key of ['history','favorites','media','albums']) {
+    if (!Array.isArray(state[key])) state[key] = [];
+  }
+  if (!state.albums.some(album => album && album.id === 'inbox')) state.albums.unshift({id:'inbox',name:'Inbox'});
+  if (typeof state.provider !== 'string') state.provider = defaults.provider;
   function save() {
     try { if (typeof GM_setValue === 'function') GM_setValue(KEY,state); else localStorage.setItem(KEY,JSON.stringify(state)); }
     catch (e) { console.warn('[Profile Scout] Storage failed',e); }
@@ -150,10 +156,12 @@
   }
   function routeChanged(){const next=detect();if(next!==username){username=next;if(panel.isConnected)render();}}
   const push=history.pushState, replace=history.replaceState;
-  history.pushState=function(){const result=push.apply(this,arguments);queueMicrotask(routeChanged);return result;};
-  history.replaceState=function(){const result=replace.apply(this,arguments);queueMicrotask(routeChanged);return result;};
+  const wrappedPush=function(){const result=push.apply(this,arguments);queueMicrotask(routeChanged);return result;};
+  const wrappedReplace=function(){const result=replace.apply(this,arguments);queueMicrotask(routeChanged);return result;};
+  history.pushState=wrappedPush;
+  history.replaceState=wrappedReplace;
   window.addEventListener('popstate',routeChanged);
-  window.addEventListener('pagehide',()=>{if(observer)observer.disconnect();clearTimeout(scanTimer);history.pushState=push;history.replaceState=replace;hostNode.remove();},{once:true});
+  window.addEventListener('pagehide',()=>{if(observer)observer.disconnect();clearTimeout(scanTimer);if(history.pushState===wrappedPush)history.pushState=push;if(history.replaceState===wrappedReplace)history.replaceState=replace;hostNode.remove();},{once:true});
   if(state.autoScan){
     observer=new MutationObserver(()=>{if(!panel.classList.contains('open'))return;clearTimeout(scanTimer);scanTimer=setTimeout(scan,1200);});
     observer.observe(document.documentElement,{childList:true,subtree:true});
