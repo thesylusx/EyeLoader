@@ -9,7 +9,7 @@ Mobile-first userscript foundation for NovaSurf and compatible Safari userscript
 - Opens a configurable HTTPS search provider using an encoded {query} placeholder.
 - Saves recent searches and favorites.
 - Scans the current page DOM for image, video and audio URLs already exposed by the page.
-- Organizes saved media records into local albums and exports the library as JSON.
+- Organizes saved media records into local albums, opens or downloads individual records through GM_download when supported, and exports/imports the library as JSON.
 - Watches SPA history changes and updates the detected username.
 
 ## Install in NovaSurf
@@ -32,11 +32,11 @@ The script uses common userscript APIs when available and falls back to page-loc
 - Search requests are opened through the configured HTTPS provider. The provider receives the search query.
 - Media records contain URLs and page/profile metadata. Signed media URLs can expire and may be sensitive; do not export or share the JSON file without reviewing it.
 - The scanner only reads URLs exposed by the current document's DOM. It does not defeat login, subscription, paywall, DRM, or other access controls, and does not scrape private APIs.
-- This release does not download media, create ZIP archives, resume transfers, or fetch hidden media.
+- Individual downloads are handed to the userscript manager through GM_download when available. This release does not provide its own queue controls, pause/resume, ZIP archives, or hidden-media fetching.
 
 ## Limitations / known gaps
 
-This is an initial usable foundation, not the complete Profile Scout specification. Search-provider presets/multiple providers, robust platform-specific route parsing, full favorite/history management UI, album browsing/filtering, duplicate-content detection, download queue, ZIP export, import/restore, extensive tests, and real-device verification remain outstanding. Privacy.com host matching is provisional and needs confirmation against the intended Privacy product/site.
+This is an initial usable foundation, not the complete Profile Scout specification. Search-provider presets/multiple providers, robust platform-specific route parsing, full favorite/history management UI, album browsing/filtering, duplicate-content detection, managed download queue/pause/resume, ZIP export, extensive tests, and real-device verification remain outstanding. Privacy.com host matching is provisional and needs confirmation against the intended Privacy product/site.
 
 ## Development
 
