@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Profile Scout
 // @namespace    https://github.com/thesylusx/EyeLoader
-// @version      0.1.0
-// @description  Mobile-first profile search and visible-media organizer.
+// @version      0.2.0
+// @description  Mobile-first profile search, favorites and visible-media organizer.
 // @match        https://www.instagram.com/*
 // @match        https://onlyfans.com/*
 // @match        https://www.onlyfans.com/*
@@ -17,172 +17,146 @@
 
 (function () {
   'use strict';
-  if (window.top !== window.self) return;
-  const VERSION = '0.1.0';
-  const KEY = 'profileScout.v1';
-  const HOSTS = {
-    'instagram.com': 'Instagram',
-    'onlyfans.com': 'OnlyFans',
-    'fansly.com': 'Fansly',
-    'privacy.com': 'Privacy'
-  };
-  const defaults = {
-    enabled: true, button: true, autoScan: true, showThumbnails: true,
-    provider: 'https://simpcity.su/search/?q={query}',
-    providers: [], history: [], favorites: [], media: [], albums: [],
-    maxMedia: 500
-  };
-  const read = () => {
-    try { const v = GM_getValue(KEY, {}); return Object.assign({}, defaults, v || {}); }
-    catch (_) { try { return Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (_) { return Object.assign({}, defaults); } }
-  };
-  let state = read();
-  const save = () => { try { GM_setValue(KEY, state); } catch (_) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} } };
-  const host = location.hostname.replace(/^www\./, '').toLowerCase();
-  const platform = Object.keys(HOSTS).find(h => host === h || host.endsWith('.' + h));
-  if (!platform || !state.enabled) return;
-  const platformName = HOSTS[platform];
-
-  function usernameFromURL() {
-    const parts = location.pathname.split('/').filter(Boolean);
-    if (!parts.length) return '';
-    const reserved = new Set(['accounts','about','explore','reels','stories','p','post','login','signup','discover','search','my','messages','notifications','settings','privacy','terms']);
-    let candidate = parts[0].replace(/^@/, '').trim();
-    if (reserved.has(candidate.toLowerCase())) return '';
-    if (platform === 'instagram.com' && ['p','reel','tv'].includes(candidate.toLowerCase())) return '';
-    return /^[a-zA-Z0-9._-]{1,64}$/.test(candidate) ? candidate : '';
+  const VERSION = '0.2.0';
+  const KEY = 'profileScout.v2';
+  const SITES = [
+    {host:'instagram.com',name:'Instagram',reserved:['accounts','about','explore','reels','stories','p','reel','tv','direct','legal','developer','web','challenge']},
+    {host:'onlyfans.com',name:'OnlyFans',reserved:['my','login','signup','logout','posts','notifications','messages','subscriptions','bookmarks','settings','privacy','terms','help']},
+    {host:'fansly.com',name:'Fansly',reserved:['login','signup','home','search','messages','notifications','settings','privacy','terms']},
+    {host:'privacy.com',name:'Privacy',reserved:['login','signup','about','help','terms','privacy','settings']}
+  ];
+  const defaults = {enabled:true,autoScan:false,provider:'https://www.google.com/search?q={query}',history:[],favorites:[],media:[],albums:[{id:'inbox',name:'Inbox'}]};
+  const copyDefaults = () => JSON.parse(JSON.stringify(defaults));
+  function load() {
+    try {
+      const data = typeof GM_getValue === 'function' ? GM_getValue(KEY,null) : JSON.parse(localStorage.getItem(KEY)||'null');
+      return Object.assign(copyDefaults(),data && typeof data === 'object' ? data : {});
+    } catch (_) { return copyDefaults(); }
   }
-  let username = usernameFromURL();
-  const profileURL = () => location.origin + '/' + encodeURIComponent(username);
-  const searchURL = (template, query) => {
-    const encoded = encodeURIComponent(query);
-    return template.replace(/\{query\}/g, encoded);
-  };
-  const open = (url) => {
-    try { if (typeof GM_openInTab === 'function') GM_openInTab(url, { active: true, insert: true }); else window.open(url, '_blank', 'noopener'); }
-    catch (_) { window.open(url, '_blank', 'noopener'); }
-  };
-  function addHistory(query, url) {
-    state.history.unshift({ query, url, platform, at: Date.now() });
-    state.history = state.history.slice(0, 100); save();
+  let state = load();
+  function save() {
+    try { if (typeof GM_setValue === 'function') GM_setValue(KEY,state); else localStorage.setItem(KEY,JSON.stringify(state)); }
+    catch (e) { console.warn('[Profile Scout] Storage failed',e); }
   }
-  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
+  const host = location.hostname.toLowerCase().replace(/^www\./,'');
+  const site = SITES.find(s => host === s.host || host.endsWith('.'+s.host));
+  if (!site || !state.enabled || window.top !== window.self) return;
+  const valid = s => /^[a-zA-Z0-9._-]{1,64}$/.test(s);
+  function detect() {
+    const part = location.pathname.split('/').filter(Boolean)[0] || '';
+    let name;
+    try { name = decodeURIComponent(part).replace(/^@/,''); } catch (_) { return ''; }
+    if (!name || site.reserved.includes(name.toLowerCase())) return '';
+    return valid(name) ? name : '';
+  }
+  let username = detect(), observer = null, scanTimer = 0;
+  const hostNode = document.createElement('div');
+  hostNode.style.cssText = 'all:initial;position:fixed;z-index:2147483647;right:12px;bottom:calc(14px + env(safe-area-inset-bottom))';
+  const root = hostNode.attachShadow({mode:'closed'});
   const style = document.createElement('style');
-  style.textContent = `
-  #ps-root{position:fixed;z-index:2147483646;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));font:14px -apple-system,BlinkMacSystemFont,sans-serif;color:#f7f7fb}
-  #ps-fab{width:52px;height:52px;border:0;border-radius:50%;background:#6558e8;color:white;font-size:23px;box-shadow:0 5px 22px #0006}
-  #ps-panel{display:none;position:absolute;right:0;bottom:62px;width:min(350px,calc(100vw - 24px));max-height:min(72vh,620px);overflow:auto;background:#171821;border:1px solid #3a3b49;border-radius:18px;padding:14px;box-shadow:0 12px 40px #0008}
-  #ps-panel.open{display:block} #ps-panel h3{margin:0 0 8px;font-size:17px} #ps-panel p{margin:5px 0;color:#b8bac8;font-size:12px}
-  #ps-panel input,#ps-panel button,#ps-panel select{font:inherit} #ps-panel input{box-sizing:border-box;width:100%;padding:10px;border-radius:9px;border:1px solid #505163;background:#222431;color:white;margin:5px 0}
-  .ps-row{display:flex;gap:7px;margin:8px 0}.ps-row button{flex:1}.ps-btn{border:0;border-radius:9px;padding:10px;background:#6558e8;color:white}.ps-secondary{background:#303241!important;color:#f3f3f8!important}
-  .ps-stat{font-size:12px;color:#b8bac8}.ps-list{max-height:130px;overflow:auto;font-size:12px}.ps-item{padding:6px 0;border-bottom:1px solid #333542;overflow-wrap:anywhere}
-  #ps-panel label{display:block;font-size:12px;color:#b8bac8;margin-top:7px}
-  `;
-  (document.head || document.documentElement).appendChild(style);
-  const root = document.createElement('div'); root.id = 'ps-root';
-  root.innerHTML = `
-    <section id="ps-panel" aria-label="Profile Scout">
-      <h3>Profile Scout <span style="font-size:10px;color:#9b9daa">v${VERSION}</span></h3>
-      <p id="ps-profile"></p>
-      <label>Username</label><input id="ps-user" autocomplete="off" autocapitalize="none" spellcheck="false">
-      <div class="ps-row"><button class="ps-btn" id="ps-search">Search profile</button><button class="ps-btn ps-secondary" id="ps-fav">☆ Favorite</button></div>
-      <div class="ps-row"><button class="ps-btn ps-secondary" id="ps-scan">Scan visible media</button><button class="ps-btn ps-secondary" id="ps-export">Export library</button></div>
-      <p class="ps-stat" id="ps-count"></p><div class="ps-list" id="ps-media"></div>
-      <label>Search provider URL (use {query})</label><input id="ps-provider">
-      <div class="ps-row"><button class="ps-btn ps-secondary" id="ps-save">Save settings</button><button class="ps-btn ps-secondary" id="ps-history">Recent searches</button></div>
-      <div class="ps-list" id="ps-history-list"></div>
-      <p>Only media currently exposed in this page is listed. No login, paywall or access-control bypass.</p>
-    </section>
-    <button id="ps-fab" aria-label="Open Profile Scout" title="Profile Scout">⌕</button>`;
-  document.documentElement.appendChild(root);
-  const $ = id => root.querySelector('#' + id);
-  $('ps-user').value = username;
-  $('ps-provider').value = state.provider;
-  function render() {
-    $('ps-profile').textContent = platformName + (username ? ' · @' + username : ' · no profile username detected');
-    $('ps-count').textContent = state.media.length + ' saved media records · ' + state.favorites.length + ' favorites';
-    $('ps-media').innerHTML = state.media.slice(0, 30).map((m,i) => '<div class="ps-item">' + esc(m.kind.toUpperCase()) + ' · ' + esc(m.url.slice(0,110)) + '<button data-open="' + i + '" class="ps-btn ps-secondary" style="float:right;padding:3px 7px">Open</button></div>').join('');
+  style.textContent = ':host{all:initial}*{box-sizing:border-box}button,input,select{font:inherit}.fab{width:52px;height:52px;border:0;border-radius:50%;background:#6657e8;color:white;font-size:24px;box-shadow:0 5px 22px #0007}.panel{display:none;position:absolute;right:0;bottom:62px;width:min(360px,calc(100vw - 24px));max-height:min(76vh,680px);overflow:auto;padding:14px;background:#171923;color:#f7f7fb;border:1px solid #3a3c4b;border-radius:18px;box-shadow:0 12px 40px #0009;font:14px -apple-system,BlinkMacSystemFont,sans-serif}.panel.open{display:block}.head,.actions{display:flex;align-items:center;gap:7px}.head{justify-content:space-between}.head h2{font-size:17px;margin:0}.muted,.tiny{color:#b7bac9;font-size:12px}.tiny{font-size:11px}.field{display:block;margin:10px 0 4px;color:#c7c9d4;font-size:12px}input,select{width:100%;min-height:40px;border:1px solid #4b4e60;border-radius:9px;background:#242735;color:white;padding:9px}.actions{margin:8px 0}.btn{flex:1;min-height:38px;border:0;border-radius:9px;background:#6657e8;color:white;padding:8px}.sub{background:#303342}.section{margin-top:13px;padding-top:10px;border-top:1px solid #363847}.item{display:flex;align-items:center;gap:5px;padding:7px 0;border-bottom:1px solid #303342;font-size:11px}.item span{flex:1;min-width:0;overflow-wrap:anywhere}.item button{border:0;border-radius:7px;background:#303342;color:white;padding:6px}';
+  root.append(style);
+  const panel = document.createElement('section'); panel.className='panel'; panel.setAttribute('aria-label','Profile Scout');
+  const fab = document.createElement('button'); fab.className='fab'; fab.type='button'; fab.textContent='⌕'; fab.setAttribute('aria-label','Open Profile Scout');
+  root.append(panel,fab); document.documentElement.append(hostNode);
+  const make = (tag,cls,text) => { const n=document.createElement(tag); if(cls)n.className=cls; if(text!==undefined)n.textContent=text; return n; };
+  const btn = (text,cls,fn) => { const n=make('button','btn '+(cls||''),text); n.type='button'; n.addEventListener('click',fn); return n; };
+  function note(text) { const n=panel.querySelector('[data-status]'); if(n)n.textContent=text; }
+  function profileURL(name) { return location.origin+'/'+encodeURIComponent(name); }
+  function providerURL(query) {
+    if (!String(state.provider).includes('{query}')) throw new Error('Provider URL-এ {query} থাকতে হবে।');
+    const url=new URL(state.provider.replace(/\{query\}/g,encodeURIComponent(query)));
+    if(url.protocol!=='https:')throw new Error('শুধু HTTPS search provider ব্যবহার করুন।');
+    return url.href;
   }
-  function doSearch() {
-    username = $('ps-user').value.trim().replace(/^@/, '');
-    if (!/^[a-zA-Z0-9._-]{1,64}$/.test(username)) { alert('Please enter a valid username.'); return; }
-    const query = username + ' ' + platformName;
-    const url = searchURL(state.provider, query);
-    if (!/^https:\/\//i.test(url)) { alert('Provider URL must use HTTPS.'); return; }
-    addHistory(query, url); open(url); render();
+  function open(url) {
+    try { if(typeof GM_openInTab==='function')GM_openInTab(url,{active:true,insert:true}); else window.open(url,'_blank','noopener,noreferrer'); }
+    catch(_){window.open(url,'_blank','noopener,noreferrer');}
   }
-  function favorite() {
-    username = $('ps-user').value.trim().replace(/^@/, '');
-    if (!username) return;
-    const id = platform + ':' + username.toLowerCase();
-    const at = state.favorites.findIndex(x => x.id === id);
-    if (at >= 0) state.favorites.splice(at,1);
-    else state.favorites.unshift({id,platform,username,url:location.origin+'/'+username,at:Date.now()});
-    save(); render(); $('ps-fav').textContent = at >= 0 ? '☆ Favorite' : '★ Saved';
-  }
-  function scan() {
-    const found = [];
-    const add = (url, kind) => {
-      try {
-        const u = new URL(url, location.href);
-        if (!['http:','https:','blob:'].includes(u.protocol)) return;
-        if (u.protocol === 'blob:') return;
-        if (!found.some(x => x.url === u.href)) found.push({url:u.href,kind,platform,username,source:location.href,seenAt:Date.now()});
-      } catch (_) {}
-    };
-    document.querySelectorAll('img').forEach(el => {
-      if (el.currentSrc || el.src) {
-        const r = el.getBoundingClientRect();
-        if (r.width >= 80 && r.height >= 80) add(el.currentSrc || el.src,'image');
-      }
-    });
-    document.querySelectorAll('video').forEach(el => {
-      if (el.currentSrc) add(el.currentSrc,'video');
-      el.querySelectorAll('source[src]').forEach(s => add(s.src,'video'));
-    });
-    document.querySelectorAll('audio').forEach(el => {
-      if (el.currentSrc) add(el.currentSrc,'audio');
-      el.querySelectorAll('source[src]').forEach(s => add(s.src,'audio'));
-    });
-    for (const item of found) {
-      if (!state.media.some(x => x.url === item.url)) state.media.unshift(item);
-    }
-    state.media = state.media.slice(0, Math.max(50, Math.min(2000, Number(state.maxMedia)||500)));
+  function favorite(name) {
+    const id=site.host+':'+name.toLowerCase(), i=state.favorites.findIndex(x=>x.id===id);
+    if(i>=0)state.favorites.splice(i,1);
+    else state.favorites.unshift({id,platform:site.name,username:name,url:profileURL(name),at:Date.now()});
     save(); render();
   }
-  $('ps-fab').addEventListener('click', () => $('ps-panel').classList.toggle('open'));
-  $('ps-search').addEventListener('click', doSearch);
-  $('ps-fav').addEventListener('click', favorite);
-  $('ps-scan').addEventListener('click', scan);
-  $('ps-save').addEventListener('click', () => {
-    const p = $('ps-provider').value.trim();
-    if (!p.includes('{query}') || !/^https:\/\//i.test(p)) { alert('Use an HTTPS URL containing {query}.'); return; }
-    state.provider = p; save(); alert('Settings saved.');
-  });
-  $('ps-export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({version:VERSION,exportedAt:new Date().toISOString(),media:state.media,favorites:state.favorites,history:state.history},null,2)],{type:'application/json'});
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'profile-scout-library.json'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  });
-  $('ps-history').addEventListener('click', () => {
-    $('ps-history-list').innerHTML = state.history.slice(0,20).map(h => '<div class="ps-item">' + esc(h.query) + ' · ' + esc(new Date(h.at).toLocaleString()) + '</div>').join('');
-  });
-  $('ps-media').addEventListener('click', e => {
-    const i = e.target && e.target.getAttribute('data-open');
-    if (i !== null && i !== undefined && state.media[Number(i)]) open(state.media[Number(i)].url);
-  });
-  if (typeof GM_registerMenuCommand === 'function') {
-    try { GM_registerMenuCommand('Open Profile Scout', () => $('ps-panel').classList.add('open')); } catch (_) {}
-    try { GM_registerMenuCommand('Scan visible media', scan); } catch (_) {}
+  function addMedia(raw,kind) {
+    try {
+      const url=new URL(raw,location.href);
+      if(!['http:','https:'].includes(url.protocol)||state.media.some(x=>x.url===url.href))return;
+      state.media.unshift({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),url:url.href,kind,platform:site.name,username,pageURL:location.href,albumId:'inbox',addedAt:Date.now()});
+    } catch(_){}
   }
-  if (state.autoScan) {
-    let timer = 0;
-    const observer = new MutationObserver(() => {
-      clearTimeout(timer); timer = setTimeout(() => { if ($('ps-panel').classList.contains('open')) scan(); }, 900);
+  function scan() {
+    const before=state.media.length;
+    document.querySelectorAll('img').forEach(img=>{const r=img.getBoundingClientRect();if(r.width>=80&&r.height>=80&&img.currentSrc)addMedia(img.currentSrc,'image');});
+    document.querySelectorAll('video,audio').forEach(media=>{
+      if(media.currentSrc)addMedia(media.currentSrc,media.tagName.toLowerCase());
+      media.querySelectorAll('source[src]').forEach(s=>addMedia(s.src,media.tagName.toLowerCase()));
     });
-    observer.observe(document.documentElement, {childList:true,subtree:true});
+    state.media=state.media.slice(0,1000); save(); render();
+    note((state.media.length-before)+' new media record(s) saved.');
   }
-  window.addEventListener('popstate', () => { username = usernameFromURL(); $('ps-user').value = username; render(); });
+  function exportJSON() {
+    const blob=new Blob([JSON.stringify({app:'Profile Scout',version:VERSION,exportedAt:new Date().toISOString(),favorites:state.favorites,history:state.history,media:state.media,albums:state.albums},null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download='profile-scout-library.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }
+  function renderHistory() {
+    const old=panel.querySelector('[data-history]'); if(old)old.remove();
+    const list=make('div',''); list.dataset.history='1';
+    state.history.slice(0,20).forEach(x=>list.append(make('div','item',x.query+' · '+new Date(x.at).toLocaleString())));
+    panel.append(list);
+  }
+  function render() {
+    panel.replaceChildren();
+    const head=make('div','head'); head.append(make('h2','','Profile Scout'),make('span','tiny','v'+VERSION)); panel.append(head);
+    panel.append(make('p','muted',site.name+(username?' · @'+username:' · username পাওয়া যায়নি')));
+    panel.append(make('label','field','Username'));
+    const input=make('input'); input.value=username; input.autocapitalize='none'; input.autocomplete='off'; input.spellcheck=false; panel.append(input);
+    const row=make('div','actions');
+    row.append(btn('Search profile','',()=>{
+      const name=input.value.trim().replace(/^@/,''); if(!valid(name))return note('সঠিক username লিখুন।');
+      username=name;
+      try { const url=providerURL(name+' '+site.name); state.history.unshift({query:name+' '+site.name,url,platform:site.name,at:Date.now()}); state.history=state.history.slice(0,100); save(); open(url); render(); }
+      catch(e){note(e.message);}
+    }));
+    row.append(btn(state.favorites.some(x=>x.id===site.host+':'+input.value.trim().toLowerCase())?'★ Saved':'☆ Favorite','sub',()=>{const name=input.value.trim().replace(/^@/,'');if(valid(name))favorite(name);else note('আগে username লিখুন।');}));
+    panel.append(row);
+    const tools=make('div','actions'); tools.append(btn('Scan visible media','sub',scan),btn('Export JSON','sub',exportJSON)); panel.append(tools);
+    const status=make('p','muted',''); status.dataset.status='1'; panel.append(status);
+    panel.append(make('div','section'));
+    panel.append(make('label','field','Search provider URL ({query} required)'));
+    const provider=make('input'); provider.value=state.provider; provider.autocapitalize='none'; panel.append(provider);
+    const settings=make('div','actions');
+    settings.append(btn('Save provider','sub',()=>{const previous=state.provider;state.provider=provider.value.trim();try{providerURL('test');save();note('Provider saved.');}catch(e){state.provider=previous;note(e.message);}}));
+    settings.append(btn('History','sub',renderHistory)); panel.append(settings);
+    panel.append(make('div','section'));
+    panel.append(make('strong','','Library · '+state.media.length+' media · '+state.favorites.length+' favorites'));
+    const album= document.createElement('select');
+    state.albums.forEach(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.name;album.append(o);});
+    const albumRow=make('div','actions'); albumRow.append(album,btn('New album','sub',()=>{const name=prompt('Album name');if(!name||!name.trim())return;state.albums.push({id:'a'+Date.now().toString(36),name:name.trim().slice(0,50)});save();render();})); panel.append(albumRow);
+    state.media.slice(0,25).forEach(item=>{
+      const r=make('div','item'); r.append(make('span','',item.kind+' · '+item.url));
+      r.append(btn('Move','sub',()=>{item.albumId=album.value;save();note('Album updated.');}));
+      r.append(btn('Open','sub',()=>open(item.url)));
+      r.append(btn('×','sub',()=>{state.media=state.media.filter(x=>x.id!==item.id);save();render();})); panel.append(r);
+    });
+    if(!state.media.length)panel.append(make('p','muted','এখনও media সংরক্ষণ করা হয়নি। Scan visible media চাপুন।'));
+    panel.append(make('p','tiny','শুধু পেজে দৃশ্যমান/প্রকাশিত media URL রাখা হয়। Login, paywall বা access-control bypass করা হয় না।'));
+  }
+  fab.addEventListener('click',()=>{panel.classList.toggle('open');fab.setAttribute('aria-expanded',panel.classList.contains('open')?'true':'false');});
+  if(typeof GM_registerMenuCommand==='function'){
+    try{GM_registerMenuCommand('Open Profile Scout',()=>panel.classList.add('open'));}catch(_){}
+    try{GM_registerMenuCommand('Scan visible media',scan);}catch(_){}
+  }
+  function routeChanged(){const next=detect();if(next!==username){username=next;if(panel.isConnected)render();}}
+  const push=history.pushState, replace=history.replaceState;
+  history.pushState=function(){const result=push.apply(this,arguments);queueMicrotask(routeChanged);return result;};
+  history.replaceState=function(){const result=replace.apply(this,arguments);queueMicrotask(routeChanged);return result;};
+  window.addEventListener('popstate',routeChanged);
+  window.addEventListener('pagehide',()=>{if(observer)observer.disconnect();clearTimeout(scanTimer);history.pushState=push;history.replaceState=replace;hostNode.remove();},{once:true});
+  if(state.autoScan){
+    observer=new MutationObserver(()=>{if(!panel.classList.contains('open'))return;clearTimeout(scanTimer);scanTimer=setTimeout(scan,1200);});
+    observer.observe(document.documentElement,{childList:true,subtree:true});
+  }
   render();
 })();
