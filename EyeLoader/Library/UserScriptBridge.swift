@@ -66,6 +66,8 @@ struct ScriptCommand: Identifiable {
 final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply {
     static let shared = UserScriptBridge()
     static let handlerName = "eyeloaderGM"
+    /// Userscripts execute outside the website's page JavaScript world.
+    static let contentWorld = WKContentWorld.world(name: "com.novasurf.eyeloader.userscripts")
     /// Random per app launch; compiled into every script and checked on every message.
     static let sessionToken = UUID().uuidString.replacingOccurrences(of: "-", with: "")
 
@@ -103,7 +105,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     /// Registers the message handler on a tab's web view (before its first page load) and clears the menu commands
     /// whenever that web view starts loading a new page.
     func attach(to webView: WKWebView) {
-        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Self.handlerName)
+        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: Self.contentWorld, name: Self.handlerName)
         let oid = ObjectIdentifier(webView)
         loadObservers[oid] = webView.observe(\.isLoading) { [weak self] wv, _ in
             if wv.isLoading { self?.clearCommands(oid) }
@@ -113,6 +115,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     func detach(_ webView: WKWebView) {
         let oid = ObjectIdentifier(webView)
         loadObservers[oid] = nil
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: Self.handlerName, contentWorld: Self.contentWorld)
         clearCommands(oid)
     }
 
@@ -129,7 +132,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     func run(_ command: ScriptCommand, in webView: WKWebView) {
         guard let entry = entries[ObjectIdentifier(webView)]?.first(where: { $0.command.id == command.id }) else { return }
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(command.scriptID.uuidString))];if(s&&s.run){s.run(\(Self.js(entry.commandID)));}})();"
-        webView.evaluateJavaScript(js, in: entry.frame, in: .page, completionHandler: nil)
+        webView.evaluateJavaScript(js, in: entry.frame, in: Self.contentWorld, completionHandler: nil)
     }
 
     // MARK: Messages
@@ -145,7 +148,23 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             replyHandler(nil, "Rejected")
             return
         }
-        let webView = message.webView
+        guard message.world == Self.contentWorld,
+              let webView = message.webView,
+              (liveWebViews?() ?? []).contains(where: { $0 === webView }) else {
+            replyHandler(nil, "Untrusted or detached userscript context")
+            return
+        }
+        let frame = message.frameInfo
+        guard frame.isMainFrame || !script.noFrames,
+              let frameURL = frame.request.url,
+              let scheme = frameURL.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let originHost = frame.securityOrigin.host.lowercased() as String?,
+              originHost == frameURL.host?.lowercased(),
+              script.allowsBridgeRequest(from: frameURL) else {
+            replyHandler(nil, "Userscript is outside its permitted page scope")
+            return
+        }
 
         switch type {
         case "setValue":
@@ -227,7 +246,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         let value = json.map { Self.js($0) } ?? "null"
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(scriptID.uuidString))];if(s&&s.remote){s.remote(\(Self.js(key)),\(value));}})();"
         for webView in liveWebViews?() ?? [] where webView !== source {
-            webView.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil)
+            webView.evaluateJavaScript(js, in: nil, in: Self.contentWorld, completionHandler: nil)
         }
     }
 
