@@ -11,6 +11,7 @@
 // @match        https://www.privacy.com/*
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_download
 // @grant        GM_openInTab
 // @grant        GM_registerMenuCommand
 // @run-at       document-end
@@ -102,6 +103,38 @@
     state.media=state.media.slice(0,1000); save(); render();
     note((state.media.length-before)+' new media record(s) saved.');
   }
+  function downloadMedia(item) {
+    if (typeof GM_download !== 'function') { note('এই userscript manager GM_download সমর্থন করে না।'); return; }
+    const extension = (new URL(item.url)).pathname.split('/').pop().split('.').pop().replace(/[^a-z0-9]/gi,'').slice(0,8) || 'bin';
+    const filename = ('ProfileScout_'+(item.username||'media')+'_'+item.id+'.'+extension).replace(/[^a-z0-9._-]/gi,'_');
+    try {
+      GM_download({url:item.url,name:filename,onload:()=>note('Download queued: '+filename),onerror:error=>note('Download failed: '+(error&&error.details||error&&error.error||'unknown error'))});
+      note('Download requested: '+filename);
+    } catch (error) { note('Download failed: '+error.message); }
+  }
+  function importJSON() {
+    const picker=document.createElement('input'); picker.type='file'; picker.accept='application/json,.json';
+    picker.addEventListener('change',async()=>{
+      const file=picker.files&&picker.files[0]; if(!file)return;
+      try {
+        const data=JSON.parse(await file.text());
+        if(!data||typeof data!=='object')throw new Error('Invalid backup file.');
+        const media=Array.isArray(data.media)?data.media.filter(x=>x&&typeof x.url==='string'):[];
+        const favorites=Array.isArray(data.favorites)?data.favorites.filter(x=>x&&typeof x.username==='string'):[];
+        const history=Array.isArray(data.history)?data.history.filter(x=>x&&typeof x.query==='string'):[];
+        const albums=Array.isArray(data.albums)?data.albums.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'):[];
+        const known=new Set(state.media.map(x=>x.url));
+        media.forEach(x=>{if(!known.has(x.url)){state.media.push(Object.assign({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),kind:'file',albumId:'inbox',addedAt:Date.now()},x));known.add(x.url);}});
+        const favIds=new Set(state.favorites.map(x=>x.id));
+        favorites.forEach(x=>{if(x.id&&!favIds.has(x.id)){state.favorites.push(x);favIds.add(x.id);}});
+        state.history=history.concat(state.history).slice(0,100);
+        const albumIds=new Set(state.albums.map(x=>x.id));
+        albums.forEach(x=>{if(!albumIds.has(x.id)){state.albums.push(x);albumIds.add(x.id);}});
+        state.media=state.media.slice(0,1000); save(); render(); note('Backup imported. Media: '+media.length+', favorites: '+favorites.length+'.');
+      } catch(error) { note('Import failed: '+error.message); }
+    });
+    picker.click();
+  }
   function exportJSON() {
     const blob=new Blob([JSON.stringify({app:'Profile Scout',version:VERSION,exportedAt:new Date().toISOString(),favorites:state.favorites,history:state.history,media:state.media,albums:state.albums},null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download='profile-scout-library.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
@@ -127,7 +160,7 @@
     }));
     row.append(btn(state.favorites.some(x=>x.id===site.host+':'+input.value.trim().toLowerCase())?'★ Saved':'☆ Favorite','sub',()=>{const name=input.value.trim().replace(/^@/,'');if(valid(name))favorite(name);else note('আগে username লিখুন।');}));
     panel.append(row);
-    const tools=make('div','actions'); tools.append(btn('Scan visible media','sub',scan),btn('Export JSON','sub',exportJSON)); panel.append(tools);
+    const tools=make('div','actions'); tools.append(btn('Scan visible media','sub',scan),btn('Export JSON','sub',exportJSON),btn('Import JSON','sub',importJSON)); panel.append(tools);
     const status=make('p','muted',''); status.dataset.status='1'; panel.append(status);
     panel.append(make('div','section'));
     panel.append(make('label','field','Search provider URL ({query} required)'));
@@ -144,9 +177,19 @@
       const r=make('div','item'); r.append(make('span','',item.kind+' · '+item.url));
       r.append(btn('Move','sub',()=>{item.albumId=album.value;save();note('Album updated.');}));
       r.append(btn('Open','sub',()=>open(item.url)));
+      r.append(btn('↓','sub',()=>downloadMedia(item)));
       r.append(btn('×','sub',()=>{state.media=state.media.filter(x=>x.id!==item.id);save();render();})); panel.append(r);
     });
     if(!state.media.length)panel.append(make('p','muted','এখনও media সংরক্ষণ করা হয়নি। Scan visible media চাপুন।'));
+    panel.append(make('div','section'));
+    panel.append(make('strong','','Favorites'));
+    state.favorites.slice(0,20).forEach(item=>{
+      const r=make('div','item'); r.append(make('span','',(item.platform||'Profile')+' · @'+item.username));
+      r.append(btn('Open','sub',()=>open(item.url)));
+      r.append(btn('×','sub',()=>{state.favorites=state.favorites.filter(x=>x.id!==item.id);save();render();}));
+      panel.append(r);
+    });
+    if(!state.favorites.length)panel.append(make('p','muted','No favorites saved.'));
     panel.append(make('p','tiny','শুধু পেজে দৃশ্যমান/প্রকাশিত media URL রাখা হয়। Login, paywall বা access-control bypass করা হয় না।'));
   }
   fab.addEventListener('click',()=>{panel.classList.toggle('open');fab.setAttribute('aria-expanded',panel.classList.contains('open')?'true':'false');});
