@@ -28,6 +28,8 @@ Status: JavaScript parse check and source-level metadata/safety checks passed in
 - [ ] Image/video/audio URL scan and duplicate URL suppression.
 - [ ] Album creation and media reassignment.
 - [ ] JSON export contains expected records and can be parsed.
+- [ ] JSON import validates arrays, merges duplicates safely and preserves existing data.
+- [ ] Individual GM_download succeeds/fails with manager callbacks and safe filenames.
 - [ ] Storage unavailable/quota error degrades without crashing the page.
 
 ## Security / compatibility checks
