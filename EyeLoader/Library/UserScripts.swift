@@ -244,12 +244,13 @@ enum UserScriptCompiler {
             function GM_addStyle(css) {
               var s = document.createElement("style");
               s.textContent = css;
-              var parent = document.head || document.documentElement;
-              if (parent) { parent.appendChild(s); }
-              else {
-                document.addEventListener("DOMContentLoaded", function () {
-                  (document.head || document.documentElement).appendChild(s);
-                });
+              function intoHead() {
+                if (document.head) { document.head.appendChild(s); return true; }
+                return false;
+              }
+              if (!intoHead()) {
+                if (document.documentElement) { document.documentElement.appendChild(s); }
+                document.addEventListener("DOMContentLoaded", intoHead);
               }
               return s;
             }

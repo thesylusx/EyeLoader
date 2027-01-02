@@ -575,4 +575,29 @@ final class BrowserTab: NSObject, ObservableObject, Identifiable, WKNavigationDe
         }
         return nil
     }
+
+    /// JavaScript alert() from a page (userscripts included). WebKit drops the alert silently when the UI
+    /// delegate does not implement this, so the message has to be shown natively.
+    func webView(_ webView: WKWebView,
+                 runJavaScriptAlertPanelWithMessage message: String,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping () -> Void) {
+        let alert = UIAlertController(title: webView.url?.host, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        guard let presenter = topViewController() else {
+            completionHandler()
+            return
+        }
+        presenter.present(alert, animated: true)
+    }
+
+    /// Top-most view controller of the app, so an alert can be shown above any open sheet.
+    private func topViewController() -> UIViewController? {
+        var top = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first { $0.isKeyWindow }?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
 }
