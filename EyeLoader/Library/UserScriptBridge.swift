@@ -258,8 +258,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
         case "openTab":
             guard let text = body["url"] as? String, let url = URL(string: text),
-                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-                  let webView = webView else {
+                  let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
                 replyHandler(nil, "Only http(s) addresses can be opened")
                 return
             }
@@ -267,7 +266,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             replyHandler(true, nil)
 
         case "menuRegister":
-            guard let webView = webView, let cid = body["id"] as? String,
+            guard let cid = body["id"] as? String,
                   let caption = body["caption"] as? String else {
                 replyHandler(nil, "Bad command")
                 return
@@ -286,7 +285,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             replyHandler(true, nil)
 
         case "menuUnregister":
-            if let webView = webView, let cid = body["id"] as? String {
+            if let cid = body["id"] as? String {
                 let oid = ObjectIdentifier(webView)
                 if var list = entries[oid] {
                     list.removeAll { $0.command.scriptID == scriptID && $0.commandID == cid }
