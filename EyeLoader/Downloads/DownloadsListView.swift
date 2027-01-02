@@ -6,8 +6,8 @@ private struct PreviewItem: Identifiable {
     let url: URL
 }
 
-/// Display-only cleanup of a download's file name for the rows (the real file name is never changed):
-/// drops a leftover `?query` / `#fragment`, decodes %20-style escapes, and collapses stray whitespace.
+/// Cosmetic cleanup for row and search text: drops a leftover `?query` / `#fragment`, decodes escapes,
+/// and collapses stray whitespace.
 private enum DisplayName {
     static func clean(_ raw: String) -> String {
         var name = raw
@@ -310,8 +310,12 @@ struct DownloadsListView: View {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         return downloads.items.filter {
             filter.matches($0)
-                && (query.isEmpty || DisplayName.clean($0.fileName).localizedCaseInsensitiveContains(query))
+                && (query.isEmpty || displayedName(for: $0).localizedCaseInsensitiveContains(query))
         }
+    }
+
+    private func displayedName(for item: DownloadItem) -> String {
+        item.renamedFileName ?? DisplayName.clean(item.fileName)
     }
 
     // MARK: Selection logic
@@ -408,8 +412,11 @@ private struct DownloadRow: View {
     @EnvironmentObject private var downloads: DownloadManager
     /// Same smoothed per-item speed that feeds the live strip, so both always show the same number.
     @ObservedObject private var stats = DownloadStats.shared
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     private var speed: Double { stats.itemSpeeds[item.id] ?? 0 }
+    private var displayedName: String { item.renamedFileName ?? DisplayName.clean(item.fileName) }
 
     private var statusText: String {
         let received = downloads.receivedBytes(item)
@@ -461,14 +468,14 @@ private struct DownloadRow: View {
                     .transition(.opacity)
             }
 
-            Image(systemName: DownloadFormat.icon(for: item.fileName))
+            Image(systemName: DownloadFormat.icon(for: displayedName))
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(Theme.accent)
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.background))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(DisplayName.clean(item.fileName))
+                Text(displayedName)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
@@ -514,6 +521,19 @@ private struct DownloadRow: View {
         .onTapGesture { if selecting { onToggle() } }
         .animation(Motion.standard, value: selecting)
         .contextMenu { menu }
+        .alert("Rename Download", isPresented: $isRenaming) {
+            TextField("Filename", text: $renameText)
+            Button("Cancel", role: .cancel) { }
+            Button("Rename") {
+                do {
+                    try downloads.rename(item.id, to: renameText)
+                } catch {
+                    downloads.showToast("Rename failed: \(error.localizedDescription)")
+                }
+            }
+        } message: {
+            Text("The current file extension will be preserved.")
+        }
     }
 
     @ViewBuilder
@@ -553,6 +573,14 @@ private struct DownloadRow: View {
             }
             ShareLink(item: url) {
                 Label("Share", systemImage: "square.and.arrow.up")
+            }
+        }
+        if item.status == .completed {
+            Button {
+                renameText = displayedName
+                isRenaming = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
             }
         }
         Button {

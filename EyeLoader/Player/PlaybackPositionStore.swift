@@ -51,4 +51,13 @@ enum PlaybackPositionStore {
         }
         store(all)
     }
+
+    /// Moves a saved position to the filename key used after a download is renamed.
+    static func migrate(from oldKey: String, to newKey: String) {
+        guard oldKey != newKey else { return }
+        var all = load()
+        guard let entry = all.removeValue(forKey: oldKey) else { return }
+        all[newKey] = entry
+        store(all)
+    }
 }
