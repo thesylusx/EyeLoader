@@ -105,8 +105,13 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     /// Registers the message handler on a tab's web view (before its first page load) and clears the menu commands
     /// whenever that web view starts loading a new page.
+    /// A dedicated world shared by NovaSurf's userscript wrappers and native bridge only.
+    /// Website JavaScript executes in WKContentWorld.page and cannot access this world's handler.
+    static let contentWorld = WKContentWorld.world(name: "com.novasurf.userscripts")
+
     func attach(to webView: WKWebView) {
-        webView.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Self.handlerName)
+        let controller = webView.configuration.userContentController
+        controller.addScriptMessageHandler(self, contentWorld: Self.contentWorld, name: Self.handlerName)
         let oid = ObjectIdentifier(webView)
         loadObservers[oid] = webView.observe(\.isLoading) { [weak self] wv, _ in
             if wv.isLoading { self?.clearCommands(oid) }
@@ -117,6 +122,10 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         let oid = ObjectIdentifier(webView)
         loadObservers[oid] = nil
         clearCommands(oid)
+        webView.configuration.userContentController.removeScriptMessageHandler(
+            forName: Self.handlerName,
+            contentWorld: Self.contentWorld
+        )
     }
 
     private func clearCommands(_ oid: ObjectIdentifier) {
@@ -132,7 +141,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     func run(_ command: ScriptCommand, in webView: WKWebView) {
         guard let entry = entries[ObjectIdentifier(webView)]?.first(where: { $0.command.id == command.id }) else { return }
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(command.scriptID.uuidString))];if(s&&s.run){s.run(\(Self.js(entry.commandID)));}})();"
-        webView.evaluateJavaScript(js, in: entry.frame, in: .page, completionHandler: nil)
+        webView.evaluateJavaScript(js, in: entry.frame, in: Self.contentWorld, completionHandler: nil)
     }
 
     // MARK: Messages
@@ -142,9 +151,8 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
     private func isAuthorizedMessage(_ message: WKScriptMessage,
                                      script: UserScript,
                                      webView: WKWebView) -> Bool {
-        // This bridge is currently registered only in the page world. The isolated-world migration
-        // will change this expected world together with the script installation path.
-        guard message.world == .page,
+        // The page world cannot access the handler registered in this named content world.
+        guard message.world.name == Self.contentWorld.name,
               liveWebViews?().contains(where: { $0 === webView }) == true else { return false }
 
         let frame = message.frameInfo
@@ -353,7 +361,7 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         let value = json.map { Self.js($0) } ?? "null"
         let js = "(function(){var h=window[\(Self.js(Self.hubName))];var s=h&&h[\(Self.js(scriptID.uuidString))];if(s&&s.remote){s.remote(\(Self.js(key)),\(value));}})();"
         for webView in liveWebViews?() ?? [] where webView !== source {
-            webView.evaluateJavaScript(js, in: nil, in: .page, completionHandler: nil)
+            webView.evaluateJavaScript(js, in: nil, in: Self.contentWorld, completionHandler: nil)
         }
     }
 
