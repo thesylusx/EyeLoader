@@ -50,6 +50,19 @@ private enum DownloadFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/** Ordering options for the Downloads list. */
+private enum DownloadSort: String, CaseIterable, Identifiable {
+    case newest = "Newest first"
+    case oldest = "Oldest first"
+    case nameAscending = "Name: A–Z"
+    case nameDescending = "Name: Z–A"
+    case largest = "Largest first"
+    case smallest = "Smallest first"
+
+    var id: String { rawValue }
+
+}
+
 /// Downloads tab of the Library sheet: add-link field, filename search, status filter, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
@@ -57,6 +70,7 @@ struct DownloadsListView: View {
     @State private var linkText = ""
     @State private var searchText = ""
     @State private var filter = DownloadFilter.all
+    @State private var sort = DownloadSort.newest
     @State private var preview: PreviewItem?
     @State private var playing: PreviewItem?
     @State private var selecting = false
@@ -228,6 +242,23 @@ struct DownloadsListView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.textSecondary)
             Spacer()
+            Menu {
+                ForEach(DownloadSort.allCases) { option in
+                    Button {
+                        sort = option
+                    } label: {
+                        if sort == option {
+                            Label(option.rawValue, systemImage: "checkmark")
+                        } else {
+                            Text(option.rawValue)
+                        }
+                    }
+                }
+            } label: {
+                Label("Sort", systemImage: "arrow.up.arrow.down")
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .accessibilityLabel("Sort downloads")
             if selecting {
                 Button(allSelected ? "Select None" : "Select All") { toggleAll() }
                     .font(.system(size: 14, weight: .semibold))
@@ -308,10 +339,44 @@ struct DownloadsListView: View {
     /// Items matching the status filter whose displayed file name contains the query (case-insensitive).
     private var visibleItems: [DownloadItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return downloads.items.filter {
+        let matching = downloads.items.filter {
             filter.matches($0)
                 && (query.isEmpty || displayedName(for: $0).localizedCaseInsensitiveContains(query))
         }
+
+        return matching.sorted { lhs, rhs in
+            switch sort {
+            case .newest:
+                return lhs.createdAt == rhs.createdAt
+                    ? displayedName(for: lhs).localizedStandardCompare(displayedName(for: rhs)) == .orderedAscending
+                    : lhs.createdAt > rhs.createdAt
+            case .oldest:
+                return lhs.createdAt == rhs.createdAt
+                    ? displayedName(for: lhs).localizedStandardCompare(displayedName(for: rhs)) == .orderedAscending
+                    : lhs.createdAt < rhs.createdAt
+            case .nameAscending:
+                let comparison = displayedName(for: lhs).localizedStandardCompare(displayedName(for: rhs))
+                return comparison == .orderedSame ? lhs.createdAt > rhs.createdAt : comparison == .orderedAscending
+            case .nameDescending:
+                let comparison = displayedName(for: lhs).localizedStandardCompare(displayedName(for: rhs))
+                return comparison == .orderedSame ? lhs.createdAt > rhs.createdAt : comparison == .orderedDescending
+            case .largest:
+                let leftSize = sortableSize(for: lhs)
+                let rightSize = sortableSize(for: rhs)
+                return leftSize == rightSize ? lhs.createdAt > rhs.createdAt : leftSize > rightSize
+            case .smallest:
+                let leftSize = sortableSize(for: lhs)
+                let rightSize = sortableSize(for: rhs)
+                return leftSize == rightSize ? lhs.createdAt > rhs.createdAt : leftSize < rightSize
+            }
+        }
+    }
+
+    /// Prefer the known final size; fall back to received bytes when the server did not report it.
+    private func sortableSize(for item: DownloadItem) -> Int64 {
+        if item.status == .completed { return item.savedBytes }
+        if item.totalBytes > 0 { return item.totalBytes }
+        return downloads.receivedBytes(item)
     }
 
     private func displayedName(for item: DownloadItem) -> String {
