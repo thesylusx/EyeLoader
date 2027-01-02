@@ -7,6 +7,7 @@ import PhotosUI
 struct GeneralSettingsPage: View {
     @AppStorage(SearchEngine.storageKey) private var engineRaw: String = SearchEngine.google.rawValue
     @AppStorage(BrowserSettings.desktopDefaultKey) private var desktopDefault: Bool = false
+    @ObservedObject private var siteSettings = SiteSettingsStore.shared
 
     var body: some View {
         Form {
@@ -23,6 +24,11 @@ struct GeneralSettingsPage: View {
                     }
                 }
                 Toggle("Request desktop sites by default", isOn: $desktopDefault)
+                NavigationLink {
+                    CustomisedSitesSettingsPage()
+                } label: {
+                    LabeledContent("Website settings", value: "\(siteSettings.sites.count)")
+                }
             } header: {
                 Text("Browsing")
             } footer: {
@@ -30,6 +36,67 @@ struct GeneralSettingsPage: View {
             }
         }
         .settingsPage("General")
+    }
+}
+
+/// Overview of per-site overrides saved from Menu > Site.
+struct CustomisedSitesSettingsPage: View {
+    @ObservedObject private var store = SiteSettingsStore.shared
+
+    private var sites: [String] { store.sites.keys.sorted() }
+
+    var body: some View {
+        Form {
+            if sites.isEmpty {
+                Section {
+                    Text("No customised website settings yet.")
+                        .foregroundStyle(.secondary)
+                } footer: {
+                    Text("Open a website, choose Site from the browser menu, and change an option to add it here.")
+                }
+            } else {
+                Section {
+                    ForEach(sites, id: \.self) { site in
+                        let settings = store.sites[site] ?? SiteSettings()
+                        HStack(alignment: .center, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(site)
+                                    .font(.body.weight(.medium))
+                                Text(summary(for: settings))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Button("Reset", role: .destructive) {
+                                store.reset(host: site)
+                            }
+                            .font(.footnote)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } footer: {
+                    Text("These overrides apply to the listed site and its subdomains. Reset removes only that site's custom settings.")
+                }
+            }
+        }
+        .settingsPage("Website Settings")
+    }
+
+    private func summary(for settings: SiteSettings) -> String {
+        var values: [String] = []
+        if let desktop = settings.desktop {
+            values.append(desktop ? "Desktop site" : "Mobile site")
+        }
+        if let zoom = settings.zoom {
+            values.append("\(zoom)% zoom")
+        }
+        if let javaScript = settings.javaScript {
+            values.append(javaScript ? "JavaScript on" : "JavaScript off")
+        }
+        if let popupGuard = settings.popupGuard {
+            values.append(popupGuard ? "Pop-up guard on" : "Pop-up guard off")
+        }
+        return values.isEmpty ? "Custom settings" : values.joined(separator: " · ")
     }
 }
 

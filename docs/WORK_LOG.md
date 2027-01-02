@@ -109,3 +109,42 @@ Download reliability → tab management → consolidated browser regression → 
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+
+Branch: `feat/custom-site-settings-overview`
+Base: current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`
+
+### Changes
+- Added a Website settings entry under Settings > General > Browsing, with a live count of saved per-site overrides.
+- Added an overview of saved site domains and their active overrides: desktop/mobile mode, page zoom, JavaScript and pop-up guard.
+- Added a per-site Reset action using the existing `SiteSettingsStore.reset(host:)`; no new persistence key or settings engine was introduced.
+- Empty state explains how to add a site's settings from Menu > Site.
+
+### Verification
+- [x] Source changes reviewed against the existing `SiteSettingsStore` model and persistence behavior.
+- [ ] Swift syntax / XcodeGen / iOS Release build not run.
+- [ ] iPhone navigation, live count, empty state, override labels and reset behavior not tested.
+
+### Scope
+- Settings-only source work: customised-sites overview and JSON backup/restore. No Player, download engine, HLS, tab manager or userscript-runtime source changes.
+- No GitHub Actions workflow was triggered; no PR was merged.
+
+
+## 2026-12-26 — JSON Backup & Restore candidate
+
+Branch: `feat/custom-site-settings-overview` (continuing the existing Settings candidate to avoid another feature branch)
+
+### Changes
+- Added `Settings > Backup & Restore` with iOS Files JSON export/import.
+- Added versioned schema `com.novasurf.browser-backup` v1 and a 25 MB import limit.
+- Export includes persisted bookmarks, history, start-page shortcuts, userscripts, GM values, customised-site overrides and a controlled allowlist of browser preferences.
+- Import validates known keys and persisted model data, HTTP(S) URLs, item limits and schema before displaying a preview.
+- Restore verifies written values and restores the previous validated snapshot if verification fails. Restart is required to reload stores already held in memory.
+- Explicitly excludes cookies/login sessions, cache, downloaded files, active download tasks and custom wallpaper image bytes. Userscripts are executable; the UI warns to restore only trusted backups.
+
+### Verification
+- [x] Source-level data-key mapping checked against `Stores.swift`, `UserScripts.swift`, `UserScriptBridge.swift`, `SiteSettings.swift`, `BrowserSettings.swift`, `URLResolver.swift`, `ThemeManager` and `DownloadManager.clipboardKey`.
+- [ ] Swift syntax check / XcodeGen / iOS Release build not run.
+- [ ] Files export/import, malformed JSON, oversized file, preview, restore, rollback and restart behavior not tested on iPhone.
+- No GitHub Actions workflow was triggered and no PR was merged.

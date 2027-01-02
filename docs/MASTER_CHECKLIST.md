@@ -5,7 +5,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 ## A. Settings
 - [DONE] Settings hub (General, Start Page, Player & Media, Privacy & Data, Downloads, Userscripts, About), notifications toggle, Toolbox page
 - [DONE] Per-site settings (menu > Site): desktop site, page zoom, JavaScript, pop-up guard, ad blocking, reset
-- [PENDING] Overview list of all customised sites in Settings
+- [IN CODE - NOT BUILT] Overview list of customised sites in Settings (live count, per-site override summary and reset)
 
 ## B. Browser
 - [DONE] WKWebView tabs, tab switcher (bottom-up), address bar + suggestions, history, bookmarks, desktop site, dark page, find on page
@@ -15,7 +15,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 - [IN CODE - NOT BUILT] Tab gestures: address bar swipe (previous tab / new tab), long-press address = Copy Link / Share / Paste & Go; long-press tab count = new tab
 - [IN CODE - NOT BUILT] Page tools: save as PDF / screenshot (visible viewport screenshot only; video/DRM regions may be black)
 - [IN CODE - NOT BUILT] Start page search suggestions (local bookmarks/history data only)
-- [PENDING] Backup / restore (JSON via Files)
+- [IN CODE - NOT BUILT] Versioned JSON backup/restore via Files: bookmarks, history, shortcuts, userscripts, per-site settings and supported preferences; import validation, preview and read-back rollback are implemented. Build/device test pending.
 - [DROPPED] Private tab, DNS section
 
 ## C. Video detection & HLS
@@ -44,7 +44,7 @@ Updated: 2026-12-25. See `BRANCH_INTEGRATION_TRACKER.md` and `NovaSurf_FEATURE_I
 1. Build + test WKDownload resume on iPhone (critical owner-reported failure).
 2. Verify tab gestures, Page tools, start-page suggestions, and normal URLSession network auto-resume in one combined regression run.
 3. Audit actual multipart Range/206 behavior and background recovery.
-4. Settings customised-sites overview; backup/restore; Downloads search/filter/rename.
+4. Build and test the Settings overview + JSON backup/restore candidate; then Downloads search/filter/rename.
 5. Media player extras and HLS merge feasibility audit; codec-library work last.
 6. Follow DEVELOPMENT_ROADMAP.md for security, UI, tabs, ad blocker, userscripts, tools, and final stability.
 
@@ -72,3 +72,14 @@ All project documentation is canonical on `main`; implementation may remain on f
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+- [IN CODE - NOT BUILT] Added Settings > General > Browsing > Website settings. Lists saved per-site overrides and supports resetting one site's overrides through the existing store.
+- Build and iPhone verification remain pending; no workflow was triggered.
+
+
+## 2026-12-26 — Backup & Restore candidate
+- [IN CODE - NOT BUILT] Added Settings > Backup & Restore with JSON export/import, version and size validation, preview, executable-userscript warning, and read-back verification with rollback on mismatch.
+- Data covered: bookmarks, history, shortcuts, userscripts, GM values, customised-site settings, and supported browser preferences. Cookies, cache, downloaded files, active tasks and custom wallpaper images are excluded.
+- Restore writes validated data to the existing persistence keys; close and reopen the app to reload in-memory stores.
+- No build, Actions run or iPhone test has been performed.

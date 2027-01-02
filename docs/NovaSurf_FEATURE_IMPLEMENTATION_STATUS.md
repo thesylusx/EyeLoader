@@ -225,3 +225,15 @@ The active candidate is Draft PR #6 on `integration/download-stability`, 3 ahead
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## Supplementary Settings task — customised websites overview
+- **IN CODE — NOT BUILT:** Draft PR #7 (`feat/custom-site-settings-overview`) adds a Settings > General > Browsing overview of saved per-site overrides and individual reset.
+- It reuses the existing `SiteSettingsStore`; no new persistence format or migration is introduced.
+- Exact-head build and iPhone verification are pending.
+
+
+## Supplementary Settings task — JSON Backup & Restore
+- **IN CODE — NOT BUILT:** Draft PR #7 branch now also contains `Settings > Backup & Restore` JSON export/import.
+- Versioned v1 format, 25 MB cap, allowed-key validation, persisted-store decode validation, HTTP(S)-only URL validation, item caps, import preview, userscript execution warning, read-back verification and rollback snapshot.
+- Includes bookmarks, history, shortcuts, userscripts, GM values, customised-site overrides and supported preferences. Cookies, cache, downloads, active tasks and custom wallpaper bytes are excluded.
+- Restart required after restore. Exact-head build and iPhone verification are pending.

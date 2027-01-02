@@ -84,7 +84,7 @@ The download reliability source from the old `fix/webkit-download-resume` branch
 - PR #6 is 3 ahead / 0 behind main and changes exactly three download source files. No Xcode build or owner device test has been performed.
 - PR #3 is still awaiting grouped-tab device regression.
 - The cumulative browser feature branch is 164 ahead / 33 behind main and is not safe to merge directly.
-- Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → customised-sites overview → JSON backup/restore → HLS feasibility.
+- Work order: download reliability → Tab Groups regression → consolidated browser batch build/device test → Userscripts security → Settings PR #7 build/device verification → Downloads search/filter/rename → HLS feasibility.
 
 
 ## PR #6 integration warning — 2026-12-26
@@ -100,3 +100,13 @@ PR #6 (`integration/download-stability`) is the clean current-main candidate: 3 
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Settings follow-up
+- [IN CODE - NOT BUILT] Customised website settings overview implemented on `feat/custom-site-settings-overview`.
+- Remaining: exact-branch XcodeGen/iOS Release build and iPhone checks for empty state, saved overrides, live count and reset behavior.
+
+
+## 2026-12-26 — Backup & Restore source candidate
+- [IN CODE - NOT BUILT] Versioned JSON Backup & Restore UI and service added on `feat/custom-site-settings-overview` / Draft PR #7 to avoid creating another branch.
+- Verify iOS Files exporter/importer behavior, corrupt and oversized JSON rejection, data preview, successful restore, read-back rollback, app restart, and userscript warning on the exact branch.
+- Do not mark complete until XcodeGen/iOS Release build and owner iPhone checks pass.

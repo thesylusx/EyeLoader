@@ -104,3 +104,16 @@ After the main-only documentation updates, live compare now reports `integration
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Customised website settings overview
+- [IN CODE - NOT BUILT] Settings now has a Website settings overview under General. It lists saved per-site desktop/mobile, zoom, JavaScript and pop-up guard overrides, with an individual Reset action.
+- Uses the existing SiteSettingsStore and persistence key; no migration or duplicate settings store.
+- Xcode build and iPhone verification are pending. No Actions workflow was triggered.
+
+
+## 2026-12-26 — JSON Backup & Restore
+- [IN CODE - NOT BUILT] Added `EyeLoader/Views/BackupRestoreSettingsPage.swift` and a Settings hub entry.
+- Export produces a versioned JSON file through the iOS Files picker. Import checks the schema, allowed persistence keys, store decoding, HTTP(S) URLs, item limits and a 25 MB file cap before showing a preview.
+- Restore replaces the selected backup domains in existing UserDefaults keys, verifies the read-back and rolls back to a validated pre-import snapshot if verification fails. Restart NovaSurf after restore to reload the in-memory stores.
+- Included: bookmarks, history, shortcuts, userscripts, GM values, per-site settings and supported preferences. Excluded: cookies/login sessions, cache, downloads/active tasks and custom wallpaper image bytes.
+- Build and device verification remain pending. No Actions workflow was triggered.

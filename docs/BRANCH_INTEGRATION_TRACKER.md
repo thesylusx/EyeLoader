@@ -24,6 +24,7 @@ Do not merge a branch solely because it contains source commits. Reconcile it wi
 
 ## Open pull requests
 
+- **PR #7 — Settings:** Draft, `feat/custom-site-settings-overview` → `main`. Includes customised-sites overview and versioned JSON Backup & Restore; source-only, no build or device verification. Keep Draft.
 - **PR #6 — Download reliability:** Draft, `integration/download-stability` → `main`. GitHub compare currently reports 3 ahead / 0 behind and exactly three changed source files: `DownloadManager.swift`, `DownloadModels.swift`, `WebDownloadHandler.swift`. No build or iPhone test has been run. PR is clean and mergeable; keep Draft until build and device regression pass. Keep Draft.
 - **PR #3 — Advanced Tab Management:** Draft, `feat/advanced-tab-management` → `main`. Build run #41 succeeded and owner installed the IPA; group create/move/delete/relaunch regression still needs owner confirmation.
 - **PR #4:** Closed as superseded, not merged; its stale documentation diff was excluded from PR #6.\n- **PR #2:** Closed as superseded, not merged. Its download source work ultimately appears in PR #6.
@@ -67,3 +68,15 @@ Security audit note: the userscript bridge currently runs in the page world. A s
 ## 2026-12-26 — Final clean-branch preparation
 
 Main documentation is being finalized before creating the next source-only integration candidate. The candidate branch will be created from the resulting main HEAD and will contain only the three reviewed download source files. No build or device test has been run.
+
+## 2026-12-26 — Settings overview PR #7
+- `feat/custom-site-settings-overview` is based directly on current `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`.
+- Draft PR #7 adds the customised website settings overview in one focused source change plus synchronized status documentation.
+- Source review is complete; Xcode build and owner iPhone checks have not been run. Keep Draft.
+
+
+## 2026-12-26 — Combined Settings candidate
+- Draft PR #7 now contains both the customised-sites overview and JSON Backup & Restore, keeping the work on one branch rather than opening another feature branch.
+- Branch `feat/custom-site-settings-overview` remains based on `main` at `050f7d6061967da8ccc7fe35089741223c5fa343`; current compare is expected to be ahead-only. Recheck exact head before any build or merge.
+- Backup source includes versioned JSON, 25 MB import/export cap, known-key and model validation, preview, userscript warning, read-back verification and rollback on mismatch.
+- No Swift syntax check, XcodeGen/iOS Release build, Actions run or owner iPhone test has been performed. Keep PR #7 Draft.
