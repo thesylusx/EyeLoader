@@ -137,6 +137,57 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     // MARK: Messages
 
+    /// Defense-in-depth checks before any privileged GM operation. The page-world token is not an
+    /// authentication boundary; the native side independently checks tab, frame, origin and script scope.
+    private func isAuthorizedMessage(_ message: WKScriptMessage,
+                                     script: UserScript,
+                                     webView: WKWebView) -> Bool {
+        // This bridge is currently registered only in the page world. The isolated-world migration
+        // will change this expected world together with the script installation path.
+        guard message.world == .page,
+              liveWebViews?().contains(where: { $0 === webView }) == true else { return false }
+
+        let frame = message.frameInfo
+        if script.noFrames && !frame.isMainFrame { return false }
+
+        guard let url = frame.request.url,
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = url.host?.lowercased(),
+              !host.isEmpty else { return false }
+
+        // A frame's request URL must agree with WebKit's security origin. Opaque and mismatched
+        // origins are not allowed to invoke native capabilities.
+        let origin = frame.securityOrigin
+        let expectedPort = url.port ?? (scheme == "https" ? 443 : 80)
+        guard origin.protocol.lowercased() == scheme,
+              origin.host.lowercased() == host,
+              origin.port == expectedPort else { return false }
+
+        let href = url.absoluteString
+        let included = script.matchPatterns.isEmpty
+            || script.matchPatterns.contains { Self.matches(href, pattern: $0) }
+        guard included else { return false }
+        guard !script.excludePatterns.contains(where: { Self.matches(href, pattern: $0) }) else {
+            return false
+        }
+        return true
+    }
+
+    private static func matches(_ href: String, pattern: String) -> Bool {
+        let matcher = UserScriptCompiler.matcher(forMatch: pattern)
+        let options: NSRegularExpression.Options = [
+            matcher[1].contains("i") ? .caseInsensitive : [],
+            matcher[1].contains("m") ? .anchorsMatchLines : [],
+            matcher[1].contains("s") ? .dotMatchesLineSeparators : []
+        ]
+        guard let expression = try? NSRegularExpression(pattern: matcher[0], options: options) else {
+            return false
+        }
+        let range = NSRange(href.startIndex..<href.endIndex, in: href)
+        return expression.firstMatch(in: href, range: range) != nil
+    }
+
     func userContentController(_ userContentController: WKUserContentController,
                                didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
@@ -144,11 +195,12 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
               let token = body["token"] as? String, token == Self.sessionToken,
               let sid = body["script"] as? String, let scriptID = UUID(uuidString: sid),
               let type = body["type"] as? String,
-              let script = scriptProvider?(scriptID), script.enabled else {
+              let script = scriptProvider?(scriptID), script.enabled,
+              let webView = message.webView,
+              isAuthorizedMessage(message, script: script, webView: webView) else {
             replyHandler(nil, "Rejected")
             return
         }
-        let webView = message.webView
 
         switch type {
         case "setValue":
