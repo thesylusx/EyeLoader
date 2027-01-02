@@ -85,7 +85,8 @@ enum UserScriptCompiler {
         return scripts.filter { $0.enabled }.map { script in
             WKUserScript(source: wrap(script),
                          injectionTime: script.runsAtDocumentStart ? .atDocumentStart : .atDocumentEnd,
-                         forMainFrameOnly: script.noFrames)
+                         forMainFrameOnly: script.noFrames,
+                         in: UserScriptBridge.contentWorld)
         }
     }
 
@@ -171,8 +172,9 @@ enum UserScriptCompiler {
         "GM_notification", "GM"
     ]
 
-    /// Page filter (@match / @include / @exclude), the GM_ API, @require files, run-at timing and a try/catch
-    /// around the user's code. The GM_ internals live in their own closure; the user's code only sees the API names.
+    /// Isolated-world wrapper: page DOM remains shared, but website JavaScript globals are not.
+    /// unsafeWindow remains an alias for this isolated world's window; it intentionally does not expose page globals.
+    /// The GM_ internals live in their own closure; the user's code only sees the API names.
     private static func wrap(_ script: UserScript) -> String {
         let sid = jsonText(script.id.uuidString) ?? "\"\""
         let tok = jsonText(UserScriptBridge.sessionToken) ?? "\"\""
