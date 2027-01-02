@@ -63,9 +63,9 @@ struct ScriptCommand: Identifiable {
 
 // MARK: - Bridge
 
-/// Native side of the GM_ API. Page scripts reach it through the `eyeloaderGM` message handler (promise based, so
-/// every call gets exactly one reply). Each message carries the script id and a random per-launch token; messages
-/// without a known, enabled script or with the wrong token are rejected.
+/// Native side of the GM_ API. Isolated-world userscript wrappers reach it through the `eyeloaderGM` message
+/// handler (promise based, so every call gets exactly one reply). Each message carries the script id and a
+/// random per-launch token; messages without a known, enabled script or with the wrong token are rejected.
 final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     static let shared = UserScriptBridge()
     static let handlerName = "eyeloaderGM"
@@ -103,12 +103,12 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     // MARK: Tabs
 
-    /// Registers the message handler on a tab's web view (before its first page load) and clears the menu commands
-    /// whenever that web view starts loading a new page.
     /// A dedicated world shared by NovaSurf's userscript wrappers and native bridge only.
     /// Website JavaScript executes in WKContentWorld.page and cannot access this world's handler.
     static let contentWorld = WKContentWorld.world(name: "com.novasurf.userscripts")
 
+    /// Registers the isolated-world message handler before the tab's first page load.
+    /// Clears menu commands whenever that web view starts loading a new page.
     func attach(to webView: WKWebView) {
         let controller = webView.configuration.userContentController
         controller.addScriptMessageHandler(self, contentWorld: Self.contentWorld, name: Self.handlerName)
