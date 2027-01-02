@@ -3,6 +3,7 @@ import WebKit
 import Combine
 import UIKit
 import UserNotifications
+import UniformTypeIdentifiers
 
 // MARK: - GM_setValue storage
 
@@ -173,8 +174,13 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
                 replyHandler(nil, "Clipboard text is missing")
                 return
             }
+            let format = (body["format"] as? String ?? "text").lowercased()
             DispatchQueue.main.async {
-                UIPasteboard.general.string = text
+                if format == "html" || format == "text/html" {
+                    UIPasteboard.general.setItems([[UTType.html.identifier: text]])
+                } else {
+                    UIPasteboard.general.string = text
+                }
                 replyHandler(true, nil)
             }
 
