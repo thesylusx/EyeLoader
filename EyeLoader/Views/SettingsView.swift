@@ -73,7 +73,14 @@ struct SettingsView: View {
             .settingsPage("Settings")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Theme.surface))
+                    }
+                    .accessibilityLabel("Close Settings")
                 }
             }
         }

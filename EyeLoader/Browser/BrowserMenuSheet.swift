@@ -125,15 +125,28 @@ struct BrowserMenuSheet: View {
     // MARK: Pieces
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(tab.isHome ? "EyeLoader" : tab.title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(Theme.textPrimary)
-                .lineLimit(1)
-            Text(pageURL?.host ?? "Menu")
-                .font(.system(size: 13))
-                .foregroundColor(Theme.textSecondary)
-                .lineLimit(1)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tab.isHome ? "NovaSurf" : tab.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundColor(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(pageURL?.host ?? "Menu")
+                    .font(.system(size: 13))
+                    .foregroundColor(Theme.textSecondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(Theme.textPrimary)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Theme.surface))
+                    .overlay(Circle().stroke(Theme.surfaceStroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close Menu")
         }
     }
 

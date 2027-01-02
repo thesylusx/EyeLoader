@@ -5,6 +5,22 @@ enum LibraryTab: String, CaseIterable, Identifiable {
     case history = "History"
     case downloads = "Downloads"
     var id: String { rawValue }
+
+    var icon: String {
+        switch self {
+        case .bookmarks: return "bookmark.fill"
+        case .history: return "clock.fill"
+        case .downloads: return "arrow.down.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .bookmarks: return Color(uiColor: UIColor(hex: 0xF2B84B))
+        case .history: return Color(uiColor: UIColor(hex: 0x35B8D8))
+        case .downloads: return Theme.accent
+        }
+    }
 }
 
 /// Bookmarks + History + Downloads sheet.
@@ -16,22 +32,79 @@ struct LibraryView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selection: LibraryTab
+    @Binding private var selection: LibraryTab
 
-    init(initialTab: LibraryTab = .bookmarks) {
-        _selection = State(initialValue: initialTab)
+    init(selection: Binding<LibraryTab>) {
+        self._selection = selection
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("", selection: $selection) {
+                if downloads.activeCount > 0 {
+                    Button {
+                        selection = .downloads
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
+                                Image(systemName: "arrow.down.circle.fill")
+                                    .foregroundColor(Theme.accent)
+                                Text(downloads.activeCount == 1
+                                     ? "1 download in progress"
+                                     : "\(downloads.activeCount) downloads in progress")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(Theme.textPrimary)
+                                Spacer()
+                                Text("View")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.accent)
+                            }
+                            if let progress = downloads.overallFraction {
+                                ProgressView(value: progress)
+                                    .tint(Theme.accent)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.surfaceStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                }
+
+                HStack(spacing: 8) {
                     ForEach(LibraryTab.allCases) { tab in
-                        Text(tab.rawValue).tag(tab)
+                        Button {
+                            withAnimation(Motion.standard) { selection = tab }
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 12, weight: .semibold))
+                                Text(tab.rawValue)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
+                            }
+                            .foregroundColor(tab.tint)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(tab.tint.opacity(selection == tab ? 0.22 : 0.07))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(tab.tint.opacity(selection == tab ? 0.55 : 0.16), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selection == tab ? .isSelected : [])
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
 
                 switch selection {
                 case .bookmarks: bookmarkList
@@ -39,6 +112,34 @@ struct LibraryView: View {
                 case .downloads: DownloadsListView()
                 }
             }
+            .overlay(alignment: .top) {
+                if let message = downloads.toast {
+                    Button {
+                        withAnimation(Motion.standard) { selection = .downloads }
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "bell.badge.fill")
+                            Text(message)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Capsule().fill(Theme.accent))
+                        .shadow(color: .black.opacity(0.22), radius: 8, x: 0, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.standard, value: downloads.toast)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Library")
             .navigationBarTitleDisplayMode(.inline)
@@ -51,7 +152,14 @@ struct LibraryView: View {
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Theme.textPrimary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(Theme.surface))
+                    }
+                    .accessibilityLabel("Close Library")
                 }
             }
         }
