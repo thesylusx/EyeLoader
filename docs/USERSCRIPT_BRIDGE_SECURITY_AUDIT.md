@@ -46,7 +46,24 @@ Branch `security/userscript-bridge-containment` adds native checks before dispat
 - Frame request URL must be HTTP(S), and its scheme/host/effective port must match WebKit's security origin.
 - Native matching enforces the script's `@match` / `@include` and `@exclude` patterns rather than trusting the page-side JavaScript filter.
 
-This is defense-in-depth only. The bridge remains in the page world, so it does not remove the original page-world tampering weakness. The next security batch is migration to a dedicated named `WKContentWorld`, with an explicit compatibility strategy for `unsafeWindow` and GM APIs.
+This first batch is defense-in-depth only. It was followed by the isolation batch below, which moves both userscript execution and the native message handler into a dedicated named `WKContentWorld`.
+
+## Implementation status — isolated execution batch
+
+Branch `security/userscript-bridge-containment` now also:
+- Defines the dedicated world `com.novasurf.userscripts`.
+- Compiles every userscript wrapper into that world using the `WKUserScript` content-world initializer.
+- Registers `eyeloaderGM` only in that same named world; the page-world handler registration has been removed.
+- Checks the incoming message's content-world name natively before dispatching any privileged operation.
+- Executes native-to-userscript menu callbacks and cross-tab value-change broadcasts in the isolated world.
+- Removes the handler from that exact content world when a tab detaches.
+- Keeps DOM APIs available because the DOM is shared between WebKit worlds, while page JavaScript globals remain separate.
+
+### `unsafeWindow` compatibility boundary
+
+The wrapper still provides the `unsafeWindow` parameter name, but it now aliases the userscript's isolated-world `window`. It does **not** expose page-world JavaScript globals. This is intentional: exposing the actual page global would reintroduce the trust-boundary weakness this change is designed to remove. Scripts that depend on page-defined globals through `unsafeWindow` may need adaptation; ordinary DOM access, `window` APIs available in the isolated world, and the GM APIs remain available.
+
+This completes the source-level isolation migration, but not the release gate. A build and focused iPhone regression are still required before merging this security-sensitive PR.
 
 ## Required regression and security tests
 
