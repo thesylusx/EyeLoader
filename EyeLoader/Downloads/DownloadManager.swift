@@ -12,6 +12,8 @@ enum DownloadRenameError: LocalizedError {
     case filenameTooLong
     case duplicateName
     case moveFailed(String)
+    case persistenceFailed(String)
+    case rollbackFailed(persistence: String, rollback: String)
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +35,10 @@ enum DownloadRenameError: LocalizedError {
             return "A file with that name already exists."
         case .moveFailed(let reason):
             return "Could not rename the downloaded file: \(reason)"
+        case .persistenceFailed(let reason):
+            return "The file was renamed, but the download list could not be saved: \(reason). The rename was rolled back."
+        case .rollbackFailed(let persistence, let rollback):
+            return "The download list could not be saved (\(persistence)), and the file could not be restored (\(rollback))."
         }
     }
 }
@@ -486,10 +492,29 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
             throw DownloadRenameError.moveFailed(error.localizedDescription)
         }
 
-        PlaybackPositionStore.migrate(from: oldName, to: destinationName)
+        let oldRenamedFileName = items[i].renamedFileName
         items[i].savedFileName = destinationName
         items[i].renamedFileName = destinationName
-        persist()
+
+        do {
+            let data = try JSONEncoder().encode(items)
+            try data.write(to: Self.indexURL, options: .atomic)
+        } catch {
+            let persistenceReason = error.localizedDescription
+            items[i].savedFileName = oldName
+            items[i].renamedFileName = oldRenamedFileName
+            do {
+                try fm.moveItem(at: destination, to: source)
+            } catch {
+                throw DownloadRenameError.rollbackFailed(
+                    persistence: persistenceReason,
+                    rollback: error.localizedDescription
+                )
+            }
+            throw DownloadRenameError.persistenceFailed(persistenceReason)
+        }
+
+        PlaybackPositionStore.migrate(from: oldName, to: destinationName)
         showToast("Renamed to \(destinationName)")
     }
 
