@@ -1,6 +1,8 @@
 import Foundation
 import WebKit
 import Combine
+import UIKit
+import UserNotifications
 
 // MARK: - GM_setValue storage
 
@@ -63,7 +65,7 @@ struct ScriptCommand: Identifiable {
 /// Native side of the GM_ API. Page scripts reach it through the `eyeloaderGM` message handler (promise based, so
 /// every call gets exactly one reply). Each message carries the script id and a random per-launch token; messages
 /// without a known, enabled script or with the wrong token are rejected.
-final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply {
+final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandlerWithReply, UNUserNotificationCenterDelegate {
     static let shared = UserScriptBridge()
     static let handlerName = "eyeloaderGM"
     /// Random per app launch; compiled into every script and checked on every message.
@@ -166,6 +168,19 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
             broadcast(scriptID: scriptID, key: key, json: nil, except: webView)
             replyHandler(true, nil)
 
+        case "setClipboard":
+            guard let text = body["text"] as? String else {
+                replyHandler(nil, "Clipboard text is missing")
+                return
+            }
+            DispatchQueue.main.async {
+                UIPasteboard.general.string = text
+                replyHandler(true, nil)
+            }
+
+        case "notification":
+            scheduleNotification(body, reply: replyHandler)
+
         case "xhr":
             performRequest(body, script: script, message: message, reply: replyHandler)
 
@@ -218,6 +233,60 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
         default:
             replyHandler(nil, "Unknown request")
         }
+    }
+
+
+    // MARK: GM_setClipboard / GM_notification
+
+    /// Posts a local notification after checking/requesting the user's notification permission.
+    private func scheduleNotification(_ body: [String: Any],
+                                      reply: @escaping (Any?, String?) -> Void) {
+        let center = UNUserNotificationCenter.current()
+        center.getNotificationSettings { settings in
+            let enqueue: () -> Void = {
+                let content = UNMutableNotificationContent()
+                content.title = (body["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                content.body = (body["text"] as? String) ?? ""
+                content.sound = (body["silent"] as? Bool ?? false) ? nil : .default
+                let request = UNNotificationRequest(
+                    identifier: "userscript.\\(UUID().uuidString)",
+                    content: content,
+                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+                )
+                center.add(request) { error in
+                    if let error = error {
+                        reply(nil, error.localizedDescription)
+                    } else {
+                        reply(true, nil)
+                    }
+                }
+            }
+
+            switch settings.authorizationStatus {
+            case .authorized, .provisional, .ephemeral:
+                enqueue()
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+                    if let error = error {
+                        reply(nil, error.localizedDescription)
+                    } else if granted {
+                        enqueue()
+                    } else {
+                        reply(nil, "Notification permission was not granted")
+                    }
+                }
+            case .denied:
+                reply(nil, "Notifications are disabled for NovaSurf in iOS Settings")
+            @unknown default:
+                reply(nil, "Notification permission status is unavailable")
+            }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .list, .sound])
     }
 
     // MARK: Values -> other tabs
