@@ -21,12 +21,42 @@ private enum DisplayName {
     }
 }
 
-/// Downloads tab of the Library sheet: add-link field, filename search, progress rows, offline file list, multi-select (bulk share / delete).
+/// Status filter chips shown above the download list.
+private enum DownloadFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case downloading = "Downloading"
+    case completed = "Completed"
+    case paused = "Paused"
+    case failed = "Failed"
+
+    var id: String { rawValue }
+
+    func matches(_ item: DownloadItem) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .downloading:
+            switch item.status {
+            case .queued, .probing, .downloading, .merging: return true
+            default: return false
+            }
+        case .completed:
+            return item.status == .completed
+        case .paused:
+            return item.status == .paused
+        case .failed:
+            return item.status == .failed
+        }
+    }
+}
+
+/// Downloads tab of the Library sheet: add-link field, filename search, status filter, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     @State private var linkText = ""
     @State private var searchText = ""
+    @State private var filter = DownloadFilter.all
     @State private var preview: PreviewItem?
     @State private var playing: PreviewItem?
     @State private var selecting = false
@@ -40,6 +70,7 @@ struct DownloadsListView: View {
                 emptyState
             } else {
                 searchRow
+                filterRow
                 selectHeader
                 if visibleItems.isEmpty {
                     noMatchState
@@ -136,6 +167,31 @@ struct DownloadsListView: View {
         .padding(.bottom, 10)
     }
 
+    private var filterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DownloadFilter.allCases) { option in
+                    Button {
+                        filter = option
+                    } label: {
+                        Text(option.rawValue)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(filter == option ? Theme.accent : Theme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Capsule().fill(Theme.surface))
+                            .overlay(Capsule().stroke(filter == option ? Theme.accent : Theme.surfaceStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(filter == option ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 1)
+        }
+        .padding(.bottom, 9)
+    }
+
     private var emptyState: some View {
         VStack(spacing: 10) {
             Spacer()
@@ -204,7 +260,7 @@ struct DownloadsListView: View {
                 .listRowBackground(Theme.surface)
             }
             .onDelete { offsets in
-                // Offsets index the rows on screen, which may be a search result.
+                // Offsets index the rows on screen, which may be searched and/or filtered.
                 let shown = visibleItems
                 let ids = offsets.map { shown[$0].id }
                 for id in ids { downloads.remove(id, deleteFile: false) }
@@ -247,14 +303,14 @@ struct DownloadsListView: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    // MARK: Search logic
+    // MARK: Search and filter logic
 
-    /// All items, or those whose displayed file name contains the query (case-insensitive).
+    /// Items matching the status filter whose displayed file name contains the query (case-insensitive).
     private var visibleItems: [DownloadItem] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return downloads.items }
         return downloads.items.filter {
-            DisplayName.clean($0.fileName).localizedCaseInsensitiveContains(query)
+            filter.matches($0)
+                && (query.isEmpty || DisplayName.clean($0.fileName).localizedCaseInsensitiveContains(query))
         }
     }
 
@@ -299,11 +355,12 @@ struct DownloadsListView: View {
         selected = []
     }
 
-    /// Rows hidden by the search (or removed) are deselected, so bulk actions never touch unseen items.
+    /// Rows hidden by search or filter (or removed) are deselected, so bulk actions never touch unseen items.
     private func pruneSelection(keeping ids: [UUID]) {
         selected.formIntersection(ids)
         if downloads.items.isEmpty {
             searchText = ""
+            filter = .all
             endSelecting()
         }
     }
