@@ -42,6 +42,12 @@ struct SettingsView: View {
                                        title: "Privacy & Data", subtitle: "History, cookies, cache")
                     }
                     NavigationLink {
+                        BackupRestoreSettingsPage()
+                    } label: {
+                        SettingsHubRow(icon: "externaldrive.fill", color: .indigo,
+                                       title: "Backup & Restore", subtitle: "Export or restore browser data")
+                    }
+                    NavigationLink {
                         DownloadsSettingsPage()
                     } label: {
                         SettingsHubRow(icon: "arrow.down.circle.fill", color: .green,
