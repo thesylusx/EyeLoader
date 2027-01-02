@@ -2,6 +2,47 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+enum DownloadRenameError: LocalizedError {
+    case itemNotFound
+    case notCompleted
+    case fileMissing
+    case emptyName
+    case leadingDot
+    case invalidCharacters
+    case filenameTooLong
+    case duplicateName
+    case moveFailed(String)
+    case persistenceFailed(String)
+    case rollbackFailed(persistence: String, rollback: String)
+
+    var errorDescription: String? {
+        switch self {
+        case .itemNotFound:
+            return "This download is no longer in the list."
+        case .notCompleted:
+            return "Only completed downloads can be renamed."
+        case .fileMissing:
+            return "The downloaded file could not be found."
+        case .emptyName:
+            return "Enter a filename."
+        case .leadingDot:
+            return "Filenames cannot start with a dot."
+        case .invalidCharacters:
+            return "The filename contains characters that are not allowed."
+        case .filenameTooLong:
+            return "The filename must be 255 bytes or fewer."
+        case .duplicateName:
+            return "A file with that name already exists."
+        case .moveFailed(let reason):
+            return "Could not rename the downloaded file: \(reason)"
+        case .persistenceFailed(let reason):
+            return "The file was renamed, but the download list could not be saved: \(reason). The rename was rolled back."
+        case .rollbackFailed(let persistence, let rollback):
+            return "The download list could not be saved (\(persistence)), and the file could not be restored (\(rollback))."
+        }
+    }
+}
+
 /// Download engine.
 ///
 /// - One background `URLSession` (survives app suspension / relaunch).
@@ -404,6 +445,77 @@ final class DownloadManager: NSObject, ObservableObject, URLSessionDownloadDeleg
         guard item.status == .completed, let name = item.savedFileName else { return nil }
         let url = Self.downloadsDir.appendingPathComponent(name)
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func rename(_ id: UUID, to proposedName: String) throws {
+        guard let i = index(of: id) else { throw DownloadRenameError.itemNotFound }
+        guard items[i].status == .completed, let oldName = items[i].savedFileName else {
+            throw DownloadRenameError.notCompleted
+        }
+
+        let fm = FileManager.default
+        let source = Self.downloadsDir.appendingPathComponent(oldName)
+        guard fm.fileExists(atPath: source.path) else { throw DownloadRenameError.fileMissing }
+
+        let trimmedName = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { throw DownloadRenameError.emptyName }
+        guard !trimmedName.hasPrefix(".") else { throw DownloadRenameError.leadingDot }
+
+        let invalidCharacters = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
+        guard trimmedName.unicodeScalars.allSatisfy({ !invalidCharacters.contains($0) }) else {
+            throw DownloadRenameError.invalidCharacters
+        }
+
+        let fileExtension = (oldName as NSString).pathExtension
+        let baseName: String
+        if !fileExtension.isEmpty, !(trimmedName as NSString).pathExtension.isEmpty {
+            baseName = (trimmedName as NSString).deletingPathExtension
+        } else {
+            baseName = trimmedName
+        }
+        guard !baseName.isEmpty else { throw DownloadRenameError.emptyName }
+        let destinationName = fileExtension.isEmpty ? baseName : "\(baseName).\(fileExtension)"
+        guard destinationName.utf8.count <= 255 else { throw DownloadRenameError.filenameTooLong }
+        guard destinationName != oldName else { return }
+
+        let destination = Self.downloadsDir.appendingPathComponent(destinationName)
+        guard !fm.fileExists(atPath: destination.path),
+              !items.contains(where: {
+                  $0.id != id && $0.status == .completed && $0.savedFileName == destinationName
+              }) else {
+            throw DownloadRenameError.duplicateName
+        }
+
+        do {
+            try fm.moveItem(at: source, to: destination)
+        } catch {
+            throw DownloadRenameError.moveFailed(error.localizedDescription)
+        }
+
+        let oldRenamedFileName = items[i].renamedFileName
+        items[i].savedFileName = destinationName
+        items[i].renamedFileName = destinationName
+
+        do {
+            let data = try JSONEncoder().encode(items)
+            try data.write(to: Self.indexURL, options: .atomic)
+        } catch {
+            let persistenceReason = error.localizedDescription
+            items[i].savedFileName = oldName
+            items[i].renamedFileName = oldRenamedFileName
+            do {
+                try fm.moveItem(at: destination, to: source)
+            } catch {
+                throw DownloadRenameError.rollbackFailed(
+                    persistence: persistenceReason,
+                    rollback: error.localizedDescription
+                )
+            }
+            throw DownloadRenameError.persistenceFailed(persistenceReason)
+        }
+
+        PlaybackPositionStore.migrate(from: oldName, to: destinationName)
+        showToast("Renamed to \(destinationName)")
     }
 
     func receivedBytes(_ item: DownloadItem) -> Int64 {

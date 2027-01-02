@@ -1,10 +1,13 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// Needed so iOS can wake the app for finished background downloads.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Allow userscript notifications to appear while NovaSurf is open.
+        UNUserNotificationCenter.current().delegate = UserScriptBridge.shared
         // Creates the background session early, also when the app is relaunched in the background.
         _ = DownloadManager.shared
         // Watches download status changes to post local notifications (also while running in the background).

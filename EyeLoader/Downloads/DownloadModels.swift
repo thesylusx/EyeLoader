@@ -51,6 +51,8 @@ struct DownloadItem: Codable, Identifiable, Equatable {
     var createdAt = Date()
     /// File name inside Documents/Downloads (never an absolute path: the container path changes on reinstall)
     var savedFileName: String?
+    /// User-selected display name for a completed download. Optional for older persisted records.
+    var renamedFileName: String? = nil
     var savedBytes: Int64 = 0
     /// true = handled by WebKit itself (WKDownload) inside the page's own session; optional so older
     /// items.json files (v0.3.0) still decode.
