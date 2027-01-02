@@ -254,8 +254,21 @@ enum UserScriptCompiler {
               return s;
             }
             function GM_log() { try { console.log.apply(console, arguments); } catch (e) {} }
-            function GM_setClipboard() { console.warn("[EyeLoader] GM_setClipboard is not supported"); }
-            function GM_notification() { console.warn("[EyeLoader] GM_notification is not supported"); }
+            function GM_setClipboard(data, info) {
+              var text = (data === undefined || data === null) ? "" : String(data);
+              var type = (info && typeof info === "object" && info.type) ? String(info.type) : "text";
+              return call("setClipboard", { text: text, format: type });
+            }
+            function GM_notification(details, title, image, onclick) {
+              var d = (details && typeof details === "object")
+                ? details
+                : { text: details, title: title };
+              return call("notification", {
+                title: String(d.title || NAME),
+                text: String(d.text || d.body || ""),
+                silent: !!d.silent
+              });
+            }
 
             // ---- values (native storage shared by all pages and tabs; reads are answered from a snapshot) ----
             function fire(k, o, n, remote) {
