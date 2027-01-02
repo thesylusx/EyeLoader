@@ -21,11 +21,12 @@ private enum DisplayName {
     }
 }
 
-/// Downloads tab of the Library sheet: add-link field, progress rows, offline file list, multi-select (bulk share / delete).
+/// Downloads tab of the Library sheet: add-link field, filename search, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     @State private var linkText = ""
+    @State private var searchText = ""
     @State private var preview: PreviewItem?
     @State private var playing: PreviewItem?
     @State private var selecting = false
@@ -38,8 +39,13 @@ struct DownloadsListView: View {
             if downloads.items.isEmpty {
                 emptyState
             } else {
+                searchRow
                 selectHeader
-                list
+                if visibleItems.isEmpty {
+                    noMatchState
+                } else {
+                    list
+                }
             }
         }
         .sheet(item: $preview) { item in
@@ -53,7 +59,7 @@ struct DownloadsListView: View {
             if selecting { selectionBar }
         }
         .animation(Motion.standard, value: selecting)
-        .onChange(of: downloads.items.count) { _ in pruneSelection() }
+        .onChange(of: visibleItems.map { $0.id }) { ids in pruneSelection(keeping: ids) }
         .confirmationDialog(deleteTitle,
                             isPresented: $confirmDelete,
                             titleVisibility: .visible) {
@@ -96,6 +102,40 @@ struct DownloadsListView: View {
         .padding(.bottom, 10)
     }
 
+    private var searchRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14))
+                .foregroundColor(Theme.textSecondary)
+
+            TextField("Search downloads", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .submitLabel(.search)
+                .font(.system(size: 14))
+                .foregroundColor(Theme.textPrimary)
+                .tint(Theme.accent)
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(Capsule().fill(Theme.surface))
+        .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
     private var emptyState: some View {
         VStack(spacing: 10) {
             Spacer()
@@ -111,10 +151,24 @@ struct DownloadsListView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var noMatchState: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 40, weight: .light))
+                .foregroundColor(Theme.textSecondary)
+            Text("No matching downloads")
+                .font(.system(size: 15))
+                .foregroundColor(Theme.textSecondary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     /// "N items" + Select, or "N selected" + Select All / Done.
     private var selectHeader: some View {
         HStack(spacing: 14) {
-            Text(selecting ? "\(selected.count) selected" : (downloads.items.count == 1 ? "1 item" : "\(downloads.items.count) items"))
+            Text(selecting ? "\(selected.count) selected" : (visibleItems.count == 1 ? "1 item" : "\(visibleItems.count) items"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.textSecondary)
             Spacer()
@@ -135,7 +189,7 @@ struct DownloadsListView: View {
 
     private var list: some View {
         List {
-            ForEach(downloads.items) { item in
+            ForEach(visibleItems) { item in
                 DownloadRow(
                     item: item,
                     selecting: selecting,
@@ -150,7 +204,9 @@ struct DownloadsListView: View {
                 .listRowBackground(Theme.surface)
             }
             .onDelete { offsets in
-                let ids = offsets.map { downloads.items[$0].id }
+                // Offsets index the rows on screen, which may be a search result.
+                let shown = visibleItems
+                let ids = offsets.map { shown[$0].id }
                 for id in ids { downloads.remove(id, deleteFile: false) }
             }
         }
@@ -191,10 +247,21 @@ struct DownloadsListView: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    // MARK: Search logic
+
+    /// All items, or those whose displayed file name contains the query (case-insensitive).
+    private var visibleItems: [DownloadItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return downloads.items }
+        return downloads.items.filter {
+            DisplayName.clean($0.fileName).localizedCaseInsensitiveContains(query)
+        }
+    }
+
     // MARK: Selection logic
 
     private var selectedItems: [DownloadItem] {
-        downloads.items.filter { selected.contains($0.id) }
+        visibleItems.filter { selected.contains($0.id) }
     }
 
     /// Only finished files can be shared.
@@ -207,7 +274,7 @@ struct DownloadsListView: View {
     }
 
     private var allSelected: Bool {
-        !downloads.items.isEmpty && selected.count == downloads.items.count
+        !visibleItems.isEmpty && visibleItems.allSatisfy { selected.contains($0.id) }
     }
 
     private var deleteTitle: String {
@@ -223,7 +290,7 @@ struct DownloadsListView: View {
         if allSelected {
             selected = []
         } else {
-            selected = Set(downloads.items.map { $0.id })
+            selected = Set(visibleItems.map { $0.id })
         }
     }
 
@@ -232,10 +299,13 @@ struct DownloadsListView: View {
         selected = []
     }
 
-    private func pruneSelection() {
-        let ids = Set(downloads.items.map { $0.id })
-        selected = selected.intersection(ids)
-        if ids.isEmpty { endSelecting() }
+    /// Rows hidden by the search (or removed) are deselected, so bulk actions never touch unseen items.
+    private func pruneSelection(keeping ids: [UUID]) {
+        selected.formIntersection(ids)
+        if downloads.items.isEmpty {
+            searchText = ""
+            endSelecting()
+        }
     }
 
     private func deleteSelected(files: Bool) {
