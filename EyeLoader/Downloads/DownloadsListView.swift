@@ -61,16 +61,6 @@ private enum DownloadSort: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var symbol: String {
-        switch self {
-        case .newest: return "clock"
-        case .oldest: return "clock.arrow.circlepath"
-        case .nameAscending: return "textaz"
-        case .nameDescending: return "textza"
-        case .largest: return "arrow.down.to.line"
-        case .smallest: return "arrow.up.to.line"
-        }
-    }
 }
 
 /// Downloads tab of the Library sheet: add-link field, filename search, status filter, progress rows, offline file list, multi-select (bulk share / delete).
