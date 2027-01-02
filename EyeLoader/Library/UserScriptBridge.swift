@@ -176,11 +176,10 @@ final class UserScriptBridge: NSObject, ObservableObject, WKScriptMessageHandler
 
     private static func matches(_ href: String, pattern: String) -> Bool {
         let matcher = UserScriptCompiler.matcher(forMatch: pattern)
-        let options: NSRegularExpression.Options = [
-            matcher[1].contains("i") ? .caseInsensitive : [],
-            matcher[1].contains("m") ? .anchorsMatchLines : [],
-            matcher[1].contains("s") ? .dotMatchesLineSeparators : []
-        ]
+        var options: NSRegularExpression.Options = []
+        if matcher[1].contains("i") { options.insert(.caseInsensitive) }
+        if matcher[1].contains("m") { options.insert(.anchorsMatchLines) }
+        if matcher[1].contains("s") { options.insert(.dotMatchesLineSeparators) }
         guard let expression = try? NSRegularExpression(pattern: matcher[0], options: options) else {
             return false
         }
