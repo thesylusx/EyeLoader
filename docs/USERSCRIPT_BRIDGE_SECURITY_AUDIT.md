@@ -37,6 +37,17 @@ These checks are defense-in-depth. They reduce cross-frame, stale-tab, and scope
 4. **Privileged API review:** keep `@connect` semantics explicit; validate URL schemes, host matching, redirect destinations, header handling, download filenames, and message payload sizes. Preserve current script IDs and stored GM values.
 5. **Lifecycle:** remove handlers/observers and clear menu-command state when a tab closes; reject messages from stale or detached WebViews.
 
+## Implementation status — first containment batch
+
+Branch `security/userscript-bridge-containment` adds native checks before dispatching any privileged GM message:
+- Message must arrive from the currently registered page content world.
+- The source WKWebView must still be present in BrowserManager's live-tab list.
+- `@noframes` scripts are rejected in subframes.
+- Frame request URL must be HTTP(S), and its scheme/host/effective port must match WebKit's security origin.
+- Native matching enforces the script's `@match` / `@include` and `@exclude` patterns rather than trusting the page-side JavaScript filter.
+
+This is defense-in-depth only. The bridge remains in the page world, so it does not remove the original page-world tampering weakness. The next security batch is migration to a dedicated named `WKContentWorld`, with an explicit compatibility strategy for `unsafeWindow` and GM APIs.
+
 ## Required regression and security tests
 
 - A page script attempts to call `eyeloaderGM` directly and forge a message for an installed script.
