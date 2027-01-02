@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="NovaSurf app icon">
+  <defs>
+    <radialGradient id="bg" cx="0.7" cy="0.22" r="0.98">
+      <stop offset="0" stop-color="#1B2B72"/>
+      <stop offset="0.42" stop-color="#111B4A"/>
+      <stop offset="1" stop-color="#070B1E"/>
+    </radialGradient>
+    <linearGradient id="gArm" x1="282" y1="705" x2="742" y2="705" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#21E6D6"/>
+      <stop offset="0.35" stop-color="#35B4FF"/>
+      <stop offset="0.7" stop-color="#6E63FF"/>
+      <stop offset="1" stop-color="#A45CFF"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="0.55" stop-color="#CBF6FF"/>
+      <stop offset="1" stop-color="#6CC9FF"/>
+    </linearGradient>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="46"/>
+    </filter>
+    <filter id="soft2" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="shadow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="20"/>
+    </filter>
+    <filter id="soft3" x="-140%" y="-140%" width="380%" height="380%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <path id="arm" d="M282.2 704.8A300 300 0 0 0 741.8 704.8A638.3 638.3 0 0 0 282.2 704.8Z"/>
+    <path id="shine" d="M335.9 737.4A286 286 0 0 0 688.1 737.4"/>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+
+  <g transform="rotate(14 512 512)">
+    <g filter="url(#soft)" fill="#2F6BFF" opacity="0.85">
+      <use href="#arm"/>
+      <use href="#arm" transform="rotate(120 512 512)"/>
+      <use href="#arm" transform="rotate(240 512 512)"/>
+    </g>
+    <g transform="translate(6 18)" filter="url(#shadow)" fill="#03061A" opacity="0.6">
+      <use href="#arm"/>
+      <use href="#arm" transform="rotate(120 512 512)"/>
+      <use href="#arm" transform="rotate(240 512 512)"/>
+    </g>
+    <g fill="url(#gArm)">
+      <use href="#arm"/>
+      <use href="#arm" transform="rotate(120 512 512)"/>
+      <use href="#arm" transform="rotate(240 512 512)"/>
+    </g>
+    <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="11" opacity="0.5" filter="url(#soft3)">
+      <use href="#shine"/>
+      <use href="#shine" transform="rotate(120 512 512)"/>
+      <use href="#shine" transform="rotate(240 512 512)"/>
+    </g>
+  </g>
+
+  <g>
+    <path d="M788 158Q788 236 866 236Q788 236 788 314Q788 236 710 236Q788 236 788 158Z" fill="#7FE4FF" filter="url(#soft2)"/>
+    <path d="M788 158Q788 236 866 236Q788 236 788 314Q788 236 710 236Q788 236 788 158Z" fill="url(#spark)"/>
+    <path d="M209 268Q209 300 241 300Q209 300 209 332Q209 300 177 300Q209 300 209 268Z" fill="#9FF0FF" filter="url(#soft3)"/>
+    <path d="M209 268Q209 300 241 300Q209 300 209 332Q209 300 177 300Q209 300 209 268Z" fill="url(#spark)"/>
+  </g>
+</svg>
