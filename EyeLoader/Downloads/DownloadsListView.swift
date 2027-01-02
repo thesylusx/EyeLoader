@@ -6,8 +6,8 @@ private struct PreviewItem: Identifiable {
     let url: URL
 }
 
-/// Display-only cleanup of a download's file name for the rows (the real file name is never changed):
-/// drops a leftover `?query` / `#fragment`, decodes %20-style escapes, and collapses stray whitespace.
+/// Cosmetic cleanup for row and search text: drops a leftover `?query` / `#fragment`, decodes escapes,
+/// and collapses stray whitespace.
 private enum DisplayName {
     static func clean(_ raw: String) -> String {
         var name = raw
@@ -21,11 +21,42 @@ private enum DisplayName {
     }
 }
 
-/// Downloads tab of the Library sheet: add-link field, progress rows, offline file list, multi-select (bulk share / delete).
+/// Status filter chips shown above the download list.
+private enum DownloadFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case downloading = "Downloading"
+    case completed = "Completed"
+    case paused = "Paused"
+    case failed = "Failed"
+
+    var id: String { rawValue }
+
+    func matches(_ item: DownloadItem) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .downloading:
+            switch item.status {
+            case .queued, .probing, .downloading, .merging: return true
+            default: return false
+            }
+        case .completed:
+            return item.status == .completed
+        case .paused:
+            return item.status == .paused
+        case .failed:
+            return item.status == .failed
+        }
+    }
+}
+
+/// Downloads tab of the Library sheet: add-link field, filename search, status filter, progress rows, offline file list, multi-select (bulk share / delete).
 struct DownloadsListView: View {
     @EnvironmentObject private var downloads: DownloadManager
 
     @State private var linkText = ""
+    @State private var searchText = ""
+    @State private var filter = DownloadFilter.all
     @State private var preview: PreviewItem?
     @State private var playing: PreviewItem?
     @State private var selecting = false
@@ -38,8 +69,14 @@ struct DownloadsListView: View {
             if downloads.items.isEmpty {
                 emptyState
             } else {
+                searchRow
+                filterRow
                 selectHeader
-                list
+                if visibleItems.isEmpty {
+                    noMatchState
+                } else {
+                    list
+                }
             }
         }
         .sheet(item: $preview) { item in
@@ -53,7 +90,7 @@ struct DownloadsListView: View {
             if selecting { selectionBar }
         }
         .animation(Motion.standard, value: selecting)
-        .onChange(of: downloads.items.count) { _ in pruneSelection() }
+        .onChange(of: visibleItems.map { $0.id }) { ids in pruneSelection(keeping: ids) }
         .confirmationDialog(deleteTitle,
                             isPresented: $confirmDelete,
                             titleVisibility: .visible) {
@@ -96,6 +133,65 @@ struct DownloadsListView: View {
         .padding(.bottom, 10)
     }
 
+    private var searchRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14))
+                .foregroundColor(Theme.textSecondary)
+
+            TextField("Search downloads", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled(true)
+                .submitLabel(.search)
+                .font(.system(size: 14))
+                .foregroundColor(Theme.textPrimary)
+                .tint(Theme.accent)
+
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.textSecondary)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(Capsule().fill(Theme.surface))
+        .overlay(Capsule().stroke(Theme.surfaceStroke, lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private var filterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(DownloadFilter.allCases) { option in
+                    Button {
+                        filter = option
+                    } label: {
+                        Text(option.rawValue)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(filter == option ? Theme.accent : Theme.textSecondary)
+                            .padding(.horizontal, 12)
+                            .frame(height: 30)
+                            .background(Capsule().fill(Theme.surface))
+                            .overlay(Capsule().stroke(filter == option ? Theme.accent : Theme.surfaceStroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(filter == option ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 1)
+        }
+        .padding(.bottom, 9)
+    }
+
     private var emptyState: some View {
         VStack(spacing: 10) {
             Spacer()
@@ -111,10 +207,24 @@ struct DownloadsListView: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var noMatchState: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 40, weight: .light))
+                .foregroundColor(Theme.textSecondary)
+            Text("No matching downloads")
+                .font(.system(size: 15))
+                .foregroundColor(Theme.textSecondary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     /// "N items" + Select, or "N selected" + Select All / Done.
     private var selectHeader: some View {
         HStack(spacing: 14) {
-            Text(selecting ? "\(selected.count) selected" : (downloads.items.count == 1 ? "1 item" : "\(downloads.items.count) items"))
+            Text(selecting ? "\(selected.count) selected" : (visibleItems.count == 1 ? "1 item" : "\(visibleItems.count) items"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Theme.textSecondary)
             Spacer()
@@ -135,7 +245,7 @@ struct DownloadsListView: View {
 
     private var list: some View {
         List {
-            ForEach(downloads.items) { item in
+            ForEach(visibleItems) { item in
                 DownloadRow(
                     item: item,
                     selecting: selecting,
@@ -150,7 +260,9 @@ struct DownloadsListView: View {
                 .listRowBackground(Theme.surface)
             }
             .onDelete { offsets in
-                let ids = offsets.map { downloads.items[$0].id }
+                // Offsets index the rows on screen, which may be searched and/or filtered.
+                let shown = visibleItems
+                let ids = offsets.map { shown[$0].id }
                 for id in ids { downloads.remove(id, deleteFile: false) }
             }
         }
@@ -191,10 +303,25 @@ struct DownloadsListView: View {
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
+    // MARK: Search and filter logic
+
+    /// Items matching the status filter whose displayed file name contains the query (case-insensitive).
+    private var visibleItems: [DownloadItem] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return downloads.items.filter {
+            filter.matches($0)
+                && (query.isEmpty || displayedName(for: $0).localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    private func displayedName(for item: DownloadItem) -> String {
+        item.renamedFileName ?? DisplayName.clean(item.fileName)
+    }
+
     // MARK: Selection logic
 
     private var selectedItems: [DownloadItem] {
-        downloads.items.filter { selected.contains($0.id) }
+        visibleItems.filter { selected.contains($0.id) }
     }
 
     /// Only finished files can be shared.
@@ -207,7 +334,7 @@ struct DownloadsListView: View {
     }
 
     private var allSelected: Bool {
-        !downloads.items.isEmpty && selected.count == downloads.items.count
+        !visibleItems.isEmpty && visibleItems.allSatisfy { selected.contains($0.id) }
     }
 
     private var deleteTitle: String {
@@ -223,7 +350,7 @@ struct DownloadsListView: View {
         if allSelected {
             selected = []
         } else {
-            selected = Set(downloads.items.map { $0.id })
+            selected = Set(visibleItems.map { $0.id })
         }
     }
 
@@ -232,10 +359,14 @@ struct DownloadsListView: View {
         selected = []
     }
 
-    private func pruneSelection() {
-        let ids = Set(downloads.items.map { $0.id })
-        selected = selected.intersection(ids)
-        if ids.isEmpty { endSelecting() }
+    /// Rows hidden by search or filter (or removed) are deselected, so bulk actions never touch unseen items.
+    private func pruneSelection(keeping ids: [UUID]) {
+        selected.formIntersection(ids)
+        if downloads.items.isEmpty {
+            searchText = ""
+            filter = .all
+            endSelecting()
+        }
     }
 
     private func deleteSelected(files: Bool) {
@@ -281,8 +412,11 @@ private struct DownloadRow: View {
     @EnvironmentObject private var downloads: DownloadManager
     /// Same smoothed per-item speed that feeds the live strip, so both always show the same number.
     @ObservedObject private var stats = DownloadStats.shared
+    @State private var isRenaming = false
+    @State private var renameText = ""
 
     private var speed: Double { stats.itemSpeeds[item.id] ?? 0 }
+    private var displayedName: String { item.renamedFileName ?? DisplayName.clean(item.fileName) }
 
     private var statusText: String {
         let received = downloads.receivedBytes(item)
@@ -334,14 +468,14 @@ private struct DownloadRow: View {
                     .transition(.opacity)
             }
 
-            Image(systemName: DownloadFormat.icon(for: item.fileName))
+            Image(systemName: DownloadFormat.icon(for: displayedName))
                 .font(.system(size: 20, weight: .medium))
                 .foregroundColor(Theme.accent)
                 .frame(width: 38, height: 38)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.background))
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(DisplayName.clean(item.fileName))
+                Text(displayedName)
                     .font(.system(size: 15, weight: .medium))
                     .foregroundColor(Theme.textPrimary)
                     .lineLimit(1)
@@ -387,6 +521,19 @@ private struct DownloadRow: View {
         .onTapGesture { if selecting { onToggle() } }
         .animation(Motion.standard, value: selecting)
         .contextMenu { menu }
+        .alert("Rename Download", isPresented: $isRenaming) {
+            TextField("Filename", text: $renameText)
+            Button("Cancel", role: .cancel) { }
+            Button("Rename") {
+                do {
+                    try downloads.rename(item.id, to: renameText)
+                } catch {
+                    downloads.showToast("Rename failed: \(error.localizedDescription)")
+                }
+            }
+        } message: {
+            Text("The current file extension will be preserved.")
+        }
     }
 
     @ViewBuilder
@@ -426,6 +573,14 @@ private struct DownloadRow: View {
             }
             ShareLink(item: url) {
                 Label("Share", systemImage: "square.and.arrow.up")
+            }
+        }
+        if item.status == .completed {
+            Button {
+                renameText = displayedName
+                isRenaming = true
+            } label: {
+                Label("Rename", systemImage: "pencil")
             }
         }
         Button {
