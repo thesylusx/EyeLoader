@@ -6,7 +6,7 @@ The release workflow copies the matching section into the GitHub Release notes a
 ## Unreleased — development batch (2026-12-20)
 
 ### Added
-- New NovaSurf logo: the swirl app icon was added as `AppIcon/icon.svg`.
+- New NovaSurf logo: swirl app icon added as `AppIcon/icon.png` (1024 px PNG, no alpha).
 
 ### Fixed / Improved (pushed to `fix/webkit-download-resume`; build and device verification pending)
 - Page-triggered WebKit downloads capture optional WKDownload resume data on explicit Pause and recoverable delegate failures, store it separately from items.json, and retry through the originating WKWebView using resumeDownload(fromResumeData:).
